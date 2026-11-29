@@ -438,9 +438,9 @@ fn a_single_repository_lists_its_worktrees_flat() {
 }
 
 /// 状态栏的分支名弹出的是提交视图里同一个分支选择器，从状态栏往上展开：在里面切换、拉取、推送；
-/// 工作树弹系统菜单，只有一个位置时没有这一项。
+/// 工作树切换只放在左侧“工作区”，状态栏不重复显示工作树入口。
 #[test]
-fn the_status_bar_switches_worktrees_and_branches_from_menus() {
+fn the_status_bar_switches_branches_and_leaves_worktrees_to_the_sidebar() {
     use crate::app::input::context_menu::MenuCommand;
     use crate::app::{GitAnchor, PickerPart, StatusItem};
 
@@ -457,7 +457,6 @@ fn the_status_bar_switches_worktrees_and_branches_from_menus() {
     paint(&mut app);
     let hit = |app: &App, item| app.hits.status.iter().any(|(_, i)| *i == item);
     assert!(hit(&app, StatusItem::Branch));
-    assert!(!hit(&app, StatusItem::Worktree));
 
     // 文件视图里也能从状态栏打开：面板的底边在分支名上面，右边和它对齐。
     app.open_status_menu(StatusItem::Branch);
@@ -529,13 +528,7 @@ fn the_status_bar_switches_worktrees_and_branches_from_menus() {
     let linked = add_worktree(&root);
     app.git_refresh();
     paint(&mut app);
-    assert!(hit(&app, StatusItem::Worktree));
-    app.open_status_menu(StatusItem::Worktree);
-    let places = menu_commands(&app);
-    assert!(places.contains(&(MenuCommand::StatusPlace(1), true)));
-    assert!(places.contains(&(MenuCommand::NewWorktree, true)));
-    app.run_menu_command(MenuCommand::StatusPlace(1));
-    assert_eq!(app.editor.root(), Some(linked.as_path()));
+    assert!(hit(&app, StatusItem::Branch));
 
     let _ = std::fs::remove_dir_all(&linked);
     let _ = std::fs::remove_dir_all(&root);
@@ -750,27 +743,6 @@ fn the_folded_worktree_section_tells_when_other_worktrees_have_changes() {
     let text = tip(&mut app);
     assert_eq!(text.as_deref(), Some("其他 1 个工作树有未提交的更改"));
 
-    let _ = std::fs::remove_dir_all(&linked);
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-/// 项目名始终是仓库，位置行写工作树：主工作树写「主工作树」，附属工作树写它自己的名字。
-#[test]
-fn the_location_row_does_not_repeat_the_project_name() {
-    let Some((mut app, root)) = git_app("git-location-label", false) else {
-        return;
-    };
-    let linked = add_worktree(&root);
-    app.git_refresh();
-    let name = |path: &Path| path.file_name().unwrap().to_string_lossy().into_owned();
-    let main = winc_i18n::t!("git-location-main-worktree").to_owned();
-    assert_eq!(app.git_location_label(), (main, None));
-    assert_eq!(app.project_name(), Some(name(&root)));
-
-    app.open_worktree(1, false);
-    app.git_refresh();
-    assert_eq!(app.git_location_label(), (name(&linked), None));
-    assert_eq!(app.project_name(), Some(name(&root)));
     let _ = std::fs::remove_dir_all(&linked);
     let _ = std::fs::remove_dir_all(&root);
 }

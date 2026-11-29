@@ -45,6 +45,8 @@ pub(crate) enum ScrollArea {
     GitPanel,
     /// 文件视图底部大纲的符号列表。
     Outline,
+    /// 工作区列表。
+    Worktrees,
     /// Git 日志左侧的分支面板。
     LogBranches,
     /// 设置页的内容，包括快捷键列表。
@@ -71,7 +73,7 @@ pub(crate) enum ScrollArea {
 
 impl ScrollArea {
     /// 全部区域，遍历时用。
-    const ALL: [ScrollArea; 22] = [
+    const ALL: [ScrollArea; 23] = [
         ScrollArea::Editor,
         ScrollArea::EditorHorizontal,
         ScrollArea::DiffLeftHorizontal,
@@ -83,6 +85,7 @@ impl ScrollArea {
         ScrollArea::CommitHistory,
         ScrollArea::GitPanel,
         ScrollArea::Outline,
+        ScrollArea::Worktrees,
         ScrollArea::LogBranches,
         ScrollArea::Settings,
         ScrollArea::Terminal,
@@ -110,6 +113,7 @@ impl ScrollArea {
             ScrollArea::CommitHistory => Some(Scrollbar::CommitHistory),
             ScrollArea::GitPanel => Some(Scrollbar::GitPanel),
             ScrollArea::Outline => Some(Scrollbar::Outline),
+            ScrollArea::Worktrees => Some(Scrollbar::Worktrees),
             ScrollArea::LogBranches => Some(Scrollbar::LogBranches),
             ScrollArea::Settings => Some(Scrollbar::Settings),
             ScrollArea::Terminal => Some(Scrollbar::Terminal),

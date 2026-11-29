@@ -849,7 +849,6 @@ impl App {
             MenuTarget::TerminalShells => (0..self.terminal_shell_list().len())
                 .map(|i| MenuEntry::Item(MenuCommand::NewTerminalShell(i), true))
                 .collect(),
-            MenuTarget::StatusPlaces(_) => self.location_menu(),
             MenuTarget::RebaseAction(_) => (crate::app::git::rebase::REBASE_ACTIONS.iter())
                 .map(|&action| MenuEntry::Item(MenuCommand::RebaseAction(action), true))
                 .collect(),
@@ -1205,9 +1204,6 @@ impl App {
         }
         if let MenuCommand::FormRemote(i) = command {
             return self.form_remote_chosen(i);
-        }
-        if let MenuCommand::StatusPlace(i) = command {
-            return self.location_places().get(i).is_some_and(|p| p.current);
         }
         if let (MenuCommand::LogAuthor(i), Some(q)) = (command, query) {
             return match i.checked_sub(1) {

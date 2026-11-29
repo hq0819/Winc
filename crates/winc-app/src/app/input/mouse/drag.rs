@@ -381,6 +381,18 @@ impl App {
                 self.request_redraw();
             }
             Drag::Scrollbar {
+                bar: Scrollbar::Worktrees,
+                grab,
+            } => {
+                let list = self.worktree_list();
+                let max = self.worktree_max_scroll();
+                if let Some(thumb) = scrollbar_thumb(list, 0.0, max + list.h) {
+                    self.panels.worktrees.scroll =
+                        scroll_for_thumb(list.y, list.h, thumb.h, y, grab, max);
+                }
+                self.request_redraw();
+            }
+            Drag::Scrollbar {
                 bar: Scrollbar::Terminal,
                 grab,
             } => self.drag_terminal_scrollbar(y, grab),

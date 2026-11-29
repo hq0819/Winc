@@ -98,22 +98,7 @@ pub(in crate::view) fn drop_rect(app: &App, mx: f32, my: f32) -> Option<Rect> {
         return None;
     }
     let whole = app.agent_rects().body;
-    if app.agent_split {
-        let left_w = ((whole.w - 1.0) * 0.5).floor().max(0.0);
-        if mx >= whole.x + whole.w * 0.5 {
-            let right_x = whole.x + left_w + 1.0;
-            Some(Rect::new(
-                right_x,
-                whole.y,
-                (whole.right() - right_x).max(0.0),
-                whole.h,
-            ))
-        } else {
-            Some(Rect::new(whole.x, whole.y, left_w, whole.h))
-        }
-    } else {
-        Some(whole)
-    }
+    Some(whole)
 }
 
 #[derive(Clone, Copy, Default)]
@@ -325,37 +310,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     // The field and chat caches are mutated while drawing. The existing
     // input renderer also reads the window's theme, metrics and IME state.
     if let Some(mut panel) = app.agent.take() {
-        let whole = panel.rects.body;
-        if app.agent_split {
-            frame.rect(whole, app.palette.editor_bg);
-            let left_w = ((whole.w - 1.0) * 0.5).floor().max(0.0);
-            let right_x = whole.x + left_w + 1.0;
-            let left = Rect::new(whole.x, whole.y, left_w, whole.h);
-            let right = Rect::new(
-                right_x,
-                whole.y,
-                (whole.right() - right_x).max(0.0),
-                whole.h,
-            );
-            panel.rects.body = if app.agent_focus_right { right } else { left };
-            draw_panel(app, frame, &mut panel);
-            if let Some(mut peer) = app.agent_peer.take() {
-                peer.rects.body = if app.agent_focus_right { left } else { right };
-                let focus = app.focus;
-                app.focus = Focus::Editor;
-                draw_panel(app, frame, &mut peer);
-                app.focus = focus;
-                peer.rects.body = whole;
-                app.agent_peer = Some(peer);
-            }
-            frame.rect(
-                Rect::new(whole.x + left_w, whole.y, 1.0, whole.h),
-                app.palette.border,
-            );
-        } else {
-            draw_panel(app, frame, &mut panel);
-        }
-        panel.rects.body = whole;
+        draw_panel(app, frame, &mut panel);
         app.agent = Some(panel);
     }
 }
@@ -1197,31 +1152,28 @@ pub(super) fn tooltip(app: &App) -> Option<(Rect, String)> {
         return None;
     }
     let (x, y) = app.mouse();
-    std::iter::once(panel)
-        .chain(app.agent_peer.as_deref().filter(|_| app.agent_split))
-        .find_map(|panel| {
-            panel.hits.iter().find_map(|(rect, hit)| {
-                if !rect.contains(x, y) {
-                    return None;
-                }
-                let label = match hit {
-                    Hit::Maximize if panel.maximized => t!("agent-restore-panel"),
-                    Hit::Maximize => t!("agent-maximize-panel"),
-                    Hit::Split => t!("agent-split"),
-                    Hit::Close => t!("agent-close-sidebar"),
-                    Hit::New => t!("agent-new"),
-                    Hit::Show(Tab::History) => t!("agent-history"),
-                    Hit::Retry => t!("agent-reconnect"),
-                    Hit::SwitchProject => t!("agent-switch-project"),
-                    Hit::ToggleWorktrees => t!("agent-worktree-tooltip"),
-                    Hit::Compact => t!("agent-compact-tooltip"),
-                    Hit::RevertAll | Hit::RevertFile(_) => t!("agent-revert-tooltip"),
-                    Hit::ForkSession(_) => t!("agent-fork-tooltip"),
-                    Hit::StartRenameSession(_) => t!("agent-rename-tooltip"),
-                    Hit::ArchiveSession(_) => t!("agent-archive-tooltip"),
-                    _ => return None,
-                };
-                Some((*rect, label.to_owned()))
-            })
+    std::iter::once(panel).find_map(|panel| {
+        panel.hits.iter().find_map(|(rect, hit)| {
+            if !rect.contains(x, y) {
+                return None;
+            }
+            let label = match hit {
+                Hit::Maximize if panel.maximized => t!("agent-restore-panel"),
+                Hit::Maximize => t!("agent-maximize-panel"),
+                Hit::Close => t!("agent-close-sidebar"),
+                Hit::New => t!("agent-new"),
+                Hit::Show(Tab::History) => t!("agent-history"),
+                Hit::Retry => t!("agent-reconnect"),
+                Hit::SwitchProject => t!("agent-switch-project"),
+                Hit::ToggleWorktrees => t!("agent-worktree-tooltip"),
+                Hit::Compact => t!("agent-compact-tooltip"),
+                Hit::RevertAll | Hit::RevertFile(_) => t!("agent-revert-tooltip"),
+                Hit::ForkSession(_) => t!("agent-fork-tooltip"),
+                Hit::StartRenameSession(_) => t!("agent-rename-tooltip"),
+                Hit::ArchiveSession(_) => t!("agent-archive-tooltip"),
+                _ => return None,
+            };
+            Some((*rect, label.to_owned()))
         })
+    })
 }

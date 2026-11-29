@@ -100,12 +100,12 @@ pub(super) fn draw_header(
     let button_y = header.y + (header.h - BUTTON) / 2.0;
     let separator_width = 1.0;
     let title_space = 32.0;
-    let gap = if header.w >= title_space + 5.0 * BUTTON + 6.0 * TAB_GAP + separator_width {
+    let gap = if header.w >= title_space + 4.0 * BUTTON + 5.0 * TAB_GAP + separator_width {
         TAB_GAP
     } else {
         BUTTON_GAP
     };
-    let header_button_width = ((header.w - title_space - 6.0 * gap - separator_width) / 5.0)
+    let header_button_width = ((header.w - title_space - 5.0 * gap - separator_width) / 4.0)
         .floor()
         .clamp(18.0, BUTTON);
     let step = header_button_width + gap;
@@ -118,8 +118,7 @@ pub(super) fn draw_header(
         )
     };
     let close = button(header.right());
-    let split = button(header.right() - step);
-    let maximize = button(header.right() - 2.0 * step);
+    let maximize = button(header.right() - step);
     let separator = Rect::new(
         maximize.x - gap - separator_width,
         button_y + 7.0,
@@ -196,7 +195,6 @@ pub(super) fn draw_header(
     );
     frame.rect(separator.intersect(header), p.border);
     let maximize = maximize.intersect(header);
-    let split = split.intersect(header);
     let close = close.intersect(header);
     draw_button(frame, &p, maximize, area, maximize.contains(x, y), false);
     if panel.maximized {
@@ -206,18 +204,6 @@ pub(super) fn draw_header(
     }
     if maximize.w > 0.0 {
         panel.hits.push((maximize, Hit::Maximize));
-    }
-    draw_button(
-        frame,
-        &p,
-        split,
-        area,
-        split.contains(x, y),
-        app.agent_split,
-    );
-    icons::split(frame, center(split), p.text_muted, split);
-    if split.w > 0.0 {
-        panel.hits.push((split, Hit::Split));
     }
     draw_button(frame, &p, close, area, close.contains(x, y), false);
     icons::collapse(

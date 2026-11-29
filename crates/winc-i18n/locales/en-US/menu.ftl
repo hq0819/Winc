@@ -136,7 +136,6 @@ menu-table-align-right = Align Right
 
 ## Git menu items
 
-menu-new-worktree = New Worktree…
 menu-git-fetch = Fetch
 menu-git-pull = Pull
 menu-git-push = Push

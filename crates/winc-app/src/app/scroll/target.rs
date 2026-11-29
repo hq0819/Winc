@@ -32,6 +32,8 @@ pub(crate) enum ScrollTarget {
     CommitHistory,
     /// 文件视图底部的大纲列表。
     Outline,
+    /// 文件树和大纲之间的工作区列表。
+    Worktrees,
     /// 全局搜索的结果列表。
     Results,
     /// 文件树。
@@ -74,6 +76,7 @@ impl ScrollTarget {
                 | Self::Commit
                 | Self::CommitHistory
                 | Self::Outline
+                | Self::Worktrees
                 | Self::Results
                 | Self::Tree
                 | Self::TerminalStrip
@@ -146,6 +149,8 @@ impl App {
             && (self.history_rows_area()).is_some_and(|rows| rows.contains(x, y))
         {
             ScrollTarget::CommitHistory
+        } else if self.worktree_list_shown() && self.worktree_list().contains(x, y) {
+            ScrollTarget::Worktrees
         } else if self.outline_shown() && self.outline_list().contains(x, y) {
             ScrollTarget::Outline
         } else if self.panel_shown() && l.sidebar.contains(x, y) {
@@ -275,6 +280,7 @@ impl App {
             | ScrollTarget::Commit
             | ScrollTarget::CommitHistory
             | ScrollTarget::Outline
+            | ScrollTarget::Worktrees
             | ScrollTarget::Results
             | ScrollTarget::LogDetails
             | ScrollTarget::LogBranches
@@ -314,6 +320,7 @@ impl App {
             ScrollTarget::Commit => Some(self.git.commit.scroll),
             ScrollTarget::CommitHistory => Some(self.git.commit.history.scroll),
             ScrollTarget::Outline => Some(self.panels.outline.scroll),
+            ScrollTarget::Worktrees => Some(self.panels.worktrees.scroll),
             ScrollTarget::Results => Some(self.panels.global.scroll),
             ScrollTarget::Tree => Some(self.panels.tree.scroll),
             ScrollTarget::LogDetails => {
@@ -343,6 +350,7 @@ impl App {
             ScrollTarget::Commit => self.commit_max_scroll(),
             ScrollTarget::CommitHistory => self.history_max_scroll(),
             ScrollTarget::Outline => self.outline_max_scroll(),
+            ScrollTarget::Worktrees => self.worktree_max_scroll(),
             ScrollTarget::Results => self.results_max_scroll(),
             ScrollTarget::Tree => {
                 let rows = self.editor.workspace.as_ref().map_or(0, |w| w.rows().len());
@@ -380,6 +388,7 @@ impl App {
             ScrollTarget::Commit => self.git.commit.scroll = scroll,
             ScrollTarget::CommitHistory => self.git.commit.history.scroll = scroll,
             ScrollTarget::Outline => self.panels.outline.scroll = scroll,
+            ScrollTarget::Worktrees => self.panels.worktrees.scroll = scroll,
             ScrollTarget::Results => self.panels.global.scroll = scroll,
             ScrollTarget::Tree => self.panels.tree.scroll = scroll,
             ScrollTarget::LogDetails => {

@@ -102,6 +102,8 @@ pub(crate) use workspace::tree::tree_max_scroll;
 pub use workspace::tree::{NameInput, TreeMotion};
 pub use workspace::tree_drag::TreeDrag;
 pub use workspace::tree_label::{LabelCause, LabelView, TreeLabels};
+pub use workspace::worktree::WorktreeTarget;
+pub(crate) use workspace::worktree::{WORKTREE_HEADER, WORKTREE_ROW};
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -552,6 +554,8 @@ impl Focus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hover {
     None,
+    /// 文件树与大纲之间的工作区切换。
+    Worktree(WorktreeTarget),
     /// 文件视图底部大纲里的一处（符号行、行首箭头、标题行及其右端的按钮）。
     Outline(OutlineTarget),
     /// 编辑区右侧的缩略图。
@@ -1068,9 +1072,6 @@ pub struct App {
     /// 终端面板（终端模块）。
     pub(crate) terminal: terminal::TerminalPanel,
     pub(crate) agent: Option<Box<agent::Panel>>,
-    pub(crate) agent_peer: Option<Box<agent::Panel>>,
-    pub(crate) agent_split: bool,
-    pub(crate) agent_focus_right: bool,
     pub(crate) agent_worktrees: agent::WorktreeChannel,
     /// 当前目录的运行配置。
     pub(crate) run: terminal::run::RunConfigs,
@@ -1142,6 +1143,11 @@ pub struct App {
     pub key_path: status::breadcrumb::KeyPath,
     /// 侧栏及其中的面板：文件树、搜索、大纲，以及文件树中的重命名和拖入。
     pub(crate) panels: workspace::Panels,
+    /// 每个工作区保留的编辑器状态；键为工作树的根目录。
+    pub(crate) worktree_contexts:
+        std::collections::HashMap<PathBuf, workspace::worktree::WorktreeContext>,
+    /// 每个工作区保留的 Agent 面板；与编辑器上下文分开停放。
+    pub(crate) worktree_agents: std::collections::HashMap<PathBuf, agent::WorktreeAgentContext>,
     /// 滚动的状态：滚轮与触控板的输入、平滑滚动的过渡、惯性滚动和滚动条的显示。
     pub(crate) scroll: scroll::ScrollState,
 

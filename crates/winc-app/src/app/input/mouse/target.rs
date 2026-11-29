@@ -470,6 +470,7 @@ impl App {
                     | Scrollbar::CommitHistory
                     | Scrollbar::GitPanel
                     | Scrollbar::Outline
+                    | Scrollbar::Worktrees
                     | Scrollbar::LogBranches
             )
         };
@@ -781,6 +782,15 @@ impl App {
                 let (scroll, content) = self.panel_log_extent();
                 let thumb = scrollbar_thumb(list, scroll, content)?;
                 return Some((Scrollbar::GitPanel, grab(y, thumb.y, thumb.h)));
+            }
+        }
+        // 工作区列表。
+        if self.worktree_list_shown() {
+            let list = self.worktree_list();
+            if list.contains(x, y) && x >= list.right() - SCROLLBAR_HIT {
+                let content = self.worktree_max_scroll() + list.h;
+                let thumb = scrollbar_thumb(list, self.panels.worktrees.scroll, content)?;
+                return Some((Scrollbar::Worktrees, grab(y, thumb.y, thumb.h)));
             }
         }
         // 日志左侧的分支面板。

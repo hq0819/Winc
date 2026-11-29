@@ -127,8 +127,7 @@ impl App {
     }
 
     /// Attaches an externally or internally dropped image or text file to the Agent composer.
-    pub(in crate::app) fn agent_drop_file(&mut self, path: &Path, x: f32, y: f32) {
-        self.focus_agent_pane_at(x, y);
+    pub(in crate::app) fn agent_drop_file(&mut self, path: &Path) {
         if let Some(panel) = &mut self.agent {
             panel.clear_history_focus();
         }

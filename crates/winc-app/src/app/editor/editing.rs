@@ -351,9 +351,11 @@ impl App {
         if row >= doc.row_count() {
             return Some(doc.text().end_pos());
         }
-        let cell = ((x - (t.x + self.text_pad() - doc.scroll_x)) / self.metrics.cell)
-            .round()
-            .max(0.0) as usize;
+        let origin = f64::from(t.x) + f64::from(self.text_pad());
+        let cell = ((f64::from(x) - origin + f64::from(doc.scroll_x))
+            / f64::from(self.metrics.cell))
+        .round()
+        .max(0.0) as usize;
         if doc.is_wrapping() {
             return Some(doc.pos_in_row(row, cell, self.editor.active_tab_width()));
         }

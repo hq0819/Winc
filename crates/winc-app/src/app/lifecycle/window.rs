@@ -419,6 +419,7 @@ impl App {
         }
 
         self.place_outline();
+        self.place_worktrees();
         // 搜索有自己的列表，不能命中工作区文件树原来的区域。
         if self.panels.sidebar.view == SidebarView::Search {
             let tree = self.layout.tree;

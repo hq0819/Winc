@@ -137,7 +137,6 @@ impl App {
                     ..MenuLabel::plain(command.label())
                 }
             }
-            MenuCommand::StatusPlace(i) => self.location_menu_label(i),
             MenuCommand::CommitMessage(_) | MenuCommand::CommitCoAuthor(_) => self
                 .compose_menu_label(command)
                 .unwrap_or_else(|| MenuLabel::plain("")),

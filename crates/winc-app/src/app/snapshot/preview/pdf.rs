@@ -401,6 +401,8 @@ fn the_pdf_toolbar_hides_when_idle_and_the_page_shows_in_the_status_bar() {
 
     // 指针在正文中间，到时隐藏：不画工具栏，没有可点击的按钮。
     app.on_mouse_move(middle.0, middle.1);
+    // 并行跑完整测试时，打开文件到此处可能已超过自动隐藏时限；重新显示后检查空闲倒计时。
+    app.reveal_pdf_tools();
     assert!(app.pdf_tools_tick(Instant::now()).is_some());
     assert_eq!(app.pdf_tools_tick(later()), None);
     paint(&mut app);

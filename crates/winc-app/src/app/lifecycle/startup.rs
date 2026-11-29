@@ -53,9 +53,6 @@ impl App {
             editor,
             terminal: terminal::TerminalPanel::default(),
             agent: None,
-            agent_peer: None,
-            agent_split: false,
-            agent_focus_right: false,
             agent_worktrees: agent::WorktreeChannel::default(),
             run: terminal::run::RunConfigs::default(),
             store: crate::app::settings::Store {
@@ -155,7 +152,10 @@ impl App {
                 name_input: None,
                 global: GlobalSearch::default(),
                 outline: OutlineState::default(),
+                worktrees: Default::default(),
             },
+            worktree_contexts: std::collections::HashMap::new(),
+            worktree_agents: std::collections::HashMap::new(),
             scroll: crate::app::scroll::ScrollState {
                 bars: Scrollbars::default(),
                 glide: None,

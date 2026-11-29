@@ -962,6 +962,23 @@ impl App {
         }
     }
 
+    /// 工作区切换前同步保存所有能安全写入的文件。
+    ///
+    /// 这一步不受“自动保存”设置影响：切换工作区是用户明确要求离开当前编辑现场，已命名且没有
+    /// 磁盘冲突的修改应先落盘。未命名文档和无法安全写入的文档仍留在换出的编辑上下文中，不会
+    /// 因切换丢失。
+    pub(in crate::app) fn save_before_worktree_switch(&mut self) {
+        let ids: Vec<DocumentId> = (self.editor.documents.iter())
+            .filter(|doc| doc.is_dirty() && doc.title.is_none())
+            .filter(|doc| doc.unwritable_reason().is_none() && doc.can_save_quietly())
+            .filter(|doc| !doc.in_conflict() && !self.is_formatting(doc.id))
+            .map(|doc| doc.id)
+            .collect();
+        for id in ids {
+            self.write_document_with(id, None, true, false);
+        }
+    }
+
     /// 返回是否保存成功：保存标签 `id`（给出 `to` 时另存为到该路径），并在状态栏提示结果。
     ///
     /// 另存为会产生新文件，文件树和 `⌘P` 的文件表随之更新。

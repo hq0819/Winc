@@ -21,6 +21,13 @@ impl App {
             return Some(Hover::ProjectName);
         }
 
+        if self.layout.worktrees.contains(x, y) {
+            if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
+                return None;
+            }
+            return self.worktree_hover(x, y);
+        }
+
         // 文件视图底部的大纲：按绘制时记下的位置找；分隔条由 `Target::Splitter` 处理。
         if self.layout.outline.contains(x, y) {
             if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
@@ -323,6 +330,19 @@ impl App {
             return true;
         }
 
+        if self.layout.worktrees.contains(x, y) {
+            if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
+                return false;
+            }
+            if let Some(target) = hit(&self.hits.worktrees, x, y) {
+                self.press_worktree(target);
+            } else {
+                self.focus = Focus::Tree;
+            }
+            self.request_redraw();
+            return true;
+        }
+
         if self.layout.outline.contains(x, y) {
             if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
                 return false;
@@ -383,7 +403,6 @@ impl App {
         if self
             .agent
             .iter()
-            .chain(self.agent_peer.iter().filter(|_| self.agent_split))
             .filter(|panel| panel.shown && panel.rects.body.w > 0.0)
             .any(|panel| {
                 panel.field.view.area.contains(x, y)

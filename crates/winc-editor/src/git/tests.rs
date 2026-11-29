@@ -313,6 +313,26 @@ pub(super) fn real_git() -> Option<Git> {
     real_git_with(None)
 }
 
+/// 同 [`real_git`]，并让所有 Git 命令都按 LF 处理工作区文件，避免 Windows 的全局
+/// `core.autocrlf` 改变测试中逐字节比较的合并结果。
+pub(super) fn real_git_lf() -> Option<Git> {
+    let mut vars: Vec<_> = std::env::vars_os().collect();
+    for (k, v) in [
+        ("GIT_AUTHOR_NAME", "t"),
+        ("GIT_AUTHOR_EMAIL", "t@t"),
+        ("GIT_COMMITTER_NAME", "t"),
+        ("GIT_COMMITTER_EMAIL", "t@t"),
+        ("GIT_CONFIG_COUNT", "2"),
+        ("GIT_CONFIG_KEY_0", "commit.gpgsign"),
+        ("GIT_CONFIG_VALUE_0", "false"),
+        ("GIT_CONFIG_KEY_1", "core.autocrlf"),
+        ("GIT_CONFIG_VALUE_1", "false"),
+    ] {
+        vars.push((k.into(), v.into()));
+    }
+    Git::find(&Shell::with_vars(vars)).ok()
+}
+
 /// 同 [`real_git`]，`program` 是代替 `git` 运行的程序（模拟旧版本的脚本）。
 pub(super) fn real_git_with(program: Option<&str>) -> Option<Git> {
     let mut vars: Vec<_> = std::env::vars_os().collect();
@@ -375,6 +395,7 @@ fn runs_the_real_git() {
         assert!(ok, "git {args:?}");
     };
     sh(&["init", "-q", "-b", "main"]);
+    sh(&["config", "core.autocrlf", "false"]);
     std::fs::write(dir.join("src/a.rs"), "one\n").unwrap();
     sh(&["add", "."]);
     sh(&["commit", "-q", "-m", "first"]);
@@ -816,6 +837,7 @@ fn untrusted_repository_commands_do_not_run() {
     sh(&["config", "user.name", "t"]);
     sh(&["config", "user.email", "t@t"]);
     sh(&["config", "commit.gpgsign", "false"]);
+    sh(&["config", "core.autocrlf", "false"]);
     std::fs::write(root.join(".gitattributes"), "*.t filter=x\n").unwrap();
     std::fs::write(root.join("a.t"), "hi\n").unwrap();
     sh(&["add", "."]);

@@ -243,6 +243,7 @@ impl App {
                 bar @ (Scrollbar::Panel
                 | Scrollbar::Commit
                 | Scrollbar::Outline
+                | Scrollbar::Worktrees
                 | Scrollbar::CommitHistory
                 | Scrollbar::GitPanel
                 | Scrollbar::LogBranches),

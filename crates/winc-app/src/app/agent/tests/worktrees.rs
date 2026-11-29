@@ -1,5 +1,34 @@
 use super::*;
 
+/// 停放工作树时，空闲 Agent 的连接立即释放；正在执行的任务保留连接直到结束。
+#[test]
+fn parking_worktrees_releases_only_idle_agent_processes() {
+    let (idle_provider, ..) = RecordingProvider::new();
+    let mut idle = Panel::new();
+    idle.provider = Some(Box::new(idle_provider));
+
+    let (busy_provider, ..) = RecordingProvider::new();
+    let mut busy = Panel::new();
+    busy.provider = Some(Box::new(busy_provider));
+    busy.opening = Some(Opening {
+        request: 1,
+        send: false,
+        is_new: true,
+    });
+
+    let mut idle_context = WorktreeAgentContext {
+        primary: Some(Box::new(idle)),
+    };
+    idle_context.release_idle_providers();
+    assert!(idle_context.primary.as_ref().unwrap().provider.is_none());
+
+    let mut busy_context = WorktreeAgentContext {
+        primary: Some(Box::new(busy)),
+    };
+    busy_context.release_idle_providers();
+    assert!(busy_context.primary.as_ref().unwrap().provider.is_some());
+}
+
 #[test]
 fn worktree_selector_hidden_without_git_and_shown_left_of_elapsed_with_git() {
     // Standalone panel has no git selector.
@@ -90,13 +119,14 @@ fn worktree_selector_hidden_without_git_and_shown_left_of_elapsed_with_git() {
 }
 
 #[test]
-fn worktree_selector_switches_between_local_and_worktree_independently_per_pane() {
+fn agent_worktree_selector_switches_the_whole_window() {
     let base = test_temp_dir("agent-wt-switch");
     std::fs::create_dir_all(base.join(".git")).unwrap();
     let wt_path = base.with_file_name(format!("agent-wt-switch-feat-{}", std::process::id()));
     std::fs::create_dir_all(&wt_path).unwrap();
 
     let mut app = app_in_dir(&base);
+    app.config.git_enabled = Some(true);
     let editor_root = app.editor.root().unwrap().to_path_buf();
     app.toggle_agent();
     let panel = app.agent.as_mut().unwrap();
@@ -118,6 +148,8 @@ fn worktree_selector_switches_between_local_and_worktree_independently_per_pane(
             prunable: false,
         },
     ];
+    app.git.root = Some(editor_root.clone());
+    app.git.worktrees = panel.worktrees.clone();
 
     // Open worktree popup via click.
     paint(&mut app);
@@ -156,25 +188,16 @@ fn worktree_selector_switches_between_local_and_worktree_independently_per_pane(
     assert!(app.agent_click(wt_row.x + wt_row.w / 2.0, wt_row.y + wt_row.h / 2.0));
     let panel = app.agent.as_ref().unwrap();
     assert!(!panel.worktree_open);
-    assert_eq!(panel.selected_worktree.as_ref(), Some(&wt_path));
+    assert_eq!(panel.selected_worktree, None);
     assert_eq!(panel.root.as_ref(), Some(&wt_path));
     assert!(app.agent_matches_workspace(panel));
-    // Editor stays on the original local folder.
-    assert_eq!(app.editor.root(), Some(editor_root.as_path()));
+    // The editor and Agent switch together; there is no Agent-only worktree context.
+    assert_eq!(app.editor.root(), Some(wt_path.as_path()));
 
-    // Split pane starts independently on Local.
-    app.toggle_agent_split();
-    assert!(app.agent_split);
-    let peer = app.agent_peer.as_ref().unwrap();
-    assert_eq!(peer.selected_worktree, None);
-    assert_eq!(peer.root.as_ref(), Some(&editor_root));
-    assert_eq!(
-        app.agent.as_ref().unwrap().selected_worktree.as_ref(),
-        Some(&wt_path)
-    );
-
-    // Switching is blocked while a turn is active.
+    // A running turn is parked, not blocked; switching back restores the original context.
     let panel = app.agent.as_mut().unwrap();
+    let (provider, ..) = RecordingProvider::new();
+    panel.provider = Some(Box::new(provider));
     panel.opening = Some(Opening {
         request: 1,
         send: false,
@@ -197,262 +220,81 @@ fn worktree_selector_switches_between_local_and_worktree_independently_per_pane(
         None,
     ));
     panel.event(Event::TurnStarted(None, turn.clone()));
-    app.choose_agent_worktree(None);
-    assert_eq!(
-        app.agent.as_ref().unwrap().selected_worktree.as_ref(),
-        Some(&wt_path)
+    app.config.git_enabled = Some(true);
+    app.git.root = Some(editor_root.clone());
+    app.git.worktrees = vec![
+        winc_editor::git::Worktree {
+            path: editor_root.clone(),
+            head: Some(winc_editor::git::Head::Branch("main".into())),
+            oid: Some("1111111".into()),
+            locked: false,
+            prunable: false,
+        },
+        winc_editor::git::Worktree {
+            path: wt_path.clone(),
+            head: Some(winc_editor::git::Head::Branch("feat-ui".into())),
+            oid: Some("2222222".into()),
+            locked: false,
+            prunable: false,
+        },
+    ];
+    assert!(
+        app.worktree_items()
+            .iter()
+            .any(|item| item.path == editor_root),
+        "root={:?} worktrees={:?} editor={:?}",
+        app.git.root,
+        app.git.worktrees,
+        app.editor.root()
     );
-
-    // Once turn ends, switching back to Local works.
-    app.agent
-        .as_mut()
-        .unwrap()
-        .event(Event::TurnEnded(turn, TurnStatus::Completed));
-    app.choose_agent_worktree(None);
+    app.choose_agent_worktree(Some(editor_root.clone()));
+    assert_eq!(app.editor.root(), Some(editor_root.as_path()));
     let panel = app.agent.as_ref().unwrap();
     assert_eq!(panel.selected_worktree, None);
     assert_eq!(panel.root.as_ref(), Some(&editor_root));
-    let _ = std::fs::remove_dir_all(&base);
-    let _ = std::fs::remove_dir_all(&wt_path);
-}
-
-#[test]
-fn second_agent_pane_prompts_for_workspace_before_its_first_send() {
-    let base = test_temp_dir("agent-wt-first-send");
-    std::fs::create_dir_all(base.join(".git")).unwrap();
-    let wt_path = base.with_file_name(format!("agent-wt-first-send-{}", std::process::id()));
-    std::fs::create_dir_all(&wt_path).unwrap();
-
-    let mut app = app_in_dir(&base);
-    app.toggle_agent();
-    let (first_provider, first_commands, _) = RecordingProvider::new();
-    {
-        let panel = app.agent.as_mut().unwrap();
-        panel.provider = Some(Box::new(first_provider));
-        panel.width = 560.0;
-        panel.connection = Connection::Ready;
-        panel.opening = Some(Opening {
-            request: 1,
-            send: false,
-            is_new: true,
-        });
-        panel.event(Event::SessionOpened(
-            1,
-            Session {
-                id: "first".into(),
-                cwd: base.clone(),
-                title: String::new(),
-                model: None,
-                effort: None,
-            },
-            Vec::new(),
-            None,
-        ));
-        panel.field.set_text("first pane");
-    }
-    app.agent_send();
-    assert!(!app.agent.as_ref().unwrap().workspace_prompt_open());
-    assert!(first_commands.borrow().iter().any(|(_, command)| matches!(
-        command,
-        Command::Send { session, text, .. } if session == "first" && text == "first pane"
-    )));
-
-    app.toggle_agent_split();
-    assert!(app.agent_peer.is_some());
-    let (second_provider, second_commands, _) = RecordingProvider::new();
-    {
-        let peer = app.agent_peer.as_mut().unwrap();
-        peer.provider = Some(Box::new(second_provider));
-        peer.width = 560.0;
-        peer.connection = Connection::Ready;
-        peer.worktrees = vec![
-            winc_editor::git::Worktree {
-                path: base.clone(),
-                head: Some(winc_editor::git::Head::Branch("main".into())),
-                oid: Some("1111111".into()),
-                locked: false,
-                prunable: false,
-            },
-            winc_editor::git::Worktree {
-                path: wt_path.clone(),
-                head: Some(winc_editor::git::Head::Branch("isolated".into())),
-                oid: Some("2222222".into()),
-                locked: false,
-                prunable: false,
-            },
-        ];
-        peer.opening = Some(Opening {
-            request: 2,
-            send: false,
-            is_new: true,
-        });
-        peer.event(Event::SessionOpened(
-            2,
-            Session {
-                id: "second".into(),
-                cwd: base.clone(),
-                title: String::new(),
-                model: None,
-                effort: None,
-            },
-            Vec::new(),
-            None,
-        ));
-        peer.field.set_text("second pane");
-    }
-    app.swap_agent_panes();
-    app.agent_send();
-
-    let panel = app.agent.as_ref().unwrap();
-    assert!(panel.workspace_prompt_open());
     assert!(
-        second_commands
-            .borrow()
+        app.worktree_agents
             .iter()
-            .all(|(_, command)| !matches!(
-                command,
-                Command::Send { text, .. } if text == "second pane"
-            ))
+            .find(|(root, _)| winc_editor::same_folder(root, &wt_path))
+            .and_then(|(_, context)| context.primary.as_deref())
+            .is_some_and(|parked| {
+                parked.provider.is_some()
+                    && parked
+                        .conversations
+                        .get(&turn.session)
+                        .is_some_and(|session| session.running.is_some())
+            })
     );
 
-    paint(&mut app);
+    // Returning restores the still-running linked-worktree Agent state.
+    app.config.git_enabled = Some(true);
+    app.git.root = Some(editor_root.clone());
+    app.git.worktrees = vec![
+        winc_editor::git::Worktree {
+            path: editor_root.clone(),
+            head: Some(winc_editor::git::Head::Branch("main".into())),
+            oid: Some("1111111".into()),
+            locked: false,
+            prunable: false,
+        },
+        winc_editor::git::Worktree {
+            path: wt_path.clone(),
+            head: Some(winc_editor::git::Head::Branch("feat-ui".into())),
+            oid: Some("2222222".into()),
+            locked: false,
+            prunable: false,
+        },
+    ];
+    app.choose_agent_worktree(Some(wt_path.clone()));
     let panel = app.agent.as_ref().unwrap();
+    assert_eq!(app.editor.root(), Some(wt_path.as_path()));
+    assert!(panel.provider.is_some());
     assert!(
         panel
-            .hits
-            .iter()
-            .any(|(_, hit)| matches!(hit, Hit::WorkspacePromptConfirm))
+            .conversations
+            .get(&turn.session)
+            .is_some_and(|session| session.running.is_some())
     );
-    assert!(
-        panel
-            .hits
-            .iter()
-            .any(|(_, hit)| matches!(hit, Hit::CreateWorktree))
-    );
-    let worktree_row = panel
-        .hits
-        .iter()
-        .find_map(|(rect, hit)| {
-            matches!(hit, Hit::SelectWorktree(Some(path)) if path == &wt_path).then_some(*rect)
-        })
-        .expect("worktree row in first-send prompt");
-    assert!(app.agent_click(
-        worktree_row.x + worktree_row.w * 0.5,
-        worktree_row.y + worktree_row.h * 0.5
-    ));
-    assert!(app.agent.as_ref().unwrap().workspace_prompt_open());
-    assert_eq!(
-        app.agent.as_ref().unwrap().selected_worktree.as_ref(),
-        Some(&wt_path)
-    );
-    assert!(
-        second_commands
-            .borrow()
-            .iter()
-            .all(|(_, command)| !matches!(
-                command,
-                Command::Send { text, .. } if text == "second pane"
-            ))
-    );
-
-    let (confirmed_provider, confirmed_commands, _) = RecordingProvider::new();
-    {
-        let panel = app.agent.as_mut().unwrap();
-        panel.provider = Some(Box::new(confirmed_provider));
-        panel.connection = Connection::Ready;
-        panel.opening = Some(Opening {
-            request: 3,
-            send: false,
-            is_new: true,
-        });
-        panel.event(Event::SessionOpened(
-            3,
-            Session {
-                id: "second-confirmed".into(),
-                cwd: wt_path.clone(),
-                title: String::new(),
-                model: None,
-                effort: None,
-            },
-            Vec::new(),
-            None,
-        ));
-    }
-    paint(&mut app);
-    let confirm = app
-        .agent
-        .as_ref()
-        .unwrap()
-        .hits
-        .iter()
-        .find_map(|(rect, hit)| matches!(hit, Hit::WorkspacePromptConfirm).then_some(*rect))
-        .expect("confirm button");
-    assert!(app.agent_click(confirm.x + confirm.w * 0.5, confirm.y + confirm.h * 0.5));
-    assert!(!app.agent.as_ref().unwrap().workspace_prompt_open());
-    assert!(
-        confirmed_commands
-            .borrow()
-            .iter()
-            .any(|(_, command)| matches!(
-                command,
-                Command::Send { session, text, .. }
-                    if session == "second-confirmed" && text == "second pane"
-            ))
-    );
-
-    let _ = std::fs::remove_dir_all(&base);
-    let _ = std::fs::remove_dir_all(&wt_path);
-}
-
-#[test]
-fn second_agent_pane_skips_workspace_prompt_for_session_in_linked_worktree() {
-    let base = test_temp_dir("agent-wt-linked-session");
-    std::fs::create_dir_all(base.join(".git")).unwrap();
-    let wt_path = base.with_file_name(format!("agent-wt-linked-session-{}", std::process::id()));
-    std::fs::create_dir_all(&wt_path).unwrap();
-
-    let mut app = app_in_dir(&base);
-    app.toggle_agent();
-    app.toggle_agent_split();
-    assert!(app.agent_peer.is_some());
-
-    let (provider, commands, _) = RecordingProvider::new();
-    {
-        let peer = app.agent_peer.as_mut().unwrap();
-        assert!(peer.workspace_prompt_required);
-        peer.provider = Some(Box::new(provider));
-        peer.connection = Connection::Ready;
-        peer.selected_worktree = Some(wt_path.clone());
-        peer.opening = Some(Opening {
-            request: 1,
-            send: false,
-            is_new: true,
-        });
-        peer.event(Event::SessionOpened(
-            1,
-            Session {
-                id: "linked".into(),
-                cwd: wt_path.clone(),
-                title: String::new(),
-                model: None,
-                effort: None,
-            },
-            Vec::new(),
-            None,
-        ));
-        peer.field.set_text("linked worktree prompt");
-    }
-
-    app.swap_agent_panes();
-    app.agent_send();
-
-    assert!(!app.agent.as_ref().unwrap().workspace_prompt_open());
-    assert!(commands.borrow().iter().any(|(_, command)| matches!(
-        command,
-        Command::Send { session, text, .. }
-            if session == "linked" && text == "linked worktree prompt"
-    )));
-
     let _ = std::fs::remove_dir_all(&base);
     let _ = std::fs::remove_dir_all(&wt_path);
 }
@@ -484,6 +326,7 @@ fn worktree_create_creates_real_git_worktree_and_switches_agent_to_it() {
     assert!(commit.status.success());
 
     let mut app = app_in_dir(&repo);
+    app.config.git_enabled = Some(true);
     app.format = crate::app::FormatState::new(winc_editor::format::Formatter::with_vars(
         std::env::vars_os().collect(),
     ));
@@ -495,16 +338,16 @@ fn worktree_create_creates_real_git_worktree_and_switches_agent_to_it() {
     app.create_agent_worktree();
     let panel = app.agent.as_ref().unwrap();
     assert!(!panel.worktree_creating);
-    let created = panel.selected_worktree.clone().unwrap_or_else(|| {
-        panic!(
-            "new worktree should be created and selected; flash = {:?}",
-            app.status.message
-        )
-    });
+    let created = app
+        .editor
+        .root()
+        .expect("the new worktree should become the active workspace")
+        .to_path_buf();
     assert!(created.is_dir());
     assert_ne!(created, editor_root);
+    assert_eq!(panel.selected_worktree, None);
     assert_eq!(panel.root.as_ref(), Some(&created));
-    assert_eq!(app.editor.root(), Some(editor_root.as_path()));
+    assert_eq!(app.editor.root(), Some(created.as_path()));
     assert!(panel.worktrees.len() >= 2);
 
     let _ = std::fs::remove_dir_all(&base);

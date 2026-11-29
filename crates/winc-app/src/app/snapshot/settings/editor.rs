@@ -82,8 +82,8 @@ fn line_endings_are_marked_after_each_line() {
     let path = dir.join("mixed.txt");
     std::fs::write(&path, "a\r\nb\nc\rd").unwrap();
     let mut app = app_with(&path, false);
-    // 第 `line` 行行尾那一格中与同一行右侧空白处不同的像素数（光标所在行另有底色）。
-    let ink = |app: &mut App, line: usize| -> usize {
+    // 第 `line` 行行尾那一格中与同一行右侧空白处不同的像素（光标所在行另有底色）。
+    let ink = |app: &mut App, line: usize| -> Vec<(usize, u32)> {
         paint(app);
         let (text, cell, lh) = (app.layout.text, app.metrics.cell, app.fonts.line_height);
         let x0 = text.x + crate::theme::TEXT_PAD + cell;
@@ -92,17 +92,26 @@ fn line_endings_are_marked_after_each_line() {
         let (columns, rows) = (cell.ceil() as usize, lh.floor() as usize);
         let points = (0..columns).flat_map(|dx| (0..rows).map(move |dy| (dx, dy)));
         let at = |(dx, dy): (usize, usize)| (x0 + dx as f32 + 0.5, y0 + dy as f32 + 0.5);
-        points.filter(|&p| pixel(app, at(p)) != blank).count()
+        points
+            .enumerate()
+            .filter_map(|(i, p)| {
+                let color = pixel(app, at(p));
+                (color != blank).then_some((i, color))
+            })
+            .collect()
     };
-    let off: Vec<usize> = (0..4).map(|line| ink(&mut app, line)).collect();
-    assert!(off.iter().all(|&n| n == 0), "{off:?}");
+    let off: Vec<Vec<(usize, u32)>> = (0..4).map(|line| ink(&mut app, line)).collect();
+    assert!(off.iter().all(Vec::is_empty), "{off:?}");
 
     app.settings_toggle(Setting::RenderLineEndings);
     assert_eq!(app.config.render_line_endings, Some(true));
-    let marks: Vec<usize> = (0..4).map(|line| ink(&mut app, line)).collect();
-    assert!(marks[..3].iter().all(|&n| n > 0), "{marks:?}");
+    let marks: Vec<Vec<(usize, u32)>> = (0..4).map(|line| ink(&mut app, line)).collect();
+    assert!(
+        marks[..3].iter().all(|pixels| !pixels.is_empty()),
+        "{marks:?}"
+    );
     assert_ne!(marks[0], marks[1], "CRLF 与 LF 的标记不同");
-    assert_eq!(marks[3], 0);
+    assert!(marks[3].is_empty(), "{marks:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -1,9 +1,10 @@
 //! 工作树（`git worktree`）在界面这边：位置选择器里的工作树，在新窗口或当前窗口打开，分支被
 //! 其他工作树签出时切过去，新建、移除、清理失效的，以及附属工作树的窗口标识。
 //!
-//! 工作树是同一个仓库的另一个目录，一个目录一个窗口（见 `instance.rs`），所以「在新窗口打开」就是
-//! 启动 `winc <目录>`，已开着时切到那个窗口。新建、移除都会改动仓库（[`App::git_operate_then`]），
-//! 同一时刻只做一件。
+//! 工作树是同一个仓库的另一个目录。位置选择器仍可选择在新窗口或当前窗口打开；文件视图中的
+//! 「工作区」一栏使用同一窗口内的上下文切换（见 `workspace/worktree.rs`）。「在新窗口打开」就是
+//! 启动 `winc <目录>`，已开着时切到那个窗口。新建、移除都会改动仓库
+//! （[`App::git_operate_then`]），同一时刻只做一件。
 
 use std::path::{Path, PathBuf};
 
@@ -127,7 +128,7 @@ impl App {
         if new_window {
             self.open_in_new_window(&path);
         } else {
-            self.switch_folder(&path);
+            self.switch_worktree(&path);
         }
     }
 
@@ -167,7 +168,7 @@ impl App {
         if choice == WorktreeOpen::NewWindow {
             self.open_in_new_window(&path);
         } else {
-            self.switch_folder(&path);
+            self.switch_worktree(&path);
         }
     }
 
@@ -184,7 +185,7 @@ impl App {
         if new {
             self.open_in_new_window(path);
         } else {
-            self.switch_folder(path);
+            self.switch_worktree(path);
         }
     }
 

@@ -57,6 +57,7 @@ impl App {
 }
 
 /// 各类预览的状态：图片、表格、分栏、Markdown 与 PDF。
+#[derive(Default)]
 pub(crate) struct PreviewState {
     /// 图片预览缩放后的图片缓存。
     pub(crate) picture_cache: Option<images::PictureCache>,

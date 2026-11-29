@@ -42,7 +42,7 @@ pub(crate) const PROCESS_ROW: f32 = 28.0;
 const PROCESS_COLLAPSE: Duration = Duration::from_millis(300);
 
 mod panel;
-mod panes;
+mod scroll;
 mod transcript;
 
 pub(crate) use panel::*;
@@ -67,6 +67,30 @@ pub(crate) enum AgentEvent {
     },
     /// Background pre-turn checkpoint snapshot completed for an Agent turn.
     Checkpoint(PathBuf, TurnKey, TurnCheckpoint),
+}
+
+/// 一个工作树停放期间保留的 Agent 界面。
+///
+/// 面板中的会话、草稿和审批保持原样；非活动且空闲时的 provider 会被释放，正在执行的 provider
+/// 继续运行，结果由 [`App::poll_parked_agents`] 收进对应面板。
+pub(crate) struct WorktreeAgentContext {
+    primary: Option<Box<Panel>>,
+}
+
+impl WorktreeAgentContext {
+    fn release_idle_providers(&mut self) {
+        for panel in self.primary.iter_mut() {
+            if !panel.any_active() {
+                panel.provider = None;
+            }
+        }
+    }
+
+    pub(crate) fn template(&self) -> Option<(bool, Backend)> {
+        self.primary
+            .as_deref()
+            .map(|panel| (panel.shown, panel.backend))
+    }
 }
 
 impl App {
@@ -110,7 +134,10 @@ impl App {
 
     pub(in crate::app) fn on_agent_event(&mut self, event: AgentEvent) {
         match event {
-            AgentEvent::Batch => self.poll_agent(),
+            AgentEvent::Batch => {
+                self.poll_agent();
+                self.poll_parked_agents();
+            }
             AgentEvent::Path(root, real, link, diff) => {
                 self.finish_agent_link(root, real, link, diff);
             }
@@ -125,6 +152,102 @@ impl App {
             AgentEvent::Checkpoint(root, turn, checkpoint) => {
                 self.store_agent_checkpoint(root, turn, checkpoint);
             }
+        }
+    }
+
+    /// 收起当前 Agent 面板，留待对应工作树再次选中时恢复。
+    pub(crate) fn take_agent_context(&mut self) -> WorktreeAgentContext {
+        WorktreeAgentContext {
+            primary: self.agent.take(),
+        }
+    }
+
+    /// 把一个工作树的 Agent 面板停放到窗口内；没有正在执行的任务时立即释放连接。
+    pub(crate) fn park_agent_context(&mut self, root: PathBuf, mut context: WorktreeAgentContext) {
+        context.release_idle_providers();
+        self.worktree_agents.insert(root, context);
+    }
+
+    /// 换入目标工作树的 Agent 面板；第一次进入时沿用当前面板的显示方式和后端。
+    pub(crate) fn restore_agent_context(
+        &mut self,
+        target: &Path,
+        template: Option<(bool, Backend)>,
+    ) {
+        let mut context = self
+            .worktree_agents
+            .remove(target)
+            .unwrap_or(WorktreeAgentContext { primary: None });
+        context.release_idle_providers();
+        self.agent = context.primary.take();
+        if self.agent.is_none()
+            && let Some((shown, backend)) = template
+        {
+            let mut panel = Box::new(Panel::new());
+            panel.shown = shown;
+            panel.backend = backend;
+            self.agent = Some(panel);
+        }
+        if self
+            .agent
+            .as_deref()
+            .is_some_and(|panel| panel.provider.is_none() && panel.shown)
+        {
+            self.connect_agent();
+        }
+    }
+
+    /// 收取停放中的运行任务的结果；任务结束后释放对应 provider，避免按工作树数量常驻进程。
+    fn poll_parked_agents(&mut self) {
+        let mut notices = Vec::new();
+        let mut hidden_approval = false;
+        let mut checkpoints = Vec::new();
+        for context in self.worktree_agents.values_mut() {
+            for panel in context.primary.iter_mut() {
+                let Some(provider) = panel.provider.as_mut() else {
+                    continue;
+                };
+                for event in provider.drain() {
+                    notices.extend(panel.completion_notice(&event, false));
+                    hidden_approval |= matches!(event, Event::Approval(_) | Event::Elicitation(_));
+                    if let Event::TurnStarted(_, turn) = &event
+                        && !panel.standalone
+                        && let Some(root) = panel.root.as_ref()
+                        && !winc_backend::is_remote(root)
+                        && panel
+                            .conversations
+                            .get(&turn.session)
+                            .is_some_and(|session| !session.turn_checkpoints.contains_key(turn))
+                    {
+                        checkpoints.push((root.clone(), turn.clone()));
+                    }
+                    panel.ingest_event(event, false);
+                }
+                panel.limit_transcripts();
+                if !panel.any_active() {
+                    panel.provider = None;
+                }
+            }
+        }
+        if !notices.is_empty() {
+            let title = t!("agent-notification-completed").to_owned();
+            let _ = std::thread::Builder::new()
+                .name("agent-notifications".into())
+                .spawn(move || {
+                    for body in notices {
+                        let _ = notify_rust::Notification::new()
+                            .appname("Winc")
+                            .summary(&title)
+                            .body(&body)
+                            .show();
+                    }
+                });
+        }
+        if hidden_approval {
+            self.flash(t!("agent-hidden-approval"));
+        }
+        for (root, turn) in checkpoints {
+            self.capture_agent_checkpoint(root, turn);
         }
     }
 
@@ -328,16 +451,7 @@ impl App {
     }
 
     pub(super) fn agent_timer_tick(&mut self, now: Instant) -> Option<Instant> {
-        let first = self.agent_pane_timer_tick(now);
-        let second = if self.agent_peer.is_some() {
-            self.swap_agent_panes();
-            let wake = self.agent_pane_timer_tick(now);
-            self.swap_agent_panes();
-            wake
-        } else {
-            None
-        };
-        first.into_iter().chain(second).min()
+        self.agent_pane_timer_tick(now)
     }
 
     fn agent_pane_timer_tick(&mut self, now: Instant) -> Option<Instant> {
@@ -427,11 +541,6 @@ impl App {
         if let Some(panel) = &mut self.agent {
             advance(panel);
         }
-        if self.agent_split
-            && let Some(peer) = &mut self.agent_peer
-        {
-            advance(peer);
-        }
     }
 
     pub(super) fn agent_animating(&self) -> bool {
@@ -452,17 +561,11 @@ impl App {
                         })))
         };
         self.agent.as_deref().is_some_and(active)
-            || (self.agent_split && self.agent_peer.as_deref().is_some_and(active))
     }
 
     pub(super) fn poll_agent(&mut self) {
         let focused = self.window.focused && self.focus == Focus::Agent && !self.settings.open;
         self.poll_agent_pane(focused);
-        if self.agent_peer.is_some() {
-            self.swap_agent_panes();
-            self.poll_agent_pane(false);
-            self.swap_agent_panes();
-        }
     }
 
     fn poll_agent_pane(&mut self, focused: bool) {
@@ -743,7 +846,6 @@ impl App {
     pub(super) fn agent_caption_controls(&self) -> impl Iterator<Item = Rect> + '_ {
         self.agent
             .iter()
-            .chain(self.agent_peer.iter().filter(|_| self.agent_split))
             .filter(|panel| panel.shown && panel.rects.body.w > 0.0)
             .flat_map(|panel| {
                 std::iter::once(panel.rects.divider).chain(panel.hits.iter().map(|(rect, _)| *rect))
@@ -806,7 +908,6 @@ impl App {
     }
 
     pub(in crate::app) fn agent_click(&mut self, x: f32, y: f32) -> bool {
-        self.focus_agent_pane_at(x, y);
         let rects = self.agent_rects();
         if rects.divider.contains(x, y) {
             self.pointer.drag = Drag::AgentDivider(x - rects.body.x);
@@ -929,7 +1030,6 @@ impl App {
                     }
                 }
                 Hit::Close => self.toggle_agent(),
-                Hit::Split => self.toggle_agent_split(),
                 Hit::Maximize => {
                     panel.maximized = !panel.maximized;
                     self.relayout();
@@ -1227,9 +1327,6 @@ impl App {
         if let Some(panel) = &mut self.agent {
             sync_panel(panel, &self.state);
         }
-        if let Some(peer) = &mut self.agent_peer {
-            sync_panel(peer, &self.state);
-        }
     }
 
     pub(in crate::app) fn persist_agent_preferences(&mut self) {
@@ -1253,9 +1350,6 @@ impl App {
             };
         if let Some(panel) = &mut self.agent {
             collect(panel, &mut updates);
-        }
-        if let Some(peer) = &mut self.agent_peer {
-            collect(peer, &mut updates);
         }
         if updates.is_empty() {
             return;
@@ -1352,20 +1446,13 @@ impl App {
     }
 
     pub(crate) fn choose_agent_worktree(&mut self, target: Option<PathBuf>) {
-        let Some(panel) = self.agent.as_mut() else {
+        let Some(current) = self.editor.root().map(Path::to_path_buf) else {
             return;
         };
-        if panel.selected_worktree == target {
-            return;
+        if let Some(panel) = self.agent.as_mut() {
+            panel.worktree_open = false;
         }
-        if panel.any_active() {
-            self.flash(t!("agent-worktree-busy"));
-            return;
-        }
-        panel.selected_worktree = target;
-        panel.worktree_open = false;
-        self.connect_agent();
-        self.request_redraw();
+        self.switch_worktree(target.as_deref().unwrap_or(&current));
     }
 
     fn create_agent_worktree(&mut self) {
@@ -1384,7 +1471,6 @@ impl App {
         };
         panel.worktree_creating = true;
         panel.worktree_open = false;
-        let pane_right = self.agent_focus_right;
         let sender = self.agent_worktrees.sender.clone();
         let worktree_root = self.config.git_worktree_root.clone();
         let copy_globs = self.config.git_worktree_copy.clone();
@@ -1435,11 +1521,7 @@ impl App {
                     .unwrap_or(dir);
                 Ok((path, refreshed))
             })();
-            let _ = sender.send(WorktreeOutcome::Created {
-                repo,
-                pane_right,
-                result,
-            });
+            let _ = sender.send(WorktreeOutcome::Created { repo, result });
         });
         self.request_redraw();
     }
@@ -1487,37 +1569,25 @@ impl App {
                     if let Some(panel) = &mut self.agent {
                         apply_list(panel, &repo, &worktrees);
                     }
-                    if let Some(peer) = &mut self.agent_peer {
-                        apply_list(peer, &repo, &worktrees);
-                    }
                 }
-                WorktreeOutcome::Created {
-                    repo,
-                    pane_right,
-                    result,
-                } => {
-                    let is_focused = pane_right == self.agent_focus_right;
-                    if !is_focused && self.agent_peer.is_some() {
-                        self.swap_agent_panes();
-                    }
+                WorktreeOutcome::Created { repo, result } => {
                     if let Some(panel) = &mut self.agent {
                         panel.worktree_creating = false;
                     }
                     match result {
                         Ok((path, list)) => {
-                            let ok_list = Ok(list);
+                            let ok_list = Ok(list.clone());
                             if let Some(panel) = &mut self.agent {
                                 apply_list(panel, &repo, &ok_list);
-                            }
-                            if let Some(peer) = &mut self.agent_peer {
-                                apply_list(peer, &repo, &ok_list);
                             }
                             if self.agent.as_ref().and_then(|p| p.git_repo.as_deref())
                                 == Some(repo.as_path())
                             {
+                                self.git.root = Some(repo.clone());
+                                self.git.worktrees = list;
                                 self.choose_agent_worktree(Some(path));
-                            }
-                            if self.git.root.as_deref() == Some(repo.as_path()) {
+                                self.git_refresh();
+                            } else if self.git.root.as_deref() == Some(repo.as_path()) {
                                 self.git_refresh();
                             }
                         }
@@ -1526,9 +1596,6 @@ impl App {
                                 t!("agent-worktree-create-failed", error = error.as_str());
                             self.flash(message);
                         }
-                    }
-                    if !is_focused && self.agent_peer.is_some() {
-                        self.swap_agent_panes();
                     }
                 }
             }

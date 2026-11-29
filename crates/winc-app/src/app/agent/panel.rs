@@ -315,7 +315,6 @@ impl ElicitationDraft {
 #[derive(Clone)]
 pub(crate) enum Hit {
     ChooseBackend(Backend),
-    Split,
     Maximize,
     New,
     Close,
@@ -393,7 +392,6 @@ pub(crate) enum WorktreeOutcome {
     },
     Created {
         repo: PathBuf,
-        pane_right: bool,
         result: Result<(PathBuf, Vec<winc_editor::git::Worktree>), String>,
     },
 }

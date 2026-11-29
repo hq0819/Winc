@@ -111,7 +111,13 @@ fn app_with(path: &Path, dark: bool) -> App {
 
 /// 创建刚启动时的离屏界面：没有打开的目录，没有标签，没有历史记录。
 pub(super) fn blank_app(dark: bool) -> App {
-    let mut app = App::for_test(Editor::default(), Config::default());
+    // 大部分离屏测试要在多个文档之间保留未保存内容；自动保存由专门的测试逐项开启。
+    // 产品配置中未指定时默认「失去焦点即保存」，这里只隔离测试场景。
+    let config = Config {
+        auto_save: Some(winc_config::AutoSave::Off),
+        ..Config::default()
+    };
+    let mut app = App::for_test(Editor::default(), config);
     app.palette = Arc::clone(&app.themes.list(dark)[0].palette);
 
     let renderer = offscreen(&app, SIZE, SCALE);

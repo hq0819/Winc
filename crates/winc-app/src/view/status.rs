@@ -114,7 +114,7 @@ fn draw_group(
         .into_iter()
         .map(|(key, text, item)| {
             let extra = match item {
-                Some(StatusItem::Branch | StatusItem::Worktree) => BRANCH_ICON + BRANCH_ARROW,
+                Some(StatusItem::Branch) => BRANCH_ICON + BRANCH_ARROW,
                 Some(StatusItem::Update) => UPDATE_ICON,
                 _ => 0.0,
             };
@@ -228,7 +228,7 @@ fn draw_content(
         Some(button) => button.colors(p, hovered).1,
         None => p.text_muted,
     };
-    let picker = matches!(key, StatusKey::Branch | StatusKey::Worktree);
+    let picker = key == StatusKey::Branch;
     let icon = match key {
         _ if picker => BRANCH_ICON,
         StatusKey::Update => UPDATE_ICON,
@@ -690,19 +690,13 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
         && share > 0.0
     {
         let start = right;
-        let mut items = Vec::new();
-        if app.git.status.is_some() && app.git_has_locations() {
-            let (name, worktree) = app.git_location_label();
-            let name = worktree.map_or(name.clone(), |worktree| format!("{name} › {worktree}"));
-            items.push((StatusKey::Worktree, name, Some(StatusItem::Worktree)));
-        }
-        items.push((StatusKey::Branch, label, Some(StatusItem::Branch)));
+        let items = vec![(StatusKey::Branch, label, Some(StatusItem::Branch))];
         draw_group(
             frame,
             app,
             &mut motion,
             animate,
-            &[StatusKey::Worktree, StatusKey::Branch],
+            &[StatusKey::Branch],
             items,
             opacity,
             bar,

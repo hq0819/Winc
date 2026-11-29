@@ -1,8 +1,8 @@
 //! 位置选择器：从提交视图的上下文一行就地展开，选在哪个仓库或哪个工作树里工作。
 //!
 //! 仓库和工作树各有一个选择器：仓库选择器每个仓库一行，选中即切换到该仓库；
-//! 工作树选择器只列当前仓库的工作树，新建工作树的入口在底栏。各行显示分支、
-//! 与上游的差异和未提交的更改数。
+//! 工作树选择器只列当前仓库的工作树，新建工作树的入口在 Git 分支选择器和提交视图。
+//! 各行显示分支、与上游的差异和未提交的更改数。
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use std::sync::{Arc, PoisonError};
 use winc_editor::git::{Branch, Head, LastCommit, Stash, Status, Worktree};
 use winc_i18n::t;
 
-use crate::app::input::context_menu::{MenuCommand, MenuEntry, MenuLabel, MenuTarget};
+use crate::app::input::context_menu::{MenuCommand, MenuEntry, MenuTarget};
 use crate::app::input::palette::{needle, rate};
 use crate::app::{App, Focus, GitAnchor, UserEvent};
 
@@ -476,83 +476,6 @@ impl App {
             && !place.missing
             && self.place_state(&place.path).changes == 0
             && matches!(self.worktree_divergence(&place.path), Some((_, 0)))
-    }
-
-    /// 位置行上写的内容：仓库的名字，以及打开的是附属工作树时工作树的名字。
-    ///
-    /// 项目名已经写了仓库时位置行只写工作树：主工作树写「主工作树」，附属工作树写它自己的名字。
-    pub(crate) fn git_location_label(&self) -> (String, Option<String>) {
-        let groups = self.location_groups();
-        let current = groups.iter().find_map(|(label, _, places)| {
-            let place = places.iter().find(|p| p.current)?;
-            let main = self.git.worktrees.first().map(|w| w.path.as_path());
-            let project = self.editor.workspace.as_ref().map(|w| w.name.as_str());
-            if place.depth > 0 && Some(place.path.as_path()) != main {
-                if project == Some(place.label.as_str()) {
-                    return Some((place.label.clone(), None));
-                }
-                return Some((label.clone(), Some(place.label.clone())));
-            }
-            let name = if places.len() > 1 && project == Some(label.as_str()) {
-                &place.label
-            } else {
-                label
-            };
-            Some((name.clone(), None))
-        });
-        current.unwrap_or_default()
-    }
-
-    /// 所有位置，顺序和状态栏位置菜单的编号一致（[`App::location_menu`]）。
-    pub(in crate::app) fn location_places(&self) -> Vec<Place> {
-        let groups = self.location_groups();
-        let places = groups.iter().flat_map(|(_, _, places)| places);
-        places.cloned().collect()
-    }
-
-    /// 状态栏位置菜单的菜单项：只有一个仓库时直接列工作树，多个仓库时有多个工作树的仓库收进子
-    /// 菜单；最后是新建工作树。
-    pub(in crate::app) fn location_menu(&self) -> Vec<MenuEntry> {
-        let groups = self.location_groups();
-        let single = groups.len() == 1;
-        let mut next = 0;
-        let mut menu = Vec::new();
-        for (label, _, places) in groups.iter() {
-            let items: Vec<MenuEntry> = (places.iter())
-                .map(|place| {
-                    let item = MenuEntry::Item(MenuCommand::StatusPlace(next), !place.missing);
-                    next += 1;
-                    item
-                })
-                .collect();
-            if single || items.len() == 1 {
-                menu.extend(items);
-            } else {
-                menu.push(MenuEntry::Submenu(label.clone(), items));
-            }
-        }
-        menu.extend([
-            MenuEntry::Separator,
-            MenuEntry::Item(MenuCommand::NewWorktree, true),
-        ]);
-        menu
-    }
-
-    /// 状态栏位置菜单第 `i` 项的文字：名字，下面一行是分支。
-    pub(in crate::app) fn location_menu_label(&self, i: usize) -> MenuLabel {
-        let places = self.location_places();
-        let Some(place) = places.get(i) else {
-            return MenuLabel::plain("");
-        };
-        let subtitle = if place.missing {
-            Some(t!("git-worktree-missing").to_owned())
-        } else {
-            self.place_state(&place.path).head
-        };
-        MenuLabel {
-            subtitle,
-            ..MenuLabel::plain(&place.label)
-        }
     }
 
     /// 确认选中的行：切换到这个位置。

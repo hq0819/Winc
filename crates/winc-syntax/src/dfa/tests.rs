@@ -64,7 +64,9 @@ fn languages_match_their_snapshots() {
             if bless {
                 std::fs::write(&expected_path, &actual).unwrap();
             } else {
-                let expected = std::fs::read_to_string(&expected_path).unwrap_or_default();
+                let expected = std::fs::read_to_string(&expected_path)
+                    .unwrap_or_default()
+                    .replace("\r\n", "\n");
                 assert!(
                     expected == actual,
                     "{} differs from its snapshot; run `cargo xtask syntax --bless`",

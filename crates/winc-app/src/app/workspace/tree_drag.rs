@@ -194,7 +194,7 @@ impl App {
         let (x, y) = self.pointer.mouse;
         if self.agent_takes_drop(x, y) {
             for path in &drag.paths {
-                self.agent_drop_file(path, x, y);
+                self.agent_drop_file(path);
             }
         } else if self.layout.terminal.contains(x, y) {
             // 拖进终端：插入路径，不移动文件。

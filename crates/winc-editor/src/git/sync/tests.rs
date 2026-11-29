@@ -3,7 +3,7 @@
 //!
 //! 远程是同一台机器上的裸仓库；依赖本机 `git`，找不到时跳过。
 
-use super::super::tests::real_git;
+use super::super::tests::real_git_lf;
 use super::*;
 
 /// 在 `dir` 中运行 `git args`，失败时 panic。
@@ -28,6 +28,8 @@ fn cloned(name: &str) -> (PathBuf, PathBuf) {
     sh(&remote, &["init", "-q", "--bare", "-b", "main"]);
     let work = crate::test_util::scratch(name);
     sh(&work, &["init", "-q", "-b", "main"]);
+    sh(&work, &["config", "core.autocrlf", "false"]);
+    std::fs::write(work.join(".gitattributes"), "* -text\n").unwrap();
     std::fs::write(work.join("a.txt"), "one\n").unwrap();
     sh(&work, &["add", "."]);
     sh(&work, &["commit", "-q", "-m", "one"]);
@@ -42,7 +44,7 @@ fn cloned(name: &str) -> (PathBuf, PathBuf) {
 
 #[test]
 fn an_amended_pushed_commit_is_pushed_over_its_old_version() {
-    let Some(git) = real_git() else {
+    let Some(git) = real_git_lf() else {
         return;
     };
     let (work, remote) = cloned("sync-amend");
@@ -66,7 +68,7 @@ fn an_amended_pushed_commit_is_pushed_over_its_old_version() {
 
 #[test]
 fn commits_pushed_by_others_are_pulled_before_pushing() {
-    let Some(git) = real_git() else {
+    let Some(git) = real_git_lf() else {
         return;
     };
     let (work, remote) = cloned("sync-others");
@@ -98,6 +100,7 @@ fn commits_pushed_by_others_are_pulled_before_pushing() {
 fn push_from_peer(name: &str, remote: &Path, file: &str, text: &str) {
     let peer = crate::test_util::scratch(name);
     sh(&peer, &["clone", "-q", remote.to_str().unwrap(), "."]);
+    sh(&peer, &["config", "core.autocrlf", "false"]);
     std::fs::write(peer.join(file), text).unwrap();
     sh(&peer, &["add", "."]);
     sh(&peer, &["commit", "-q", "-m", "theirs"]);
@@ -115,7 +118,7 @@ fn three_lines(name: &str) -> (PathBuf, PathBuf) {
 
 #[test]
 fn uncommitted_changes_are_carried_through_a_pull() {
-    let Some(git) = real_git() else {
+    let Some(git) = real_git_lf() else {
         return;
     };
     // 没有未提交的更改：拉取后无需恢复，也不留下储藏。
@@ -152,7 +155,7 @@ fn uncommitted_changes_are_carried_through_a_pull() {
 
 #[test]
 fn a_conflicting_restore_is_marked_and_keeps_the_stash() {
-    let Some(git) = real_git() else {
+    let Some(git) = real_git_lf() else {
         return;
     };
     let (work, remote) = three_lines("pull-carry-conflict");
@@ -178,7 +181,7 @@ fn a_conflicting_restore_is_marked_and_keeps_the_stash() {
 
 #[test]
 fn rebase_pulls_and_syncs_carry_uncommitted_changes() {
-    let Some(git) = real_git() else {
+    let Some(git) = real_git_lf() else {
         return;
     };
     // 拉取并变基：本地与上游各有新提交，工作区还有改动（不加 `--autostash` 时 `git` 拒绝变基）。
@@ -212,7 +215,7 @@ fn rebase_pulls_and_syncs_carry_uncommitted_changes() {
 
 #[test]
 fn an_untracked_file_in_the_way_stops_the_pull_without_losing_changes() {
-    let Some(git) = real_git() else {
+    let Some(git) = real_git_lf() else {
         return;
     };
     // 上游新增的文件在本地是未跟踪的文件：拉取失败，原因说明了是哪个文件；工作区原样不动，
@@ -235,7 +238,7 @@ fn an_untracked_file_in_the_way_stops_the_pull_without_losing_changes() {
 /// 拉取方式：指明合并或变基时不看 Git 的配置，`None` 时按 `pull.rebase`；同步的拉取相同。
 #[test]
 fn an_explicit_pull_mode_overrides_the_git_config() {
-    let Some(git) = real_git() else {
+    let Some(git) = real_git_lf() else {
         return;
     };
     let diverge = |name: &str| {
@@ -343,7 +346,7 @@ fn a_differently_named_upstream_is_pushed_to_explicitly() {
         assert_eq!(found.is_some(), expected, "{extra:?}");
     }
 
-    let Some(git) = real_git() else {
+    let Some(git) = real_git_lf() else {
         return;
     };
     let (work, remote) = cloned("push-renamed");

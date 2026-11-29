@@ -123,7 +123,6 @@ agent-next-weekday = 下{ $day }
 
 agent-maximize-panel = 最大化 Agent 面板
 agent-restore-panel = 还原 Agent 面板
-agent-split = 分屏／合并会话
 agent-close-sidebar = 关闭 Agent 侧边栏
 agent-backend-connecting = 正在连接 Agent…
 agent-backend-unavailable = Agent 当前不可用。

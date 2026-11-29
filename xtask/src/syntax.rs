@@ -312,8 +312,10 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         );
     }
     if check {
-        let current = std::fs::read(&blob_path).unwrap_or_default() == blob
-            && std::fs::read_to_string(&code_path).unwrap_or_default() == code;
+        let current_code = std::fs::read_to_string(&code_path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        let current = std::fs::read(&blob_path).unwrap_or_default() == blob && current_code == code;
         if !current {
             return Err("生成的规则不是最新的，请运行 `cargo xtask syntax`".to_owned());
         }

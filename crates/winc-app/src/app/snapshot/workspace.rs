@@ -26,3 +26,4 @@ pub(super) mod tabs;
 pub(super) mod tree;
 mod tree_drag;
 pub(super) mod watch;
+mod worktrees;

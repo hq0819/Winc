@@ -25,6 +25,7 @@ workspace-tree-tool-collapse-all = 折叠所有目录
 workspace-tree-tool-locate = 定位当前文件
 workspace-sidebar-files = 文件
 workspace-sidebar-search = 搜索
+workspace-worktrees-title = 工作区
 workspace-outline-title = 大纲
 workspace-outline-tool-expand-all = 全部展开
 workspace-outline-tool-collapse-all = 全部折叠

@@ -5,7 +5,8 @@
 //! 监视磁盘变化（`watch`）、打开与保存（`loading`、`files`、`background_save`）、
 //! 标签切换与拖动（`tab_drag`）、按最近使用切换标签页（`tab_switch`）、快速打开（`picker`）、
 //! 最近打开的目录（`recent`）、全局搜索（`global`）、在文件中查找的对话框（`search_dialog`）
-//! 和拖入文件（`file_drop`）。
+//! 和拖入文件（`file_drop`）。文件视图中的 Git 工作区切换及每个 worktree 的编辑现场在
+//! `worktree`。
 
 use super::*;
 
@@ -36,6 +37,7 @@ pub(super) mod tree;
 pub(super) mod tree_drag;
 pub(super) mod tree_label;
 pub(super) mod watch;
+pub(super) mod worktree;
 
 /// 侧栏的界面状态：宽度、是否显示、当前视图，以及显示隐藏和切换视图的过渡。
 pub struct Sidebar {
@@ -126,4 +128,6 @@ pub(crate) struct Panels {
     pub global: GlobalSearch,
     /// 文件视图底部大纲的状态。
     pub outline: OutlineState,
+    /// 文件树和大纲之间的工作区切换。
+    pub worktrees: worktree::WorktreeSection,
 }

@@ -188,6 +188,7 @@ fn keyboard_and_clicks_move_in_and_out_of_search() {
 fn changed_settings_can_be_reset() {
     let dir = search_folder("settings-reset");
     let mut app = app_with(&dir, false);
+    app.config.auto_save = None;
     app.config.editor_size = Some(17.0);
     app.config.minimap = Some(false);
     app.open_settings();

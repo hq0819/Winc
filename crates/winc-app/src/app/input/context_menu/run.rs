@@ -77,15 +77,6 @@ impl App {
                     }
                 }
             }
-            MenuTarget::StatusPlaces(places) => match command {
-                MenuCommand::StatusPlace(i) => {
-                    if let Some(place) = places.get(i) {
-                        self.go_to_place(place);
-                    }
-                }
-                MenuCommand::NewWorktree => self.open_worktree_dialog(),
-                _ => {}
-            },
             MenuTarget::LogColumns => {
                 if let MenuCommand::LogColumn(column) = command {
                     self.toggle_log_column(column);

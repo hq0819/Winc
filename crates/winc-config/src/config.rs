@@ -453,9 +453,9 @@ impl VimClipboard {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AutoSave {
     /// 不自动保存。
-    #[default]
     Off,
     /// 切换标签、编辑区失去焦点（例如切到终端）或窗口失去焦点时保存。
+    #[default]
     OnFocusChange,
     /// 停止输入一段时间后保存，切换焦点时也保存。
     AfterDelay,

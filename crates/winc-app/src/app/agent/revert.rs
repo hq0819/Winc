@@ -78,8 +78,10 @@ impl App {
         if let Some(panel) = &mut self.agent {
             store(panel);
         }
-        if let Some(peer) = &mut self.agent_peer {
-            store(peer);
+        for context in self.worktree_agents.values_mut() {
+            for panel in context.primary.iter_mut() {
+                store(panel);
+            }
         }
     }
 
@@ -212,9 +214,6 @@ impl App {
         };
         if let Some(panel) = &mut self.agent {
             drop_reverted(panel);
-        }
-        if let Some(peer) = &mut self.agent_peer {
-            drop_reverted(peer);
         }
 
         if !reverted.is_empty() {

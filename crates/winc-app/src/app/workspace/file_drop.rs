@@ -113,7 +113,7 @@ impl App {
             }
             Some(DropZone::Agent) => {
                 for path in &paths {
-                    self.agent_drop_file(path, x, y);
+                    self.agent_drop_file(path);
                 }
             }
             Some(DropZone::Open(_)) | None => {}
@@ -196,7 +196,7 @@ impl App {
                 return;
             }
             DropZone::Agent => {
-                self.agent_drop_file(path, x, y);
+                self.agent_drop_file(path);
                 return;
             }
             DropZone::Open(Some(PaneDrop {
