@@ -278,6 +278,7 @@ pub const ACTIONS: &[Action] = {
         ToggleTerminalPanel,
         EnableTerminal,
         RunConfiguration,
+        RunCurrentFile,
         StopConfiguration,
         EditRunConfigurations,
         SendHttpRequest,

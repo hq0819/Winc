@@ -299,6 +299,7 @@ impl App {
                 self.set_dir_expanded(index, None);
             }
         } else {
+            self.editor.choose_spelling(path);
             if keep || !self.preview_on_click() {
                 self.open_path(path);
             } else {
