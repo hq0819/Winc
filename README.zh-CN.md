@@ -69,6 +69,12 @@
 - **更灵活的 ACP 配置**：支持在 `config.json` 中自定义任意 ACP Agent 命令与参数，以及完善 ACP 回合中实时引导（Steer）；
 - **多窗格协同提醒**：结合角落通知与状态栏提醒，后台分屏需要审批或完成一轮任务时一键跳转。
 
+### 与 Zed 及其他工具的区别
+
+同样是 Rust 原生编辑器且支持 ACP，**Zed** 的目标是成为功能完备的现代 IDE（强调 LSP、调试器、插件生态与 GPU 渲染），而 **Winc Agent** 专注 **AI 写代码优先 + 极致轻量的人机代码阅读与审查**：纯 CPU 渲染零显卡依赖、约 0.1 秒冷启动与几十 MB 内存、内置 Mermaid/PDF/并排词级 Diff，并原生自带双分屏 Agent + Worktree 隔离且不绑定任何云端账号。
+
+> 详细维度对比与选型参考见：[Winc Agent 与 Zed 及其他工具的对比](crates/winc-agent/COMPARISON.zh-CN.md)。
+
 ## 下载与安装
 
 ### 1. 预编译安装包

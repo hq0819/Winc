@@ -69,6 +69,12 @@ Built on top of Winc's ultra-fast core, the `winc-agent` branch adds:
 - **Flexible ACP Presets**: Allow defining custom ACP commands and arguments in `config.json`, plus mid-turn steering over ACP;
 - **Multi-Pane Attention Routing**: Leverage corner notices and status indicators to jump directly to background split panes waiting on approvals or completed turns.
 
+### How Winc Agent Differs from Zed & Other Tools
+
+While both are Rust-based native editors with ACP support, **Zed** aims to be a full-featured modern IDE (LSPs, debugger, extension ecosystem, GPU-driven GPUI), whereas **Winc Agent** focuses specifically on **AI-first coding paired with ultra-lightweight human code reading and review**: pure CPU rendering (`cpui-render`, zero GPU driver issues), ~0.1s cold start in tens of MB of RAM, built-in Mermaid/PDF/word-level Git Diff, plus native dual-pane Agents with Git Worktrees and zero account lock-in.
+
+> For a full side-by-side breakdown and selection guide, see [Winc Agent vs Zed & Other Tools](crates/winc-agent/COMPARISON.md).
+
 ## Download & Install
 
 ### 1. Prebuilt Packages
