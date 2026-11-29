@@ -2,26 +2,96 @@
   <img src="./crates/winc-app/assets/icon.svg" alt="winc" width="128" />
 </p>
 
-<h1 align="center">Winc</h1>
+<h1 align="center">Winc Agent</h1>
 
 <p align="center">
-  A lighter, faster, more comfortable desktop editor.
+  An AI-first, ultra-lightweight human-in-the-loop editor for coding with AI agents (based on <a href="https://github.com/DEEIX-AI/Winc">DEEIX-AI/Winc</a>).
 </p>
 
 <p align="center">
-  English | <a href="./README.zh-CN.md">简体中文</a>
+  <a href="./README.md">English</a> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
-  <a href="https://winc.si"><img alt="Website" src="https://img.shields.io/badge/Website-winc.si-black" /></a>
+  <a href="https://github.com/DEEIX-AI/Winc"><img alt="Upstream" src="https://img.shields.io/badge/Upstream-DEEIX--AI%2FWinc-black" /></a>
+  <a href="https://github.com/iwho/Winc/releases"><img alt="Releases" src="https://img.shields.io/badge/Releases-agent--v*-blue" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue" /></a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-b7410e" />
   <img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-555" />
 </p>
 
 <p align="center">
-  <a href="https://winc.si/downloads"><img alt="Download Winc" src="./.github/assets/download-en.svg" /></a>
+  <a href="https://github.com/iwho/Winc/releases"><img alt="Download Winc Agent" src="./.github/assets/download-en.svg" /></a>
 </p>
+
+## Vision & Background
+
+Software development is shifting toward an **AI-first, human-in-the-loop** workflow:
+- AI agents take the lead in writing and iterating on code through interactive collaboration;
+- Humans still need to **read, understand, review, steer, and refine** AI-generated code at high speed — which calls for a **sub-second, low-memory, instant-response code reader and editor**, paired tightly with native AI agent tooling rather than a multi-gigabyte IDE.
+
+**Winc Agent** is a long-lived derivative of [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) (`GPL-3.0-or-later`). Upstream Winc focuses on staying a pure, ultra-lightweight desktop editor without an integrated Agent sidebar. This fork tracks upstream `dev` on the **`winc-agent`** branch so you get all upstream speed and editing improvements alongside a native AI-first collaboration experience.
+
+## What's New in Winc Agent
+
+- **Native CPU-Rendered Agent Sidebar**: Built directly with Winc's Rust rendering engine (no WebView or Electron), spawning zero background agent processes while closed and preserving Winc's ~0.1s cold start and tiny memory footprint.
+- **Multi-Backend Support**: Native **Codex** (`codex app-server`) plus **ACP v1** backends for **Claude** (`claude-agent-acp`) and **Antigravity** (`agy acp`), extensible to other ACP-compatible CLIs.
+- **Split Dual-Pane Sessions & Git Worktrees**: Run two Agent sessions side by side in the sidebar, with independent per-pane Git worktree switching and creation.
+- **Human-in-the-Loop Review Workflow**:
+  - Streaming Markdown with syntax-highlighted code blocks, one-click code copy, tables, and math;
+  - Granular approval cards (allow once / session / decline / cancel) and per-turn **Revert checkpoints**;
+  - Clickable file references opening directly in the editor or Winc's native side-by-side word-level **Git Diff**, while protecting unsaved editor buffers;
+  - **Plan / Review / Compact** flows, session history search/rename/fork, multi-file and image attachments, plus `@` project file and `/` command completion.
+
+> For full architecture, protocol details, shortcuts, and fork sync guidelines, see [Winc Agent Architecture & Setup](crates/winc-agent/README.md).
+
+## Download & Install
+
+### 1. Prebuilt Packages
+
+Download `agent-v*` builds from [GitHub Releases](https://github.com/iwho/Winc/releases) (Windows x64 portable ZIP, macOS arm64, Linux x64).
+
+> [!NOTE]
+> Fork builds intentionally disable official `winc.si` in-app auto-updates (omitting update channels and Sparkle bundling) so upstream releases never overwrite your Winc Agent installation.
+
+### 2. Build from Source
+
+Requires Rust `1.99.1` (automatically selected by `rust-toolchain.toml`):
+
+```bash
+git clone -b winc-agent https://github.com/iwho/Winc.git
+cd Winc
+cargo build --locked --release -p winc -p winc-pty
+```
+
+Place `winc` and `winc-pty` from `target/release/` in the same directory (on Windows, also fetch ConPTY via `./release/windows/conpty.ps1 -Destination target/release`).
+
+### 3. Prepare Local Agent CLIs
+
+Open the Agent sidebar from the status bar icon and switch backends from the header dropdown:
+
+| Backend | Command launched by Winc | Local setup |
+| --- | --- | --- |
+| Codex | `codex app-server` | Install Codex CLI and run `codex login` (optionally set `agent.executable` in `config.json`) |
+| Claude | `claude-agent-acp` | Run `npm install -g @agentclientprotocol/claude-agent-acp` and configure Claude credentials |
+| Antigravity | `agy acp` | Install Antigravity CLI, run `agy acp --login`, and ensure `agy` is in `PATH` |
+
+## Contributing
+
+Contributions toward an **AI-first, human-in-the-loop** coding experience are very welcome:
+
+- **Agent sidebar, ACP backends, UX, and fork packaging**: Open issues or submit pull requests against the **`winc-agent`** branch on `iwho/Winc`. Before submitting, verify all workspace checks (and keep every `.rs` file ≤ 1500 lines):
+  ```bash
+  cargo fmt --all -- --check
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+  RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+  cargo test --workspace --locked --no-fail-fast
+  ```
+- **Core editor features and general bugs**: Please consider contributing upstream to [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc); upstream changes are regularly merged into `winc-agent` via `dev`.
+
+---
+
+> The sections below are inherited from upstream [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) and describe Winc's core editor performance and capabilities.
 
 ## Overview
 
@@ -61,8 +131,6 @@ title bar and window edges also respond to touch, with the same snapping as the 
 Image, SVG, and PDF previews zoom with Ctrl (⌘ on macOS) and the wheel, a pinch, or Ctrl/⌘ with
 `+`, `-`, and `0`, keeping the point under the pointer in place. Scroll or drag to pan, and
 double-click to fit the window again.
-
-The native Codex panel is available for local projects. See [Codex setup and architecture](crates/winc-agent/README.md).
 
 ## Platforms
 

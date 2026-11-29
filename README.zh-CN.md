@@ -2,10 +2,10 @@
   <img src="./crates/winc-app/assets/icon.svg" alt="winc" width="128" />
 </p>
 
-<h1 align="center">Winc</h1>
+<h1 align="center">Winc Agent</h1>
 
 <p align="center">
-  更轻、更快、更顺手的桌面编辑器。
+  AI 写代码优先、极致轻快的人机协同智能编辑器（基于 <a href="https://github.com/DEEIX-AI/Winc">DEEIX-AI/Winc</a>）。
 </p>
 
 <p align="center">
@@ -13,15 +13,85 @@
 </p>
 
 <p align="center">
-  <a href="https://winc.si"><img alt="Website" src="https://img.shields.io/badge/Website-winc.si-black" /></a>
+  <a href="https://github.com/DEEIX-AI/Winc"><img alt="Upstream" src="https://img.shields.io/badge/Upstream-DEEIX--AI%2FWinc-black" /></a>
+  <a href="https://github.com/iwho/Winc/releases"><img alt="Releases" src="https://img.shields.io/badge/Releases-agent--v*-blue" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue" /></a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-b7410e" />
   <img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-555" />
 </p>
 
 <p align="center">
-  <a href="https://winc.si/zh-cn/downloads"><img alt="下载 Winc" src="./.github/assets/download-zh.svg" /></a>
+  <a href="https://github.com/iwho/Winc/releases"><img alt="下载 Winc Agent" src="./.github/assets/download-zh.svg" /></a>
 </p>
+
+## 项目愿景与背景
+
+在 AI 编程时代，开发者的工作方式正在转向 **AI-First（AI 写代码优先）的人机协同**：
+- 编码主要由人与 AI Agent 对话协同完成；
+- 与此同时，人依然需要**高频阅读、理解、审查和微调 AI 产出的代码**——这需要的不是动辄数 GB、卡顿缓慢的重型 IDE，而是一个**毫秒级启动、内存极低、滚动跟手的代码阅读与编辑底座**，加上深度整合的原生 Agent 协作界面。
+
+**Winc Agent** 继承自上游开源项目 [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc)（`GPL-3.0-or-later`）。上游团队致力于打造纯粹、极致轻量的桌面编辑器，目前规划不在主线内置 Agent 侧边栏；因此本仓库在长期维护分支 **`winc-agent`** 上持续同步上游 `dev` 的全部性能与编辑能力改进，并专注演进“AI 优先 + 人机协同”的原生 Agent 体验。
+
+## Winc Agent 新增功能
+
+- **原生零重壳侧边栏**：完全基于 Winc 自研 Rust + CPU 渲染引擎绘制（无 Electron / WebView），关闭侧边栏时不驻留后台子进程，完整保留原版约 0.1 秒冷启动与极低内存占用。
+- **多后端 Agent 协同**：原生支持 **Codex**（`codex app-server`）以及基于 **ACP v1** 协议的 **Claude**（`claude-agent-acp`）与 **Antigravity**（`agy acp`），并可持续扩展更多 ACP CLI。
+- **分屏双会话与 Worktree 隔离**：支持在侧边栏内横向分屏同时运行两个独立 Agent 会话；每个窗格支持按 Git 仓库独立切换或新建 Git Worktree，减少并行改码冲突。
+- **人机协同审查闭环**：
+  - 流式 Markdown 排版（语法高亮代码块、一键复制代码、表格、数学公式）；
+  - 权限审批卡片（此次允许 / 会话授权 / 拒绝 / 取消）与按轮次 **Revert 检查点**回退；
+  - 点击文件引用直接跳转编辑器或打开 Winc 原生并排词级 **Git Diff**，自动保护未保存缓冲区；
+  - **Plan / Review / Compact** 工作流、会话历史检索 / 重命名 / Fork、多文件与图片附件，以及 `@` 项目文件与 `/` 斜杠命令补全。
+
+> 架构设计、协议细节、快捷键与 Fork 同步规范详见 [Winc Agent 架构与配置说明](crates/winc-agent/README.md)。
+
+## 下载与安装
+
+### 1. 预编译版本
+
+前往本仓库的 [GitHub Releases](https://github.com/iwho/Winc/releases) 下载 `agent-v*` 标签对应的安装包（提供 Windows x64 便携 ZIP、macOS arm64、Linux x64）。
+
+> [!NOTE]
+> Fork 构建默认关闭了指向 `winc.si` 的官方应用内自动更新（不注入官方更新通道与 Sparkle 密钥），以避免自动更新将 Winc Agent 覆盖回不含侧边栏的官方主线版本。
+
+### 2. 从源代码构建
+
+需要 Rust `1.99.1`（仓库根目录的 `rust-toolchain.toml` 会自动选择）：
+
+```bash
+git clone -b winc-agent https://github.com/iwho/Winc.git
+cd Winc
+cargo build --locked --release -p winc -p winc-pty
+```
+
+编译产物 `winc` 与 `winc-pty` 位于 `target/release/`（Windows 上建议配合 `./release/windows/conpty.ps1 -Destination target/release` 准备 ConPTY 运行时），请将可执行文件放在同一目录使用。
+
+### 3. 准备本机 Agent CLI
+
+打开 Winc Agent 侧边栏（点击底部状态栏图标）后，可在顶部下拉切换后端：
+
+| 后端 | Winc 启动命令 | 本机准备 |
+| --- | --- | --- |
+| Codex | `codex app-server` | 安装 Codex CLI 并运行 `codex login`（可在 `config.json` 中用 `agent.executable` 指定路径） |
+| Claude | `claude-agent-acp` | 运行 `npm install -g @agentclientprotocol/claude-agent-acp` 并完成登录凭据配置 |
+| Antigravity | `agy acp` | 安装 Antigravity CLI，运行 `agy acp --login` 并确保 `agy` 在 `PATH` 中 |
+
+## 参与贡献
+
+欢迎对 **AI-First 人机协同编辑体验**感兴趣的开发者参与共建：
+
+- **Agent 侧边栏、ACP 多后端、交互优化与 Fork 打包**：欢迎直接在本仓库（`iwho/Winc`）提 Issue，或基于 **`winc-agent`** 分支提交 Pull Request。提交前请确保通过以下门禁（单文件严格控制在 1500 行以内）：
+  ```bash
+  cargo fmt --all -- --check
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+  RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+  cargo test --workspace --locked --no-fail-fast
+  ```
+- **Winc 编辑器核心能力与通用 Bug**（非 Agent 模块）：欢迎优先向官方上游 [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) 贡献，本仓库会通过 `dev` 镜像定期同步合入。
+
+---
+
+> 以下内容继承自上游 [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc)，介绍 Winc 编辑器本身的核心性能与基础功能。
 
 ## 概述
 
@@ -59,8 +129,6 @@ Windows 上的标题栏和窗口边缘也支持触摸操作，吸附效果与鼠
 
 图片、SVG 和 PDF 预览可按住 Ctrl（macOS 为 ⌘）滚动、双指捏合，或按 Ctrl/⌘ 加 `+`、`-`、`0` 缩放，
 鼠标所指的位置保持不动。放大后滚动或拖动查看，双击恢复适应窗口。
-
-本地项目可使用原生 Codex 侧边栏。详见 [Codex 配置与架构说明](crates/winc-agent/README.md)。
 
 ## 平台
 
