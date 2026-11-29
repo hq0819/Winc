@@ -14,14 +14,14 @@
 
 <p align="center">
   <a href="https://github.com/DEEIX-AI/Winc"><img alt="Upstream" src="https://img.shields.io/badge/Upstream-DEEIX--AI%2FWinc-black" /></a>
-  <a href="https://github.com/iwho/Winc/releases"><img alt="Releases" src="https://img.shields.io/badge/Releases-agent--v*-blue" /></a>
+  <a href="https://github.com/iwho/Winc/releases/latest"><img alt="Releases" src="https://img.shields.io/badge/Releases-agent--v0.3.0-blue" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue" /></a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-b7410e" />
   <img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-555" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/iwho/Winc/releases"><img alt="下载 Winc Agent" src="./.github/assets/download-zh.svg" /></a>
+  <a href="https://github.com/iwho/Winc/releases/latest"><img alt="下载 Winc Agent" src="./.github/assets/download-zh.svg" /></a>
 </p>
 
 ## 致谢与项目背景
@@ -79,7 +79,15 @@
 
 ### 1. 预编译安装包
 
-前往本仓库的 [GitHub Releases](https://github.com/iwho/Winc/releases) 下载 `agent-v*` 标签对应的构建包（提供 Windows x64 便携 ZIP、macOS arm64、Linux x64）。
+直接下载最新的 `agent-v0.3.0` 构建包，或前往
+[GitHub Releases](https://github.com/iwho/Winc/releases/latest) 浏览全部文件：
+
+| 平台 | 下载 |
+| --- | --- |
+| Windows x64（便携 ZIP） | [Winc-Agent-0.3.0-windows-x64-portable.zip](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-0.3.0-windows-x64-portable.zip) |
+| macOS arm64 | [Winc-Agent-0.3.0-macos-arm64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-0.3.0-macos-arm64.tar.gz) |
+| Linux x64 | [Winc-Agent-0.3.0-linux-x64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-0.3.0-linux-x64.tar.gz) |
+| 校验文件 | [SHA256SUMS](https://github.com/iwho/Winc/releases/latest/download/SHA256SUMS) |
 
 > [!NOTE]
 > 为防止被不含 Agent 侧边栏的官方版覆盖，Fork 构建刻意关闭了指向 `winc.si` 的官方应用内自动更新（不注入官方更新通道与 Sparkle 密钥）。

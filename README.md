@@ -14,14 +14,14 @@
 
 <p align="center">
   <a href="https://github.com/DEEIX-AI/Winc"><img alt="Upstream" src="https://img.shields.io/badge/Upstream-DEEIX--AI%2FWinc-black" /></a>
-  <a href="https://github.com/iwho/Winc/releases"><img alt="Releases" src="https://img.shields.io/badge/Releases-agent--v*-blue" /></a>
+  <a href="https://github.com/iwho/Winc/releases/latest"><img alt="Releases" src="https://img.shields.io/badge/Releases-agent--v0.3.0-blue" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue" /></a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-b7410e" />
   <img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-555" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/iwho/Winc/releases"><img alt="Download Winc Agent" src="./.github/assets/download-en.svg" /></a>
+  <a href="https://github.com/iwho/Winc/releases/latest"><img alt="Download Winc Agent" src="./.github/assets/download-en.svg" /></a>
 </p>
 
 ## Credits & Background
@@ -79,7 +79,15 @@ While both are Rust-based native editors with ACP support, **Zed** aims to be a 
 
 ### 1. Prebuilt Packages
 
-Download `agent-v*` builds from [GitHub Releases](https://github.com/iwho/Winc/releases) (Windows x64 portable ZIP, macOS arm64, Linux x64).
+Download the latest `agent-v0.3.0` builds directly, or browse all files on
+[GitHub Releases](https://github.com/iwho/Winc/releases/latest):
+
+| Platform | Download |
+| --- | --- |
+| Windows x64 (portable ZIP) | [Winc-Agent-0.3.0-windows-x64-portable.zip](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-0.3.0-windows-x64-portable.zip) |
+| macOS arm64 | [Winc-Agent-0.3.0-macos-arm64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-0.3.0-macos-arm64.tar.gz) |
+| Linux x64 | [Winc-Agent-0.3.0-linux-x64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-0.3.0-linux-x64.tar.gz) |
+| Checksums | [SHA256SUMS](https://github.com/iwho/Winc/releases/latest/download/SHA256SUMS) |
 
 > [!NOTE]
 > Fork builds intentionally disable official `winc.si` in-app auto-updates (omitting update channels and Sparkle bundling) so upstream releases never overwrite your Winc Agent build.
