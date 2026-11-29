@@ -13,9 +13,26 @@ fn card_content_rect(block: Rect, kind: ItemKind) -> Rect {
     )
 }
 
+fn forward_only_follow(
+    previous: (usize, f32),
+    target: (usize, f32),
+    enabled: bool,
+) -> ((usize, f32), bool) {
+    if enabled && (previous.0 > target.0 || previous.0 == target.0 && previous.1 > target.1) {
+        (previous, true)
+    } else {
+        (target, false)
+    }
+}
+
 pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect) {
     let width = (area.w - 9.0).max(4.0);
     panel.viewport = area;
+    let follow_forward_only = panel.current().is_some_and(|session| {
+        session.running.is_some()
+            || session.transcript.has_stream_pending()
+            || session.transcript.follow_animating
+    });
     let older = panel.older();
     let trimmed = panel.history_trimmed();
     let backend = panel.backend;
@@ -98,32 +115,44 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                 && prev_ordinal - chat.first < chat.cards.len()
             {
                 let prev_first = prev_ordinal - chat.first;
-                if prev_first > target_first || target_first - prev_first > FOLLOW_MAX_CARDS_GAP {
+                if target_first.saturating_sub(prev_first) > FOLLOW_MAX_CARDS_GAP {
                     chat.follow_animating = false;
                     chat.follow_smooth = false;
                     chat.follow_last_tick = None;
                     (target_first, target_offset)
                 } else {
-                    for index in prev_first..target_first {
-                        let (height, laid) = {
-                            let card = &mut chat.cards[index];
-                            if !card.process_hidden {
-                                layout_card(frame, app, card, width);
-                                (card.display_height(), true)
-                            } else {
-                                (card.display_height(), false)
-                            }
-                        };
-                        if laid {
-                            laid_min = laid_min.min(index);
-                            laid_max = laid_max.max(index + 1);
-                        }
-                        chat.heights.set(index, height);
-                    }
-                    let prev_offset = prev_offset.clamp(
-                        0.0,
-                        (chat.cards[prev_first].display_height() - 1.0).max(0.0),
+                    let (target, held) = forward_only_follow(
+                        (prev_first, prev_offset),
+                        (target_first, target_offset),
+                        follow_forward_only,
                     );
+                    let (target_first, target_offset) = target;
+                    if !held {
+                        for index in prev_first..target_first {
+                            let (height, laid) = {
+                                let card = &mut chat.cards[index];
+                                if !card.process_hidden {
+                                    layout_card(frame, app, card, width);
+                                    (card.display_height(), true)
+                                } else {
+                                    (card.display_height(), false)
+                                }
+                            };
+                            if laid {
+                                laid_min = laid_min.min(index);
+                                laid_max = laid_max.max(index + 1);
+                            }
+                            chat.heights.set(index, height);
+                        }
+                    }
+                    let prev_offset = if held {
+                        prev_offset
+                    } else {
+                        prev_offset.clamp(
+                            0.0,
+                            (chat.cards[prev_first].display_height() - 1.0).max(0.0),
+                        )
+                    };
                     let lag = follow_distance(
                         &chat.cards,
                         (prev_first, prev_offset),
@@ -131,7 +160,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     );
                     if lag <= 0.5 {
                         chat.follow_animating = false;
-                        chat.follow_smooth = false;
+                        chat.follow_smooth = held || follow_forward_only;
                         chat.follow_last_tick = None;
                         (target_first, target_offset)
                     } else {
@@ -146,7 +175,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                         let step = speed * dt;
                         if lag <= step {
                             chat.follow_animating = false;
-                            chat.follow_smooth = false;
+                            chat.follow_smooth = follow_forward_only;
                             chat.follow_last_tick = None;
                             (target_first, target_offset)
                         } else {
@@ -715,6 +744,7 @@ pub(super) fn draw_tool_heading(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use winc_agent::ItemKind;
 
     #[test]
     fn card_content_clip_matches_the_wrapped_text_width() {
@@ -726,5 +756,29 @@ mod tests {
             assert!((content.right() - (block.right() - pad_x)).abs() < f32::EPSILON);
             assert!((content.w - (block.w - 2.0 * pad_x)).abs() < f32::EPSILON);
         }
+    }
+
+    #[test]
+    fn streaming_follow_never_moves_toward_earlier_content() {
+        let previous = (0, 80.0);
+        let reflowed = (0, 40.0);
+        assert_eq!(
+            forward_only_follow(previous, reflowed, true),
+            (previous, true)
+        );
+
+        let advanced = (1, 20.0);
+        assert_eq!(
+            forward_only_follow(previous, advanced, true),
+            (advanced, false)
+        );
+        assert_eq!(
+            forward_only_follow(previous, reflowed, false),
+            (reflowed, false)
+        );
+        assert_eq!(
+            forward_only_follow((1, 20.0), (0, 90.0), true),
+            ((1, 20.0), true)
+        );
     }
 }
