@@ -28,11 +28,9 @@ fn forward_only_follow(
 pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect) {
     let width = (area.w - 9.0).max(4.0);
     panel.viewport = area;
-    let follow_forward_only = panel.current().is_some_and(|session| {
-        session.running.is_some()
-            || session.transcript.has_stream_pending()
-            || session.transcript.follow_animating
-    });
+    let follow_forward_only = panel
+        .current()
+        .is_some_and(|session| session.running.is_some());
     let older = panel.older();
     let trimmed = panel.history_trimmed();
     let backend = panel.backend;
@@ -776,9 +774,19 @@ mod tests {
             forward_only_follow(previous, reflowed, false),
             (reflowed, false)
         );
+    }
+
+    #[test]
+    fn settled_transcript_can_follow_collapsed_content_back_up() {
+        let previous = (1, 20.0);
+        let collapsed = (0, 90.0);
         assert_eq!(
-            forward_only_follow((1, 20.0), (0, 90.0), true),
-            ((1, 20.0), true)
+            forward_only_follow(previous, collapsed, false),
+            (collapsed, false)
+        );
+        assert_eq!(
+            forward_only_follow(previous, collapsed, true),
+            (previous, true)
         );
     }
 }
