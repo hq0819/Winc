@@ -21,13 +21,6 @@ impl App {
             return Some(Hover::ProjectName);
         }
 
-        if self.layout.worktrees.contains(x, y) {
-            if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
-                return None;
-            }
-            return self.worktree_hover(x, y);
-        }
-
         // 文件视图底部的大纲：按绘制时记下的位置找；分隔条由 `Target::Splitter` 处理。
         if self.layout.outline.contains(x, y) {
             if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
@@ -327,19 +320,6 @@ impl App {
         }
         if self.hits.project.contains(x, y) {
             self.open_project_menu();
-            return true;
-        }
-
-        if self.layout.worktrees.contains(x, y) {
-            if self.panels.sidebar.visible && self.layout.splitter.contains(x, y) {
-                return false;
-            }
-            if let Some(target) = hit(&self.hits.worktrees, x, y) {
-                self.press_worktree(target);
-            } else {
-                self.focus = Focus::Tree;
-            }
-            self.request_redraw();
             return true;
         }
 

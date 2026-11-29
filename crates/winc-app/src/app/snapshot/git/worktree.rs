@@ -438,9 +438,9 @@ fn a_single_repository_lists_its_worktrees_flat() {
 }
 
 /// 状态栏的分支名弹出的是提交视图里同一个分支选择器，从状态栏往上展开：在里面切换、拉取、推送；
-/// 工作树切换只放在左侧“工作区”，状态栏不重复显示工作树入口。
+/// 工作树切换只放在 Agent 顶部“工作区”，状态栏不重复显示工作树入口。
 #[test]
-fn the_status_bar_switches_branches_and_leaves_worktrees_to_the_sidebar() {
+fn the_status_bar_switches_branches_and_leaves_worktrees_to_agent_tabs() {
     use crate::app::input::context_menu::MenuCommand;
     use crate::app::{GitAnchor, PickerPart, StatusItem};
 

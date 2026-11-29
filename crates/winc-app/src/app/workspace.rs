@@ -128,6 +128,4 @@ pub(crate) struct Panels {
     pub global: GlobalSearch,
     /// 文件视图底部大纲的状态。
     pub outline: OutlineState,
-    /// 文件树和大纲之间的工作区切换。
-    pub worktrees: worktree::WorktreeSection,
 }

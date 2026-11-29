@@ -4,8 +4,7 @@ use winc_core::Selection;
 use winc_editor::git::{Head, Worktree};
 
 use super::*;
-use crate::app::agent::Panel;
-use crate::app::{WORKTREE_HEADER, WORKTREE_ROW, WorktreeTarget};
+use crate::app::agent::{Hit, Opening, Panel, WorktreeAgentState};
 
 fn worktree(path: &Path, branch: &str) -> Worktree {
     Worktree {
@@ -37,55 +36,77 @@ fn worktree_app(name: &str) -> (App, PathBuf, PathBuf) {
     (app, main, linked)
 }
 
-/// 工作区位于文件树和大纲之间：标题可折叠，列表列出主工作区及附属工作树。
+/// 工作区以横向轻标签常驻 Agent 顶部，左侧文件树区域不再重复列表。
 #[test]
-fn worktrees_sit_between_the_tree_and_outline_and_collapse() {
+fn worktrees_are_horizontal_agent_tabs_and_remove_the_sidebar_section() {
     let (mut app, main, linked) = worktree_app("worktree-section");
+    app.toggle_agent();
+    paint(&mut app);
     let items = app.worktree_items();
     assert_eq!(items.len(), 2);
     assert_eq!(items[0].path, main);
     assert_eq!(items[1].path, linked);
     assert!(items[0].main && items[0].current);
     assert!(!items[1].main && !items[1].current);
-    assert_eq!(app.layout.worktrees.h, WORKTREE_HEADER + 2.0 * WORKTREE_ROW);
-    assert_eq!(app.layout.tree.bottom(), app.layout.worktrees.y);
-    assert_eq!(app.layout.worktrees.bottom(), app.layout.outline.y);
+    assert_eq!(items[0].agent_state, WorktreeAgentState::Idle);
+    assert_eq!(items[1].agent_state, WorktreeAgentState::Idle);
+    assert_eq!(app.layout.tree.bottom(), app.layout.outline.y);
 
-    let header = app
+    let panel = app.agent.as_ref().unwrap();
+    let tabs: Vec<_> = panel
         .hits
-        .worktrees
         .iter()
-        .find(|(_, target)| *target == WorktreeTarget::Header)
+        .filter_map(|(rect, hit)| {
+            matches!(hit, Hit::SelectWorktree(_)).then_some((*rect, hit.clone()))
+        })
+        .collect();
+    assert_eq!(tabs.len(), 2);
+    assert!(tabs.windows(2).all(|pair| pair[0].0.right() < pair[1].0.x));
+    let linked_tab = tabs
+        .iter()
+        .find(|(_, hit)| matches!(hit, Hit::SelectWorktree(Some(path)) if path == &linked))
         .unwrap()
         .0;
-    click(&mut app, center(header));
-    paint(&mut app);
-    assert!(!app.panels.worktrees.open);
-    assert_eq!(app.layout.worktrees.h, WORKTREE_HEADER);
-
-    let header = app
-        .hits
-        .worktrees
-        .iter()
-        .find(|(_, target)| *target == WorktreeTarget::Header)
-        .unwrap()
-        .0;
-    click(&mut app, center(header));
-    paint(&mut app);
-    assert!(app.panels.worktrees.open);
-    let row = app
-        .hits
-        .worktrees
-        .iter()
-        .find(|(_, target)| *target == WorktreeTarget::Row(1))
-        .unwrap()
-        .0;
-    click(&mut app, center(row));
+    click(&mut app, center(linked_tab));
     assert_eq!(app.editor.root(), Some(linked.as_path()));
     let _ = std::fs::remove_dir_all(root_of(&main));
 }
 
 /// 点击一个工作树会在同一窗口换入它的文件、光标和滚动位置；切回来后恢复原现场。
+/// Parking a running worktree keeps its live state visible in the top tabs.
+#[test]
+fn worktree_tabs_show_parked_agent_running_state() {
+    let (mut app, main, linked) = worktree_app("worktree-agent-status");
+    app.toggle_agent();
+    app.agent.as_mut().unwrap().opening = Some(Opening {
+        request: 1,
+        send: false,
+        is_new: true,
+    });
+    app.switch_worktree(&linked);
+
+    app.git.root = Some(main.clone());
+    app.git.worktrees = vec![
+        worktree(&main, "main"),
+        worktree(&linked, "feature/workspaces"),
+    ];
+    let items = app.worktree_items();
+    assert_eq!(items[0].agent_state, WorktreeAgentState::Running);
+    assert_eq!(items[1].agent_state, WorktreeAgentState::Idle);
+    paint(&mut app);
+    assert!(
+        app.agent
+            .as_ref()
+            .unwrap()
+            .hits
+            .iter()
+            .filter(|(_, hit)| matches!(hit, Hit::SelectWorktree(_)))
+            .count()
+            >= 2
+    );
+    let _ = std::fs::remove_dir_all(root_of(&main));
+}
+
 #[test]
 fn switching_worktrees_restores_each_editors_live_context() {
     let (mut app, main, linked) = worktree_app("worktree-switch");
@@ -174,11 +195,13 @@ fn each_worktree_keeps_an_independent_agent_draft() {
     );
 }
 
-/// 截图：文件树、工作区和大纲三段的层次与当前工作树标记。
+/// 截图：Agent 顶部横向工作区标签与第二行会话操作。
 #[test]
 #[ignore = "截图，手动运行"]
 fn shoot_worktrees() {
     let (mut app, _main, _linked) = worktree_app("worktree-shot");
+    app.toggle_agent();
+    paint(&mut app);
     shoot(&mut app, "workspace-worktrees");
 }
 

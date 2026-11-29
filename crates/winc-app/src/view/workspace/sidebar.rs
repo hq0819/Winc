@@ -54,7 +54,6 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
 
     draw_project_header(app, frame);
     draw_tree(app, frame);
-    worktrees::draw_worktrees(app, frame);
     outline::draw_outline(app, frame);
 }
 

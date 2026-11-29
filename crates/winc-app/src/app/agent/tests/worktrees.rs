@@ -21,12 +21,14 @@ fn parking_worktrees_releases_only_idle_agent_processes() {
     };
     idle_context.release_idle_providers();
     assert!(idle_context.primary.as_ref().unwrap().provider.is_none());
+    assert_eq!(idle_context.state(), WorktreeAgentState::Idle);
 
     let mut busy_context = WorktreeAgentContext {
         primary: Some(Box::new(busy)),
     };
     busy_context.release_idle_providers();
     assert!(busy_context.primary.as_ref().unwrap().provider.is_some());
+    assert_eq!(busy_context.state(), WorktreeAgentState::Running);
 }
 
 #[test]

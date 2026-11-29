@@ -321,7 +321,7 @@ fn standalone_agent_shows_a_composer_without_file_actions() {
 }
 
 #[test]
-fn agent_header_groups_session_actions_before_panel_controls() {
+fn agent_header_puts_workspaces_above_session_actions() {
     use crate::app::agent::{Connection, Hit, Tab};
 
     let mut app = blank_app(false);
@@ -334,36 +334,40 @@ fn agent_header_groups_session_actions_before_panel_controls() {
         paint(&mut app);
         let panel = app.agent.as_ref().unwrap();
         let caption_controls = app.caption_controls();
-        let actions: Vec<_> = panel
+        let session_actions: Vec<_> = panel
             .hits
             .iter()
-            .filter(|(_, hit)| {
-                matches!(
-                    hit,
-                    Hit::New | Hit::Show(Tab::History) | Hit::Maximize | Hit::Close
-                )
-            })
+            .filter(|(_, hit)| matches!(hit, Hit::New | Hit::Show(Tab::History)))
             .collect();
         assert!(matches!(
-            actions.as_slice(),
-            [
-                (_, Hit::New),
-                (_, Hit::Show(Tab::History)),
-                (_, Hit::Maximize),
-                (_, Hit::Close)
-            ]
+            session_actions.as_slice(),
+            [(_, Hit::New), (_, Hit::Show(Tab::History))]
         ));
-        for (rect, _) in &actions {
+        for (rect, _) in &session_actions {
+            assert!(rect.y > app.layout.sidebar_button.y);
+            assert!(rect.right() <= panel.rects.body.right());
+            assert!(!caption_controls.contains(rect));
+        }
+
+        let panel_controls: Vec<_> = panel
+            .hits
+            .iter()
+            .filter(|(_, hit)| matches!(hit, Hit::Maximize | Hit::Close))
+            .collect();
+        assert!(matches!(
+            panel_controls.as_slice(),
+            [(_, Hit::Maximize), (_, Hit::Close)]
+        ));
+        for (rect, _) in &panel_controls {
             assert_eq!(rect.y, app.layout.sidebar_button.y);
             assert!(rect.right() <= app.layout.controls.x);
             assert!(caption_controls.contains(rect));
         }
-        let gaps: Vec<_> = actions
-            .windows(2)
-            .map(|pair| pair[1].0.x - pair[0].0.right())
-            .collect();
-        assert!(gaps.iter().all(|&gap| gap > 0.0));
-        assert!(gaps[1] > gaps[0]);
+        assert!(
+            session_actions[1].0.x - session_actions[0].0.right() > 0.0,
+            "the new and history buttons should retain a visible gap"
+        );
+        assert!(session_actions[0].0.y > panel_controls[0].0.bottom());
     }
 }
 

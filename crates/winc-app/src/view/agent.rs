@@ -9,6 +9,7 @@ mod p0;
 mod plan;
 mod status;
 mod transcript;
+mod workspaces;
 
 use composer::draw_composer;
 use header::draw_header;
@@ -16,6 +17,7 @@ use interactions::{draw_approval, draw_elicitation};
 use overlays::{draw_permissions, draw_workspace_prompt, draw_worktrees};
 use status::{draw_session_usage, draw_status};
 use transcript::draw_chat;
+use workspaces::draw_workspace_tabs;
 
 use unicode_segmentation::UnicodeSegmentation;
 use winc_agent::{

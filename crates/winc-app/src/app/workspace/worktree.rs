@@ -9,49 +9,10 @@ use std::path::{Path, PathBuf};
 use winc_editor::git::Worktree;
 
 use super::*;
-use crate::app::animation::{Clock, TREE_ANIMATION};
+use crate::app::Focus;
+use crate::app::agent::WorktreeAgentState;
 use crate::app::diff::DiffState;
-use crate::app::{Focus, Hover};
 use crate::layout::SidebarView;
-use crate::theme::TREE_ROW;
-
-/// 工作区标题行的高度，与大纲标题行相同。
-pub(crate) const WORKTREE_HEADER: f32 = super::outline::OUTLINE_HEADER;
-/// 工作区列表每一行的高度。
-pub(crate) const WORKTREE_ROW: f32 = TREE_ROW;
-/// 展开后最多给列表留的高度（逻辑像素）；更多工作树在列表内滚动。
-const WORKTREE_LIST_MAX: f32 = 8.0 * WORKTREE_ROW;
-/// 文件树和工作区同时显示时，文件树至少保留的高度。
-const WORKTREE_TREE_MIN: f32 = 3.0 * WORKTREE_ROW;
-
-/// 文件中可点击的工作区部件。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorktreeTarget {
-    /// 标题行：展开或收起列表。
-    Header,
-    /// 一个工作树行，值为 [`App::worktree_items`] 的下标。
-    Row(usize),
-}
-
-/// “工作区”一栏的界面状态。
-pub struct WorktreeSection {
-    /// 是否展开。
-    pub open: bool,
-    /// 展开、收起的高度过渡。
-    pub motion: Option<(f32, Clock)>,
-    /// 列表的滚动位置（逻辑像素）。
-    pub scroll: f32,
-}
-
-impl Default for WorktreeSection {
-    fn default() -> Self {
-        Self {
-            open: true,
-            motion: None,
-            scroll: 0.0,
-        }
-    }
-}
 
 /// 列表中显示的一个工作树。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +27,8 @@ pub struct WorktreeItem {
     pub main: bool,
     /// 是否为当前工作区。
     pub current: bool,
+    /// 该工作树保留的 Agent 状态。
+    pub agent_state: WorktreeAgentState,
 }
 
 /// 切回工作树时恢复的轻量界面状态。
@@ -162,80 +125,7 @@ impl App {
                 .editor
                 .root()
                 .is_some_and(|root| winc_editor::same_folder(root, path)),
-        }
-    }
-
-    /// 工作区列表的可见矩形；收起时高度为 0。
-    pub(crate) fn worktree_list(&self) -> Rect {
-        let area = self.layout.worktrees;
-        Rect::new(
-            area.x,
-            area.y + WORKTREE_HEADER.min(area.h),
-            area.w,
-            (area.h - WORKTREE_HEADER).max(0.0),
-        )
-    }
-
-    /// 工作区列表的最大滚动距离。
-    pub(crate) fn worktree_max_scroll(&self) -> f32 {
-        let rows = self.worktree_items().len() as f32 * WORKTREE_ROW;
-        (rows - self.worktree_list().h).max(0.0)
-    }
-
-    /// 工作区一栏是否有可滚动的列表。
-    pub(crate) fn worktree_list_shown(&self) -> bool {
-        self.worktree_list().h > 0.0
-    }
-
-    /// 在文件树和大纲之间排出工作区一栏。
-    pub(in crate::app) fn place_worktrees(&mut self) {
-        let rows = self.worktree_items().len();
-        let l = &mut self.layout;
-        l.worktrees = Rect::default();
-        if self.panels.sidebar.view != SidebarView::Files || l.tree.h <= 0.0 {
-            return;
-        }
-        if rows == 0 {
-            return;
-        }
-        let room = (l.tree.h - WORKTREE_HEADER).max(0.0);
-        let target = if self.panels.worktrees.open {
-            WORKTREE_LIST_MAX.min(rows as f32 * WORKTREE_ROW)
-        } else {
-            0.0
-        };
-        let target = target.min((room - WORKTREE_TREE_MIN).max(0.0));
-        let body = self
-            .panels
-            .worktrees
-            .motion
-            .map_or(target, |(from, clock)| clock.between(from, target));
-        let h = (WORKTREE_HEADER + body).min(l.tree.h);
-        l.worktrees = Rect::new(l.tree.x, l.tree.bottom() - h, l.tree.w, h);
-        l.tree.h -= h;
-    }
-
-    /// 展开或收起工作区列表。
-    pub(in crate::app) fn toggle_worktrees_section(&mut self) {
-        let from = self.worktree_list().h;
-        self.panels.worktrees.open = !self.panels.worktrees.open;
-        self.panels.worktrees.motion = self.clock(TREE_ANIMATION).map(|clock| (from, clock));
-        self.relayout();
-        self.request_redraw();
-    }
-
-    /// 处理工作区标题行或某一行的点击。
-    pub(in crate::app) fn press_worktree(&mut self, target: WorktreeTarget) {
-        match target {
-            WorktreeTarget::Header => self.toggle_worktrees_section(),
-            WorktreeTarget::Row(index) => {
-                let Some(item) = self.worktree_items().get(index).cloned() else {
-                    return;
-                };
-                if !item.current {
-                    self.switch_worktree(&item.path);
-                }
-            }
+            agent_state: self.agent_worktree_state(path),
         }
     }
 
@@ -368,12 +258,5 @@ impl App {
         if ui.sidebar_view == SidebarView::Search && !ui.search_query.is_empty() {
             self.run_global_search();
         }
-    }
-
-    /// 工作区列表中一行的悬停目标。
-    pub(crate) fn worktree_hover(&self, x: f32, y: f32) -> Option<Hover> {
-        crate::layout::hit(&self.hits.worktrees, x, y)
-            .map(Hover::Worktree)
-            .or_else(|| self.layout.worktrees.contains(x, y).then_some(Hover::None))
     }
 }

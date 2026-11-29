@@ -379,6 +379,17 @@ pub(crate) enum Connection {
     Unavailable,
 }
 
+/// The compact Agent state shown beside a worktree in the Agent header.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum WorktreeAgentState {
+    #[default]
+    Idle,
+    Running,
+    Waiting,
+    Completed,
+    Failed,
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct PanelRects {
     pub(crate) body: Rect,
@@ -926,6 +937,40 @@ impl Panel {
             || self.opening.is_some()
             || !self.approvals.is_empty()
             || !self.elicitations.is_empty()
+    }
+
+    /// Returns the state summarized by the worktree tab icon.
+    pub(crate) fn workspace_state(&self) -> WorktreeAgentState {
+        if !self.approvals.is_empty() || !self.elicitations.is_empty() {
+            return WorktreeAgentState::Waiting;
+        }
+        if self.any_active()
+            || self
+                .conversations
+                .values()
+                .any(|session| session.status == Some(TurnStatus::Running))
+        {
+            return WorktreeAgentState::Running;
+        }
+        let status = self
+            .current()
+            .and_then(|session| session.status)
+            .or_else(|| {
+                self.conversations
+                    .values()
+                    .filter_map(|session| session.status)
+                    .max_by_key(|status| match status {
+                        TurnStatus::Running => 3,
+                        TurnStatus::Failed | TurnStatus::Interrupted => 2,
+                        TurnStatus::Completed => 1,
+                    })
+            });
+        match status {
+            Some(TurnStatus::Running) => WorktreeAgentState::Running,
+            Some(TurnStatus::Completed) => WorktreeAgentState::Completed,
+            Some(TurnStatus::Failed | TurnStatus::Interrupted) => WorktreeAgentState::Failed,
+            None => WorktreeAgentState::Idle,
+        }
     }
 
     pub(crate) fn backend_switch_blocked(&self) -> bool {

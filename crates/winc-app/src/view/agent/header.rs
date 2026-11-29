@@ -96,18 +96,15 @@ pub(super) fn draw_header(
     } else {
         body.right()
     };
-    let header = Rect::new(start, caption.y, (end - start).max(0.0), caption.h);
-    let button_y = header.y + (header.h - BUTTON) / 2.0;
+    let caption_row = Rect::new(start, caption.y, (end - start).max(0.0), caption.h);
+    let button_y = caption_row.y + (caption_row.h - BUTTON) / 2.0;
     let separator_width = 1.0;
-    let title_space = 32.0;
-    let gap = if header.w >= title_space + 4.0 * BUTTON + 5.0 * TAB_GAP + separator_width {
+    let gap = if caption_row.w >= 2.0 * BUTTON + 3.0 * TAB_GAP + separator_width {
         TAB_GAP
     } else {
         BUTTON_GAP
     };
-    let header_button_width = ((header.w - title_space - 5.0 * gap - separator_width) / 4.0)
-        .floor()
-        .clamp(18.0, BUTTON);
+    let header_button_width = BUTTON.min((caption_row.w * 0.25).max(18.0));
     let step = header_button_width + gap;
     let button = |right| {
         Rect::new(
@@ -117,26 +114,47 @@ pub(super) fn draw_header(
             BUTTON,
         )
     };
-    let close = button(header.right());
-    let maximize = button(header.right() - step);
+    let close = button(caption_row.right());
+    let maximize = button(caption_row.right() - step);
+    let tabs = Rect::new(
+        caption_row.x,
+        button_y,
+        (maximize.x - gap - caption_row.x).max(0.0),
+        BUTTON,
+    );
+    draw_workspace_tabs(app, frame, panel, tabs);
+
+    let action_row = Rect::new(body.x, caption.bottom() + TAB_GAP, body.w, BUTTON);
+    let action_button_width = BUTTON.min(((action_row.w - 40.0 - 3.0 * gap) / 2.0).max(18.0));
+    let history = Rect::new(
+        action_row.right() - action_button_width,
+        action_row.y,
+        action_button_width,
+        action_row.h,
+    );
+    let new = Rect::new(
+        history.x - gap - action_button_width,
+        action_row.y,
+        action_button_width,
+        action_row.h,
+    );
     let separator = Rect::new(
-        maximize.x - gap - separator_width,
-        button_y + 7.0,
+        new.x - gap - separator_width,
+        action_row.y + 7.0,
         separator_width,
         BUTTON - 14.0,
     );
-    let history = button(separator.x - gap);
-    let new = button(history.x - gap);
     let title = Rect::new(
-        header.x,
-        button_y,
-        (new.x - gap - header.x).max(0.0),
-        BUTTON,
+        action_row.x,
+        action_row.y,
+        (separator.x - action_row.x).max(0.0),
+        action_row.h,
     );
+    let title_space = 32.0;
     let project_matches = app.agent_matches_workspace(panel);
     let title = if title.w >= BUTTON_SMALL + TAB_GAP + title_space {
-        let icon = Rect::new(title.x, button_y, BUTTON_SMALL, BUTTON);
-        frame.rect_clipped_compat(icon.inset(0.0, 2.0), p.selected, RADIUS_ROW, header);
+        let icon = Rect::new(title.x, action_row.y, BUTTON_SMALL, BUTTON);
+        frame.rect_clipped_compat(icon.inset(0.0, 2.0), p.selected, RADIUS_ROW, action_row);
         icons::codex(frame, center(icon), p.accent, icon);
         let x = icon.right() + TAB_GAP;
         Rect::new(x, title.y, title.right() - x, title.h)
@@ -152,7 +170,7 @@ pub(super) fn draw_header(
             frame,
             &p,
             button,
-            header,
+            action_row,
             button.contains(x, y),
             panel.tab == Tab::Backends,
         );
@@ -190,12 +208,12 @@ pub(super) fn draw_header(
         app,
         frame,
         panel,
-        new.intersect(header),
-        history.intersect(header),
+        new.intersect(action_row),
+        history.intersect(action_row),
     );
-    frame.rect(separator.intersect(header), p.border);
-    let maximize = maximize.intersect(header);
-    let close = close.intersect(header);
+    frame.rect(separator.intersect(action_row), p.border);
+    let maximize = maximize.intersect(caption_row);
+    let close = close.intersect(caption_row);
     draw_button(frame, &p, maximize, area, maximize.contains(x, y), false);
     if panel.maximized {
         icons::shrink(frame, center(maximize), p.text_muted, maximize);
@@ -217,5 +235,8 @@ pub(super) fn draw_header(
         panel.hits.push((close, Hit::Close));
     }
 
-    (header, project_matches)
+    (
+        Rect::new(body.x, caption.y, body.w, action_row.bottom() - caption.y),
+        project_matches,
+    )
 }

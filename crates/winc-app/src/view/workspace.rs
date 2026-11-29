@@ -10,4 +10,3 @@ pub(super) mod sidebar;
 pub(super) mod start;
 pub(super) mod tab_switch;
 pub(super) mod top_bar;
-pub(super) mod worktrees;

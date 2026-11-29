@@ -25,7 +25,6 @@ workspace-tree-tool-collapse-all = Collapse all folders
 workspace-tree-tool-locate = Reveal active file
 workspace-sidebar-files = Files
 workspace-sidebar-search = Search
-workspace-worktrees-title = Workspaces
 workspace-outline-title = Outline
 workspace-outline-tool-expand-all = Expand All
 workspace-outline-tool-collapse-all = Collapse All

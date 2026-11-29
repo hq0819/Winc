@@ -152,7 +152,6 @@ impl App {
                 name_input: None,
                 global: GlobalSearch::default(),
                 outline: OutlineState::default(),
-                worktrees: Default::default(),
             },
             worktree_contexts: std::collections::HashMap::new(),
             worktree_agents: std::collections::HashMap::new(),

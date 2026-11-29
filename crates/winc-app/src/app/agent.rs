@@ -91,6 +91,18 @@ impl WorktreeAgentContext {
             .as_deref()
             .map(|panel| (panel.shown, panel.backend))
     }
+
+    fn state(&self) -> WorktreeAgentState {
+        self.primary
+            .as_deref()
+            .map_or(WorktreeAgentState::Idle, Panel::workspace_state)
+    }
+
+    fn any_active(&self) -> bool {
+        self.primary
+            .as_deref()
+            .is_some_and(|panel| panel.any_active())
+    }
 }
 
 impl App {
@@ -195,6 +207,24 @@ impl App {
         {
             self.connect_agent();
         }
+    }
+
+    /// Returns the Agent state retained for one worktree, including parked running sessions.
+    pub(crate) fn agent_worktree_state(&self, target: &Path) -> WorktreeAgentState {
+        if self
+            .editor
+            .root()
+            .is_some_and(|root| winc_editor::same_folder(root, target))
+        {
+            return self
+                .agent
+                .as_deref()
+                .map_or(WorktreeAgentState::Idle, Panel::workspace_state);
+        }
+        self.worktree_agents
+            .iter()
+            .find(|(root, _)| winc_editor::same_folder(root, target))
+            .map_or(WorktreeAgentState::Idle, |(_, context)| context.state())
     }
 
     /// 收取停放中的运行任务的结果；任务结束后释放对应 provider，避免按工作树数量常驻进程。
@@ -561,6 +591,10 @@ impl App {
                         })))
         };
         self.agent.as_deref().is_some_and(active)
+            || self
+                .worktree_agents
+                .values()
+                .any(WorktreeAgentContext::any_active)
     }
 
     pub(super) fn poll_agent(&mut self) {
