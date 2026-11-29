@@ -68,6 +68,12 @@ pub struct Config {
     ///
     /// 可用范围见 [`Config::TAB_WIDTH_RANGE`]。
     pub tab_width: Option<usize>,
+    /// 最多在内存中保留多少个普通文本文档的正文；超出的按最近使用顺序卸载，再次切换时
+    /// 从磁盘读回。默认见 [`Config::MAX_LOADED_TABS`]。
+    ///
+    /// 只影响已保存、无修改且当前不显示的文件；标签、未保存修改、终端、差异和预览标签
+    /// 不会被自动卸载。可用范围见 [`Config::MAX_LOADED_TABS_RANGE`]。
+    pub max_loaded_tabs: Option<usize>,
     /// 什么时候自动保存修改，默认不保存。
     pub auto_save: Option<AutoSave>,
     /// 热退出：退出时不逐个询问是否保存，未保存的内容在下次启动时恢复，默认为开。
@@ -233,6 +239,10 @@ pub struct Config {
     pub terminal_enabled: Option<bool>,
     /// Enables the native Codex panel. Enabled by default and started on demand.
     pub agent_enabled: Option<bool>,
+    /// Agent 侧边栏打开时把编辑器切到审阅只读模式，默认开启。
+    ///
+    /// 这是界面层的手动操作锁，不改变磁盘权限，因此 Agent 进程仍然可以修改工作区。
+    pub agent_read_only_while_open: Option<bool>,
     /// Whether to expand the execution process while a turn is running.
     pub agent_expand_process: Option<bool>,
     /// Explicit path to the Codex executable, from user settings only.
@@ -794,6 +804,10 @@ impl Config {
     ///
     /// 超出范围的值在读入时忽略并报告；上下限取自调参。
     pub const TAB_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=16.0;
+    /// 默认最多在内存中保留的普通文本文档数。
+    pub const MAX_LOADED_TABS: usize = 16;
+    /// 常驻文档数的合法范围；超出范围的值在读入时忽略并报告。
+    pub const MAX_LOADED_TABS_RANGE: std::ops::RangeInclusive<f32> = 1.0..=128.0;
     /// Vim 模式下光标与窗口上下边缘之间保留行数的可用范围（行）。
     ///
     /// 超出范围的值在读入时忽略并报告；上限取自调参，超过窗口高度一半的值效果相同。

@@ -727,6 +727,9 @@ impl App {
     /// [`App::replace_all_confirmed`]。搜索未完成、结果被截断或不全、没有结果时不弹出确认框，
     /// 改为在状态栏提示原因。
     pub(in crate::app) fn ask_replace_all(&mut self) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         let g = &self.panels.global;
 
         if g.replacing.is_some() {
@@ -796,6 +799,9 @@ impl App {
     /// 仅当结果与弹出确认框时相同（期间没有重新搜索、总处数不变）时替换；
     /// 否则在状态栏说明原因，不替换用户未确认的结果。
     pub(in crate::app) fn replace_all_confirmed(&mut self, total: usize) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         let g = &self.panels.global;
         if g.due.is_some() || g.engine.is_running() || g.engine.total() != total {
             self.flash(t!("workspace-replace-all-changed"));

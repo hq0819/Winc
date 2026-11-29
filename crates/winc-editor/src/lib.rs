@@ -289,6 +289,7 @@ impl Editor {
         adopt_bookmarks(&mut self.bookmarks, &mut fresh);
         adopt_folds(&mut self.folds, &mut fresh, self.tab_width);
         replace_document(doc, fresh);
+        doc.restore_parked_live();
         Some(index)
     }
 
@@ -316,6 +317,38 @@ impl Editor {
         };
         replace_document(doc, fresh);
         true
+    }
+
+    /// 返回第 `index` 个标签是否可以在不损失未保存内容的情况下卸载正文。
+    ///
+    /// 只有已保存、无修改、能按路径重新读取且正在显示普通文本的标签可以卸载；当前标签
+    /// 是否活动由调用方另行判断。
+    pub fn can_unload_for_cache(&self, index: usize) -> bool {
+        self.documents
+            .get(index)
+            .is_some_and(Document::can_unload_for_cache)
+    }
+
+    /// 为限制常驻内存而卸载第 `index` 个标签的正文，保留标签及其视图状态。
+    ///
+    /// 书签和折叠记录移入编辑器级缓存，重新读取后由 [`Self::finish_load`] 接回。
+    /// 有未保存修改、不能按路径重新读取，或正在显示预览等非普通文本时返回 `false`。
+    pub fn unload_for_cache(&mut self, index: usize) -> bool {
+        let Some(doc) = self.documents.get(index) else {
+            return false;
+        };
+        if !doc.can_unload_for_cache() {
+            return false;
+        }
+        let Some(path) = doc.path.clone() else {
+            return false;
+        };
+        let marks = doc.bookmarks().clone();
+        if !marks.is_empty() {
+            self.bookmarks.insert(path.clone(), marks);
+        }
+        keep_folds(&mut self.folds, &path, doc.folded());
+        self.documents[index].unload_for_cache()
     }
 
     /// 把第 `index` 个标签换成它的文件的十六进制视图（尚未读取，读取见 [`Editor::begin_load`]），
@@ -889,6 +922,8 @@ fn replace_document(slot: &mut Document, mut fresh: Document) {
     fresh.set_locked(slot.is_locked());
     fresh.set_all_locked(slot.all_locked());
     fresh.set_align_columns(slot.aligns_columns());
+    fresh.indent_override = slot.indent_override;
+    fresh.tab_width_override = slot.tab_width_override;
     fresh.adopt_parked(slot);
     *slot = fresh;
 }

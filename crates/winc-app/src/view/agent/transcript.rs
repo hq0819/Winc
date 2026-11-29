@@ -2,6 +2,17 @@
 
 use super::*;
 
+/// 卡片正文的绘制范围：与排版宽度一致，扣除左右内边距。
+fn card_content_rect(block: Rect, kind: ItemKind) -> Rect {
+    let pad_x = card_pad_x(kind);
+    Rect::new(
+        block.x + pad_x,
+        block.y,
+        (block.w - 2.0 * pad_x).max(0.0),
+        block.h,
+    )
+}
+
 pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect) {
     let width = (area.w - 9.0).max(4.0);
     panel.viewport = area;
@@ -368,22 +379,34 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     );
                 }
                 let row_top = y + header_height + content_top(card.item.kind);
-                let clip = Rect::new(
-                    block.x,
-                    row_top,
-                    block.w,
-                    (block.bottom() - row_top).max(0.0),
+                let clip = card_content_rect(
+                    Rect::new(
+                        block.x,
+                        row_top,
+                        block.w,
+                        (block.bottom() - row_top).max(0.0),
+                    ),
+                    card.item.kind,
                 )
                 .intersect(area);
                 match &layout.body {
                     Body::Lines(lines) => {
                         let x = block.x + card_pad_x(card.item.kind);
                         let first = ((clip.y - row_top) / ROW).floor().max(0.0) as usize;
+                        let total_chars: usize =
+                            lines.iter().map(|line| line.text.chars().count()).sum();
+                        let fade = stream_fade(app, card, total_chars);
+                        let mut base: usize = lines
+                            .iter()
+                            .take(first)
+                            .map(|line| line.text.chars().count())
+                            .sum();
                         for (section, line) in lines.iter().enumerate().skip(first) {
                             let y = row_top + section as f32 * ROW;
                             if y >= clip.bottom() {
                                 break;
                             }
+                            let chars = line.text.chars().count();
                             let rect = Rect::new(x, y, (clip.right() - x).max(0.0), ROW);
                             let baseline = ui_baseline(app, rect, app.fonts.ui);
                             text.run(
@@ -398,20 +421,24 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                                 &line.text,
                                 line.text.trim_end_matches(['\r', '\n']).chars().count(),
                             );
-                            actions.frame.text_compat(
-                                line.font,
-                                app.fonts.ui,
+                            draw_stream_text(
+                                actions.frame,
+                                font(line.font, app.fonts.ui, Faux::default()),
                                 x,
                                 baseline,
                                 &line.text,
+                                base,
+                                &line.advances,
                                 app.palette.text,
                                 clip,
+                                fade,
                             );
+                            base += chars;
                         }
                     }
                     Body::Plan(plan) => {
                         let x = block.x + card_pad_x(card.item.kind);
-                        plan::draw(&mut actions, plan, x, row_top, clip, &mut text);
+                        plan::draw(&mut actions, plan, x, row_top, clip, &mut text, card);
                     }
                     Body::Markdown(blocks) => {
                         let left = block.x + CARD_PAD;
@@ -422,6 +449,9 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                             if top >= clip.bottom() {
                                 break;
                             }
+                            let fade = (shown + 1 == blocks.len())
+                                .then(|| stream_fade(app, card, block.laid.chars))
+                                .flatten();
                             markdown::draw(
                                 &mut actions,
                                 block,
@@ -431,6 +461,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                                 &mut visible,
                                 &mut text,
                                 shown,
+                                fade,
                             );
                             shown += 1;
                         }
@@ -678,5 +709,22 @@ pub(super) fn draw_tool_heading(
     );
     if expandable {
         actions.hits.push((hit, Hit::Expand(ordinal)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn card_content_clip_matches_the_wrapped_text_width() {
+        let block = Rect::new(10.0, 20.0, 320.0, 160.0);
+        for kind in [ItemKind::User, ItemKind::Message, ItemKind::Plan] {
+            let pad_x = card_pad_x(kind);
+            let content = card_content_rect(block, kind);
+            assert!((content.x - (block.x + pad_x)).abs() < f32::EPSILON);
+            assert!((content.right() - (block.right() - pad_x)).abs() < f32::EPSILON);
+            assert!((content.w - (block.w - 2.0 * pad_x)).abs() < f32::EPSILON);
+        }
     }
 }

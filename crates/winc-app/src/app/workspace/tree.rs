@@ -775,6 +775,9 @@ impl App {
 
     /// 插入输入名字的那一行：新建 `kind`，输入框为 `field`，新文件的内容为 `contents`。
     fn open_new_entry(&mut self, kind: EntryKind, field: TextField, contents: Option<Vec<u8>>) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         self.bars.goto_input = None;
         let Some(ws) = self.editor.workspace.as_mut() else {
             self.flash(winc_i18n::t!("workspace-open-folder-first"));
@@ -853,6 +856,9 @@ impl App {
     ///
     /// 失败时输入行保留，原因显示在名字右边。
     pub(in crate::app) fn submit_name_input(&mut self) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         let Some(entry) = self.panels.name_input.take() else {
             return;
         };

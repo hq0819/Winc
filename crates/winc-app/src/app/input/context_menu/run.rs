@@ -979,6 +979,9 @@ impl App {
     /// 在文件树中就地改名：那一行变成输入框，填入原来的名字，并选中扩展名之前的部分；`↩` 确认，
     /// `Esc` 放弃。
     pub(in crate::app) fn start_rename(&mut self, path: &Path) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         self.bars.goto_input = None;
         let Some(ws) = &mut self.editor.workspace else {
             return;
@@ -1086,6 +1089,9 @@ impl App {
     ///
     /// 打开的目录、附加的目录本身和它们以外的路径不删；一项都不剩时什么也不做。
     pub(in crate::app) fn ask_delete_all(&mut self, mut paths: Vec<PathBuf>, permanent: bool) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         let Some(workspace) = &self.editor.workspace else {
             return;
         };
@@ -1146,6 +1152,9 @@ impl App {
     /// 其中文件对应的标签：没有修改的关闭，有修改的保留，内容仍在，保存时会重新创建文件。
     /// 某一项删除失败时提示原因，其余各项仍然删除。
     pub(in crate::app) fn delete_entries(&mut self, paths: &[PathBuf], permanent: bool) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         // 先等待后台保存完成，否则已删除的文件会被保存重新写出。远端的保存与删除按顺序执行。
         if !paths.iter().any(|path| winc_backend::is_remote(path)) {
             self.wait_for_saves();

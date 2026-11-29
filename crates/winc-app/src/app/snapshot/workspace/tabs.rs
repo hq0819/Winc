@@ -190,6 +190,95 @@ fn ctrl_tab_switches_tabs_by_recent_use() {
 }
 
 #[test]
+fn inactive_documents_are_unloaded_in_lru_order_without_closing_tabs() {
+    let dir = sample_folder("tabs-loaded-lru");
+    let paths = ["a.txt", "b.txt", "c.txt", "d.txt"].map(|name| dir.join(name));
+    for (i, path) in paths.iter().enumerate() {
+        std::fs::write(path, format!("line 0\nline {i}\n")).unwrap();
+    }
+
+    let mut app = blank_app(false);
+    app.config.max_loaded_tabs = Some(2);
+    let open = |app: &mut App, path: &Path| {
+        let index = app.editor.open(path);
+        app.editor.active = Some(index);
+        app.relayout();
+        index
+    };
+
+    let a = open(&mut app, &paths[0]);
+    let doc = &mut app.editor.documents[a];
+    let position = doc.text().line_col_to_pos(1, 2);
+    doc.selection = Selection::point(position);
+    let b = open(&mut app, &paths[1]);
+    let _c = open(&mut app, &paths[2]);
+    assert!(app.editor.documents[a].is_pending());
+    assert!(!app.editor.documents[b].is_pending());
+    assert!(!app.editor.active().unwrap().is_pending());
+
+    // 再访问 b 后打开 d：c 比 b 更久未用，应被卸载；a 本来就已卸载。
+    app.editor.active = Some(b);
+    app.relayout();
+    let _d = open(&mut app, &paths[3]);
+    assert!(app.editor.documents[a].is_pending());
+    assert!(app.editor.documents[2].is_pending());
+    assert!(!app.editor.documents[b].is_pending());
+    assert!(!app.editor.documents[3].is_pending());
+
+    // 标签数量不变；切回旧标签时从磁盘重新读取，并接回卸载前的位置。
+    assert_eq!(app.editor.tab_count(), 4);
+    app.editor.active = Some(a);
+    assert!(app.editor.load(a));
+    let doc = &app.editor.documents[a];
+    assert_eq!(doc.text().pos_to_line_col(doc.selection.head), (1, 2));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn unsaved_documents_are_never_unloaded_for_the_memory_limit() {
+    use winc_core::{Change, EditKind, Transaction};
+
+    let dir = sample_folder("tabs-loaded-dirty");
+    let paths = ["a.txt", "b.txt", "c.txt"].map(|name| dir.join(name));
+    for path in &paths {
+        std::fs::write(path, "text\n").unwrap();
+    }
+
+    let mut app = blank_app(false);
+    app.config.max_loaded_tabs = Some(1);
+    let a = app.editor.open(&paths[0]);
+    app.editor.active = Some(a);
+    let doc = &mut app.editor.documents[a];
+    let before = Selection::point(0);
+    let after = Selection::point(1);
+    doc.apply(Transaction::new(
+        vec![Change {
+            start: 0,
+            removed: String::new(),
+            inserted: "x".to_owned(),
+        }],
+        before,
+        after,
+        EditKind::Other,
+    ));
+    assert!(doc.is_dirty());
+
+    let _b = app.editor.open(&paths[1]);
+    app.editor.active = Some(1);
+    app.relayout();
+    let _c = app.editor.open(&paths[2]);
+    app.editor.active = Some(2);
+    app.relayout();
+
+    assert!(!app.editor.documents[a].is_pending());
+    assert!(app.editor.documents[1].is_pending());
+    assert!(!app.editor.documents[2].is_pending());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn dragging_a_tab_reorders_the_tabs() {
     let dir = search_folder("tabs-drag");
     let mut app = app_with(&dir, false);

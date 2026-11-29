@@ -22,6 +22,19 @@ fn auto_save_reads_its_values_and_the_old_switch() {
     assert!(!problems.is_empty());
 }
 
+#[test]
+fn max_loaded_tabs_is_an_integer_within_range() {
+    let (config, problems) = Config::parse(r#"{"editor":{"maxLoadedTabs":24}}"#);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(config.max_loaded_tabs, Some(24));
+    for value in ["1.5", "0", "129"] {
+        let text = format!(r#"{{"editor":{{"maxLoadedTabs":{value}}}}}"#);
+        let (config, problems) = Config::parse(&text);
+        assert_eq!(config.max_loaded_tabs, None, "{value}");
+        assert!(!problems.is_empty(), "{value}");
+    }
+}
+
 /// `editor.smoothCaretMovement` 读三个取值，其他值报告问题并忽略。
 #[test]
 fn smooth_caret_movement_reads_its_values() {
@@ -371,6 +384,7 @@ fn round_trips_through_json() {
         ui_background_opacity: Some(20.0),
         ui_background_fit: Some(BackgroundFit::Tile),
         tab_width: Some(8),
+        max_loaded_tabs: Some(24),
         auto_save: Some(AutoSave::AfterDelay),
         hot_exit: Some(false),
         confirm_close: Some(true),
@@ -435,6 +449,7 @@ fn round_trips_through_json() {
         }],
         terminal_enabled: Some(true),
         agent_enabled: Some(false),
+        agent_read_only_while_open: Some(false),
         agent_expand_process: Some(false),
         agent_executable: Some("/opt/homebrew/bin/codex".to_owned()),
         terminal_font: Some("Menlo".to_owned()),

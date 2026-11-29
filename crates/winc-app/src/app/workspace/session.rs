@@ -526,7 +526,11 @@ impl App {
         let sidebar_hidden = !self.panels.sidebar.visible;
         let locked = (self.editor.documents.iter()).filter(|doc| doc.is_locked());
         let readonly = locked.filter_map(|doc| doc.path.clone()).collect();
-        let readonly_all = self.editor.all_locked();
+        let readonly_all = self
+            .agent
+            .as_ref()
+            .and_then(|panel| panel.review_guard_previous_all_locked)
+            .unwrap_or_else(|| self.editor.all_locked());
         let bookmarks = self
             .editor
             .all_bookmarks()

@@ -141,6 +141,9 @@ impl App {
             OpenRecent => self.open_recent_folders(),
             Save => self.save_active(),
             SaveAs => {
+                if self.agent_guard_blocks() {
+                    return true;
+                }
                 if let Some(id) = self
                     .editor
                     .active()

@@ -34,6 +34,11 @@ pub(crate) struct SwitchList {
 }
 
 impl App {
+    /// 当前标签页的最近使用顺序，最近使用的在前。
+    pub(super) fn tab_access_order(&self) -> Vec<DocumentId> {
+        self.tab_switch.recent.clone()
+    }
+
     /// 记下当前标签页为最近使用的；列表打开期间不记录，选择过程不改变顺序。
     ///
     /// 由 [`App::relayout`] 调用：每帧绘制前以及切换标签页之后都会执行。

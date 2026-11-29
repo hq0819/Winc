@@ -198,4 +198,24 @@ impl Document {
     pub(crate) fn adopt_parked(&mut self, old: &mut Document) {
         self.parked = std::mem::take(&mut old.parked);
     }
+
+    /// 接回为限制内存而卸载前保存的当前视图；没有存档时保持刚读取的状态。
+    ///
+    /// 文件可能在卸载期间被其他程序改短，光标和滚动位置由 [`Document::unpark`] 按新内容
+    /// 截到末尾；其他窗格保存的视图仍留在 `Parked` 中。
+    pub(crate) fn restore_parked_live(&mut self) {
+        let Some(pane) = self.parked.live else {
+            return;
+        };
+        if self.parked.views.iter().any(|(id, _)| *id == pane) {
+            self.unpark(pane, None);
+        }
+    }
+
+    /// 把当前正在使用的视图存回它所属的窗格，供卸载后重新读取时接回。
+    pub(super) fn park_live(&mut self) {
+        if let Some(pane) = self.parked.live {
+            self.park(pane);
+        }
+    }
 }

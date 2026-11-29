@@ -170,6 +170,7 @@ impl App {
             .loads
             .then
             .retain(|(id, _)| editor.index_of(*id).is_some());
+        self.limit_loaded_tabs();
     }
 
     /// 当前标签刚读取完成：重新布局、提示只读的原因、保证光标可见并请求重绘。

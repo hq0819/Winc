@@ -17,6 +17,7 @@ use overlays::{draw_permissions, draw_workspace_prompt, draw_worktrees};
 use status::{draw_session_usage, draw_status};
 use transcript::draw_chat;
 
+use unicode_segmentation::UnicodeSegmentation;
 use winc_agent::{
     ApprovalDecision, ApprovalKind, Backend, ElicitationFieldKind, ItemKind, PermissionMode,
 };
@@ -43,6 +44,31 @@ const FOLLOW_MIN_SPEED: f32 = 180.0;
 const FOLLOW_MAX_SPEED: f32 = 720.0;
 const FOLLOW_CATCHUP_GAIN: f32 = 3.0;
 const FOLLOW_MAX_CARDS_GAP: usize = 16;
+const STREAM_FADE_CHARS: usize = 28;
+
+/// 流式文字末端的透明度渐变；只保存总字符数，不保存每个字符的时间或颜色。
+#[derive(Clone, Copy)]
+pub(super) struct StreamFade {
+    total_chars: usize,
+}
+
+impl StreamFade {
+    fn alpha(self, index: usize) -> f32 {
+        let start = self.total_chars.saturating_sub(STREAM_FADE_CHARS);
+        if index < start {
+            return 1.0;
+        }
+        let t = (index - start + 1) as f32 / STREAM_FADE_CHARS as f32;
+        let t = t.clamp(0.0, 1.0);
+        let eased = t * t * (3.0 - 2.0 * t);
+        1.0 - 0.65 * eased
+    }
+}
+
+fn stream_fade(app: &App, card: &Card, total_chars: usize) -> Option<StreamFade> {
+    (app.animations_on() && !card.done && card.item.kind != ItemKind::User)
+        .then_some(StreamFade { total_chars })
+}
 
 /// Returns the status-bar entry tooltip for the Agent sidebar button.
 pub(in crate::view) fn entry_tooltip(app: &App) -> Option<(Rect, String)> {
@@ -182,6 +208,80 @@ impl AgentFrameCompat for Frame<'_> {
 
     fn rect_corners_compat(&mut self, rect: Rect, color: Color, radii: [f32; 4], clip: Rect) {
         self.rect_corners(rect, radii, color, clip);
+    }
+}
+
+/// 绘制一段可能位于流式末尾的文字。
+///
+/// 稳定前缀一次绘制；最后的 [`STREAM_FADE_CHARS`] 个字符按透明度逐字绘制。这里只借用
+/// 现有字符串和步进宽度，不构造临时字符串或颜色数组。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_stream_text(
+    frame: &mut Frame<'_>,
+    font: cpui_render::Font,
+    x: f32,
+    baseline: f32,
+    text: &str,
+    base: usize,
+    advances: &[f32],
+    color: Color,
+    clip: Rect,
+    fade: Option<StreamFade>,
+) {
+    let Some(fade) = fade else {
+        frame.text(font, (x, baseline), text, color, clip);
+        return;
+    };
+    let chars = text.chars().count();
+    let tail_start = fade
+        .total_chars
+        .saturating_sub(STREAM_FADE_CHARS)
+        .saturating_sub(base)
+        .min(chars);
+    if tail_start == chars {
+        frame.text(font, (x, baseline), text, color, clip);
+        return;
+    }
+    let mut tail_byte = text.len();
+    let mut tail_char = chars;
+    let mut char_index = 0;
+    for (byte, grapheme) in text.grapheme_indices(true) {
+        if char_index >= tail_start {
+            tail_byte = byte;
+            tail_char = char_index;
+            break;
+        }
+        char_index += grapheme.chars().count();
+    }
+    if tail_byte > 0 {
+        frame.text(font, (x, baseline), &text[..tail_byte], color, clip);
+    }
+    let dx = if advances.len() == chars {
+        advances[..tail_char].iter().sum()
+    } else {
+        frame.measure(font, &text[..tail_byte])
+    };
+    let mut offset = dx;
+    let mut char_index = tail_char;
+    for (byte, grapheme) in text[tail_byte..].grapheme_indices(true) {
+        let byte = tail_byte + byte;
+        let end = byte + grapheme.len();
+        let alpha = fade.alpha(base + char_index);
+        frame.text(
+            font,
+            (x + offset, baseline),
+            &text[byte..end],
+            color.alpha(color.a * alpha),
+            clip,
+        );
+        let grapheme_chars = grapheme.chars().count();
+        offset += advances
+            .get(char_index..char_index + grapheme_chars)
+            .map_or_else(
+                || frame.measure(font, &text[byte..end]),
+                |widths| widths.iter().sum(),
+            );
+        char_index += grapheme_chars;
     }
 }
 
@@ -999,8 +1099,40 @@ struct Actions<'app, 'frame, 'target> {
 }
 
 impl Actions<'_, '_, '_> {
+    fn warning_button(&mut self, area: Rect, label: &str, hit: Hit, enabled: bool) {
+        if area.w <= 0.0 || area.h <= 0.0 {
+            return;
+        }
+        let p = self.app.palette.clone();
+        let (x, y) = self.app.mouse();
+        let hovered = enabled && area.contains(x, y);
+        let (fill, color) = if enabled {
+            (p.warning, p.frame_bg)
+        } else {
+            (p.warning.alpha(0.12), p.warning)
+        };
+        self.frame.rect_clipped(area, RADIUS_ROW, fill, area);
+        if hovered {
+            self.frame.rect_clipped(area, RADIUS_ROW, p.hover, area);
+        }
+        let text = area.inset(SIDEBAR_LIST_GAP, 0.0);
+        let label = ellipsize(self.frame, label, self.app.fonts.ui_small, text.w);
+        let width = self
+            .frame
+            .measure_compat(AgentFont::Ui, self.app.fonts.ui_small, &label);
+        let at = (center(area).0 - width / 2.0).round();
+        ui_text_small(self.frame, self.app, at, area, &label, color, text);
+        if enabled {
+            self.hits.push((area, hit));
+        }
+    }
+
     fn button(&mut self, area: Rect, label: &str, hit: Hit, emphasized: bool, enabled: bool) {
         if area.w <= 0.0 || area.h <= 0.0 {
+            return;
+        }
+        if matches!(hit, Hit::Compact) {
+            self.warning_button(area, label, hit, enabled);
             return;
         }
         let left = matches!(

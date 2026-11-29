@@ -407,6 +407,9 @@ impl App {
     /// 同名时副本改名（见 [`winc_editor::copy_entry`]）。目录可能很大，复制时间与内容大小成正比，
     /// 因此不在界面线程上执行（[`App::spawn_copy`]）。某一项复制失败时提示原因，其余各项仍然复制。
     pub(in crate::app) fn copy_entries_into(&mut self, paths: Vec<PathBuf>, dir: PathBuf) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         let Some(root) = self.folder_root(&dir) else {
             return;
         };
@@ -517,6 +520,9 @@ impl App {
     ///
     /// 文档的内容和修改状态不变。某一项移动失败时提示原因，其余各项仍然移动。
     pub(in crate::app) fn move_entries(&mut self, paths: &[PathBuf], dir: &Path) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         // 先等待后台保存完成，否则保存会在原位置重新写出文件。远端的保存与移动按顺序执行。
         if !winc_backend::is_remote(dir) {
             self.wait_for_saves();

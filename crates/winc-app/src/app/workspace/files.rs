@@ -414,6 +414,9 @@ impl App {
 
     /// 把当前标签设为只读或恢复为可以编辑；因自身的状态而只读的标签给出原因。
     pub(in crate::app) fn toggle_read_only(&mut self) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         let Some(doc) = self.editor.active() else {
             return;
         };
@@ -425,6 +428,9 @@ impl App {
 
     /// 把文档 `id` 设为只读（`on`）或恢复为可以编辑，并记入会话。
     pub(in crate::app) fn set_read_only(&mut self, id: DocumentId, on: bool) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         let Some(doc) = self.editor.document_mut(id) else {
             return;
         };
@@ -435,6 +441,9 @@ impl App {
 
     /// 把窗口里的全部标签设为只读（`on`）或恢复，并记入会话。
     pub(in crate::app) fn set_read_only_all(&mut self, on: bool) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         self.editor.set_all_locked(on);
         self.remember_session();
         self.request_redraw();
@@ -806,6 +815,9 @@ impl App {
     /// 未命名的文档和仍在读取的标准输入标签弹出「另存为」面板；开启了「保存时格式化」时先格式化
     /// 再保存。
     pub(in crate::app) fn save_active(&mut self) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         let Some(doc) = self.editor.active() else {
             return;
         };
@@ -829,6 +841,9 @@ impl App {
     ///
     /// 不检查磁盘冲突，调用方已确认可以覆盖。
     pub(in crate::app) fn save_by_id(&mut self, id: DocumentId) {
+        if self.agent_guard_blocks() {
+            return;
+        }
         if self.prepares_on_save(id) {
             self.format_then_save(id);
         } else {
@@ -902,6 +917,9 @@ impl App {
     /// 窗口上有提示框时也不保存，提示框会使窗口失去焦点，用户随后点「不保存」就不再有效。保存成功
     /// 时不提示，失败时仍然提示。
     pub(in crate::app) fn auto_save(&mut self, ids: &[DocumentId]) {
+        if self.agent_guard_active() {
+            return;
+        }
         if self.config.auto_save.unwrap_or_default() == AutoSave::Off {
             return;
         }

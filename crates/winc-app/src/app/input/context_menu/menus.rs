@@ -221,6 +221,36 @@ pub fn tree_selection_menu(files: usize, remote: bool) -> Vec<MenuEntry> {
     menu
 }
 
+/// Agent 审阅锁开启时禁用文件树中会直接改动磁盘的菜单项。
+///
+/// 打开、复制、比较和查看历史仍然可用，便于审阅 Agent 的改动。
+pub fn without_tree_mutations(menu: Vec<MenuEntry>, locked: bool) -> Vec<MenuEntry> {
+    if !locked {
+        return menu;
+    }
+    menu.into_iter()
+        .map(|entry| match entry {
+            MenuEntry::Item(
+                command @ (MenuCommand::NewFile
+                | MenuCommand::NewFolder
+                | MenuCommand::Rename
+                | MenuCommand::Delete
+                | MenuCommand::Paste),
+                _,
+            ) => MenuEntry::Item(command, false),
+            MenuEntry::Alternate(
+                command @ (MenuCommand::NewFile
+                | MenuCommand::NewFolder
+                | MenuCommand::Rename
+                | MenuCommand::Delete
+                | MenuCommand::Paste),
+                _,
+            ) => MenuEntry::Alternate(command, false),
+            entry => entry,
+        })
+        .collect()
+}
+
 /// 返回标签栏菜单的菜单项：右键点的是第 `first` 到第 `last` 个标签（从 0 起，只点击了一个标签时
 /// 两者相同；多选时是选中的最左、最右一个），其中 `selected` 个是菜单作用的（多选时选中的
 /// 个数，否则是 1），共 `count` 个。

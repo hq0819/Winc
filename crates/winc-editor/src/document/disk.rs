@@ -724,6 +724,41 @@ impl Document {
         self.pending
     }
 
+    /// 是否可以为了限制常驻内存而卸载正文。
+    ///
+    /// 只卸载能重新按路径读取、当前没有修改、不是大文件且正在显示普通文本的文档。
+    /// 标签本身和其他状态保留；未保存内容、差异、预览、日志和终端标签一律不动。
+    pub(crate) fn can_unload_for_cache(&self) -> bool {
+        self.path.is_some()
+            && !self.pending
+            && !self.is_large()
+            && self.shows_text()
+            && self.preview_mode() == crate::PreviewMode::Source
+            && !self.is_dirty()
+            && !self.is_new_file()
+    }
+
+    /// 释放普通文本文档的正文和派生缓存，同时保留标签上的文档标识和视图位置。
+    ///
+    /// 下次 [`crate::Editor::begin_load`] 会重新从磁盘读取，[`crate::Editor::finish_load`]
+    /// 再恢复这里留下的光标和滚动位置。返回是否实际卸载。
+    pub(crate) fn unload_for_cache(&mut self) -> bool {
+        let Some(path) = self.path.clone().filter(|_| self.can_unload_for_cache()) else {
+            return false;
+        };
+        self.park_live();
+        let indent_override = self.indent_override;
+        let tab_width_override = self.tab_width_override;
+        let chosen = self.chosen;
+
+        let mut pending = Self::pending(self.id, path);
+        pending.indent_override = indent_override;
+        pending.tab_width_override = tab_width_override;
+        pending.chosen = chosen;
+        crate::replace_document(self, pending);
+        true
+    }
+
     /// 创建尚未读取的文档（见 [`Document::pending`]），读取时把二进制内容也按文本读入，只读。
     pub(crate) fn pending_as_text(id: DocumentId, path: PathBuf) -> Self {
         let mut document = Self::pending(id, path);

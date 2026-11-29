@@ -35,6 +35,7 @@ agent-timeout = Codex did not respond in time.
 agent-rejected = Codex rejected the request (error { $code }).
 agent-disabled = Codex is disabled in user settings.
 agent-continues = Codex remains active. Reopen the panel to stop the task or review approvals.
+agent-review-locked = The Agent sidebar keeps files read-only. Close it before changing files.
 agent-hidden-approval = Codex is waiting for approval. Reopen the panel to review it.
 agent-project-changed = This Codex connection belongs to a different project.
 agent-placeholder = Message Codex

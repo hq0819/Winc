@@ -70,6 +70,44 @@ pub(crate) enum AgentEvent {
 }
 
 impl App {
+    /// 让 Agent 审阅锁跟随侧边栏的显示状态。
+    ///
+    /// 复用编辑器已有的全局只读能力，不向 `winc-editor` 引入 Agent 专属状态。
+    pub(in crate::app) fn sync_agent_guard(&mut self) {
+        let locked = self.config.agent_read_only_while_open.unwrap_or(true)
+            && self.agent.as_ref().is_some_and(|panel| panel.shown);
+        if locked {
+            if let Some(panel) = &mut self.agent
+                && panel.review_guard_previous_all_locked.is_none()
+            {
+                panel.review_guard_previous_all_locked = Some(self.editor.all_locked());
+                self.editor.set_all_locked(true);
+            }
+        } else if let Some(previous) = self
+            .agent
+            .as_mut()
+            .and_then(|panel| panel.review_guard_previous_all_locked.take())
+        {
+            self.editor.set_all_locked(previous);
+        }
+    }
+
+    /// Agent 临时审阅锁是否正在阻止手动修改工作区。
+    pub(in crate::app) fn agent_guard_active(&self) -> bool {
+        self.agent
+            .as_ref()
+            .is_some_and(|panel| panel.review_guard_previous_all_locked.is_some())
+    }
+
+    /// 当前 Agent 审阅锁是否阻止手动修改工作区；阻止时给出可操作提示。
+    pub(in crate::app) fn agent_guard_blocks(&mut self) -> bool {
+        if !self.agent_guard_active() {
+            return false;
+        }
+        self.flash(t!("agent-review-locked"));
+        true
+    }
+
     pub(in crate::app) fn on_agent_event(&mut self, event: AgentEvent) {
         match event {
             AgentEvent::Batch => self.poll_agent(),
@@ -126,6 +164,13 @@ impl App {
     }
 
     pub(super) fn close_agent(&mut self) {
+        if let Some(previous) = self
+            .agent
+            .as_mut()
+            .and_then(|panel| panel.review_guard_previous_all_locked.take())
+        {
+            self.editor.set_all_locked(previous);
+        }
         self.agent.take();
         if self.focus == Focus::Agent {
             self.focus = Focus::Editor;

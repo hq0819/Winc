@@ -133,6 +133,14 @@ fn menus_depend_on_what_was_clicked() {
     assert!(!download(tree_menu(Some(EntryKind::File), false, false)));
     assert!(!download(tree_menu(None, false, true)));
     assert!(!download(tree_selection_menu(2, false)));
+    let locked = commands(without_tree_mutations(
+        tree_menu(Some(EntryKind::File), true, false),
+        true,
+    ));
+    for command in [NewFile, NewFolder, Rename, Delete, Paste] {
+        assert!(locked.contains(&(command, false)), "{command:?}");
+    }
+    assert!(locked.contains(&(Copy, true)));
 
     // 只有一个未命名的标签：关闭其他、关闭右侧、路径相关的命令都灰显。
     let only = commands(tab_menu((0, 0), 1, 1, false, false, false));

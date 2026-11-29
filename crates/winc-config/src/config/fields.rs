@@ -207,6 +207,24 @@ const EDITOR: &[Field] = &[
         write: |config| config.tab_width.map(|width| Json::Number(width as f64)),
     },
     Field {
+        key: "maxLoadedTabs",
+        read: |config, value, name, problems| {
+            let label = t!("config-label-max-loaded-tabs");
+            config.max_loaded_tabs =
+                read_number(value, name, Config::MAX_LOADED_TABS_RANGE, label, problems)
+                    .filter(|v| {
+                        let whole = v.fract() == 0.0;
+                        if !whole {
+                            let value = v.to_string();
+                            problems.push(t!("config-not-integer", name = name, value = value));
+                        }
+                        whole
+                    })
+                    .map(|v| v as usize)
+        },
+        write: |config| config.max_loaded_tabs.map(|tabs| Json::Number(tabs as f64)),
+    },
+    Field {
         key: "autoSave",
         // 早先的版本是开关：`true` 即切换焦点时保存。
         read: |config, value, name, problems| {
@@ -671,6 +689,7 @@ const VIM: &[Field] = &[
 
 const AGENT: &[Field] = &[
     bool_field!("enabled", agent_enabled),
+    bool_field!("readOnlyWhileOpen", agent_read_only_while_open),
     bool_field!("expandProcess", agent_expand_process),
     string_field!("executable", agent_executable),
 ];

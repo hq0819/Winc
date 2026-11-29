@@ -441,7 +441,10 @@ impl App {
                 let targets = self.tree_targets();
                 let remote =
                     !targets.is_empty() && targets.iter().all(|p| winc_backend::is_remote(p));
-                tree_selection_menu(self.tree_selected_files().len(), remote)
+                without_tree_mutations(
+                    tree_selection_menu(self.tree_selected_files().len(), remote),
+                    self.agent_guard_active(),
+                )
             }
             MenuTarget::Tree(path) => {
                 // 目录自己的一行和空白处一样：不能改名、剪切、删除。
@@ -480,7 +483,7 @@ impl App {
                     ]);
                     menu.extend(self.git_change_items(path));
                 }
-                menu
+                without_tree_mutations(menu, self.agent_guard_active())
             }
             MenuTarget::Editor(id) => 'editor: {
                 let Some(doc) = self.editor.document(*id) else {

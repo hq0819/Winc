@@ -76,6 +76,96 @@ fn agent_configuration_hides_the_entry_point() {
 }
 
 #[test]
+fn the_open_agent_sidebar_temporarily_locks_editing_and_file_changes() {
+    let dir = sample_folder("agent-review-lock");
+    let path = dir.join("src/main.rs");
+    let other = dir.join("Cargo.toml");
+    let mut app = blank_app(false);
+    app.editor.open_folder(&dir).unwrap();
+    let index = app.editor.open(&path);
+    app.editor.active = Some(index);
+    app.relayout();
+    let before = app
+        .editor
+        .active()
+        .unwrap()
+        .text()
+        .rope()
+        .unwrap()
+        .to_string();
+    assert!(app.editor.active().unwrap().readonly_reason().is_none());
+
+    app.toggle_agent();
+    assert!(app.agent_guard_active());
+    assert_eq!(
+        app.editor.active().unwrap().readonly_reason(),
+        Some(winc_i18n::t!("editor-readonly-all"))
+    );
+
+    // 编辑器的所有修改入口都沿用现有只读保护。
+    app.focus = Focus::Editor;
+    app.run(Command::Insert("x".into()));
+    assert_eq!(
+        app.editor
+            .active()
+            .unwrap()
+            .text()
+            .rope()
+            .unwrap()
+            .to_string(),
+        before
+    );
+
+    // 文件树删除也在这里被拦截，而不是只把文档设为不可编辑。
+    app.ask_delete_all(vec![other.clone()], false);
+    assert!(other.exists());
+
+    // 审阅锁开启期间新打开的标签也保持只读。
+    let future = app.editor.open(&dir.join("short.rs"));
+    app.editor.active = Some(future);
+    app.relayout();
+    assert_eq!(
+        app.editor.active().unwrap().readonly_reason(),
+        Some(winc_i18n::t!("editor-readonly-all"))
+    );
+
+    // 临时锁不写进会话；关闭侧边栏后恢复原编辑状态。
+    app.save_session();
+    let session = app.state.last_session().cloned().unwrap();
+    assert!(session.readonly.is_empty() && !session.readonly_all);
+    app.toggle_agent();
+    assert!(!app.agent_guard_active());
+    assert!(!app.editor.all_locked());
+    app.focus = Focus::Editor;
+    app.run(Command::Insert("x".into()));
+    assert_ne!(
+        app.editor
+            .active()
+            .unwrap()
+            .text()
+            .rope()
+            .unwrap()
+            .to_string(),
+        before
+    );
+
+    // 也可以在配置里关闭自动审阅锁。
+    app.config.agent_read_only_while_open = Some(false);
+    app.toggle_agent();
+    assert!(!app.agent_guard_active());
+
+    app.toggle_agent();
+    app.editor.set_all_locked(true);
+    app.config.agent_read_only_while_open = Some(true);
+    app.toggle_agent();
+    assert!(app.agent_guard_active());
+    app.toggle_agent();
+    assert!(!app.agent_guard_active() && app.editor.all_locked());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn agent_entry_tooltip_names_the_agent_panel_and_active_backend() {
     let mut app = blank_app(false);
     app.pointer.cursor_inside = true;

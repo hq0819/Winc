@@ -19,6 +19,7 @@ pub(super) mod files;
 pub(super) mod folders;
 pub(super) mod global;
 pub(super) mod loading;
+mod memory;
 pub(super) mod outline;
 pub(crate) mod panes;
 pub(crate) mod picker;

@@ -32,6 +32,7 @@ agent-timeout = Codex 响应超时。
 agent-rejected = Codex 拒绝了请求（错误 { $code }）。
 agent-disabled = 用户设置已关闭 Codex 功能。
 agent-continues = Codex 仍在运行。重新打开面板可停止任务或处理审批。
+agent-review-locked = Agent 侧边栏打开时文件为只读；关闭侧边栏后才能修改文件。
 agent-hidden-approval = Codex 正在等待审批。请重新打开面板查看。
 agent-project-changed = 此 Codex 连接属于另一个项目。
 agent-placeholder = 给 Codex 发消息

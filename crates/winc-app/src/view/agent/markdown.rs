@@ -133,6 +133,7 @@ pub(super) fn draw(
     visible: &mut Vec<u32>,
     selection: &mut SelectionPaint,
     section: usize,
+    fade: Option<StreamFade>,
 ) {
     let block = &rich.laid;
     block.visible(clip.y - top, clip.bottom() - top, visible);
@@ -185,9 +186,21 @@ pub(super) fn draw(
                         rich.text().trim_end_matches(['\r', '\n']).chars().count(),
                     );
                 }
-                actions
-                    .frame
-                    .text(*font, (left + x, top + baseline), text, *color, clip);
+                let (base, advances): (usize, &[f32]) = span
+                    .as_ref()
+                    .map_or((0, &[]), |span| (span.start, span.advances.as_ref()));
+                draw_stream_text(
+                    actions.frame,
+                    *font,
+                    left + x,
+                    top + baseline,
+                    text,
+                    base,
+                    advances,
+                    *color,
+                    clip,
+                    fade,
+                );
                 if span.is_some() {
                     for word in text.split_whitespace() {
                         if let Some(hit) = link_hit(word, false) {

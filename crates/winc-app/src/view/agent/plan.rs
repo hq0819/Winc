@@ -179,15 +179,25 @@ pub(super) fn draw(
     row_top: f32,
     clip: Rect,
     text: &mut SelectionPaint,
+    card: &Card,
 ) {
     let app = actions.app;
     let p = app.palette.clone();
     let first = ((clip.y - row_top) / ROW).floor().max(0.0) as usize;
+    let total_chars: usize = plan.rows.iter().map(|row| row.text.chars().count()).sum();
+    let fade = stream_fade(app, card, total_chars);
+    let mut base: usize = plan
+        .rows
+        .iter()
+        .take(first)
+        .map(|row| row.text.chars().count())
+        .sum();
     for (section, row) in plan.rows.iter().enumerate().skip(first) {
         let y = row_top + section as f32 * ROW;
         if y >= clip.bottom() {
             break;
         }
+        let chars = row.text.chars().count();
         let text_x = if row.tone.is_some() { x + ICON_COL } else { x };
         if let Some(status) = row.icon {
             let icon_pos = (x + 7.0, y + ROW * 0.5);
@@ -237,21 +247,37 @@ pub(super) fn draw(
             &row.text,
             row.text.trim_end_matches(['\r', '\n']).chars().count(),
         );
-        actions.frame.text_compat(
-            AgentFont::Ui,
-            app.fonts.ui,
+        draw_stream_text(
+            actions.frame,
+            font(AgentFont::Ui, app.fonts.ui, Faux::default()),
             text_x,
             baseline,
             &row.text,
+            base,
+            &row.advances,
             color,
             clip,
+            fade,
         );
+        base += chars;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_fade_only_dimensions_the_newest_tail() {
+        let fade = StreamFade { total_chars: 100 };
+        let start = 100 - STREAM_FADE_CHARS;
+        assert_eq!(fade.alpha(0), 1.0);
+        assert_eq!(fade.alpha(start - 1), 1.0);
+        assert!(fade.alpha(start) < 1.0);
+        assert!(fade.alpha(start + 12) < fade.alpha(start));
+        assert!((fade.alpha(99) - 0.35).abs() < f32::EPSILON);
+        assert!(std::mem::size_of::<StreamFade>() <= std::mem::size_of::<usize>());
+    }
 
     #[test]
     fn parses_acp_and_codex_plan_lines_and_ignores_free_prose() {
