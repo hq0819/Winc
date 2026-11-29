@@ -392,7 +392,7 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
         } else {
             p.text_muted
         };
-        icons::codex(frame, center, color, bar);
+        super::agent::draw_agent_mark(frame, center, color, bar);
         status_hits.push((pill, item));
     }
 

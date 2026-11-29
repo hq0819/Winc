@@ -10,15 +10,34 @@ const STATUS_W: f32 = 20.0;
 /// Draws one stable, non-closable tab per worktree. The icon summarizes the
 /// parked Agent state, while the active tab is distinguished by both a fill
 /// and an accent underline.
-pub(super) fn draw_workspace_tabs(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect) {
+pub(super) fn draw_workspace_tabs(
+    app: &App,
+    frame: &mut Frame<'_>,
+    panel: &mut Panel,
+    area: Rect,
+) -> Option<Rect> {
     let items = app.worktree_items();
-    if items.is_empty() || area.w <= 24.0 || area.h <= 0.0 {
-        return;
+    if area.w <= 24.0 || area.h <= 0.0 {
+        return None;
     }
 
     let p = &*app.palette;
+    let can_manage = panel.has_git_worktree_control() && app.agent_matches_workspace(panel);
+    let manage = can_manage.then(|| {
+        Rect::new(
+            area.right() - BUTTON_SMALL,
+            area.y,
+            BUTTON_SMALL,
+            BUTTON_SMALL.min(area.h),
+        )
+    });
+    let tabs_w = area.w - manage.map_or(0.0, |_| BUTTON_SMALL + TAB_GAP);
     let gaps = TAB_GAP * items.len().saturating_sub(1) as f32;
-    let equal = ((area.w - gaps) / items.len() as f32).max(0.0);
+    let equal = if items.is_empty() {
+        0.0
+    } else {
+        ((tabs_w - gaps) / items.len() as f32).max(0.0)
+    };
     let mut x = area.x;
     let (mx, my) = app.mouse();
     let hover_enabled = app.cursor_inside();
@@ -83,6 +102,31 @@ pub(super) fn draw_workspace_tabs(app: &App, frame: &mut Frame<'_>, panel: &mut 
         }
         x = tab.right() + TAB_GAP;
     }
+    if let Some(manage) = manage {
+        let hovered = hover_enabled && manage.contains(mx, my);
+        draw_button(frame, p, manage, area, hovered, panel.worktree_open);
+        if panel.worktree_creating {
+            icons::spinner(
+                frame,
+                center(manage),
+                4.5,
+                icons::spin_turn() * RUNNING_SPIN_SCALE,
+                p.accent,
+                manage,
+            );
+        } else {
+            let color = if hovered || panel.worktree_open {
+                p.accent
+            } else {
+                p.text_muted
+            };
+            icons::branch_small(frame, center(manage), color, manage);
+        }
+        if can_manage && !panel.worktree_creating {
+            panel.hits.push((manage, Hit::ToggleWorktrees));
+        }
+    }
+    manage
 }
 
 fn draw_state(

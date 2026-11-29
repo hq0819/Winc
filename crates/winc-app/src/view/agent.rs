@@ -2,6 +2,7 @@
 
 mod composer;
 mod header;
+mod icon;
 mod interactions;
 mod markdown;
 mod overlays;
@@ -10,6 +11,8 @@ mod plan;
 mod status;
 mod transcript;
 mod workspaces;
+
+pub(in crate::view) use icon::draw_agent_mark;
 
 use composer::draw_composer;
 use header::draw_header;
@@ -82,7 +85,7 @@ pub(in crate::view) fn entry_tooltip(app: &App) -> Option<(Rect, String)> {
         .0;
     let open = app.agent.as_ref().is_some_and(|panel| panel.shown);
     let label = if open {
-        t!("agent-toggle-close", name = app.agent_name())
+        t!("agent-toggle-close").to_owned()
     } else {
         t!("agent-toggle-open").to_owned()
     };
@@ -334,7 +337,7 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
     }
     let (x, y) = app.mouse();
     let body = area.inset(SIDEBAR_GAP, SIDEBAR_GAP);
-    let (header, project_matches) = draw_header(app, frame, panel, area, body);
+    let (header, project_matches, worktree_button) = draw_header(app, frame, panel, area, body);
 
     let top = header.bottom() + SIDEBAR_LIST_GAP;
     let mut top = draw_session_usage(app, frame, panel, body, top);
@@ -349,7 +352,15 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
             top += ROW;
         }
     }
-    let layout = draw_composer(app, frame, panel, body, top, project_matches);
+    let layout = draw_composer(
+        app,
+        frame,
+        panel,
+        body,
+        top,
+        project_matches,
+        worktree_button,
+    );
     let area = layout.area;
     let permission = layout.permission;
     let focused = layout.focused;

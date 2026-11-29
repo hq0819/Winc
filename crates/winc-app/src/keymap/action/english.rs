@@ -210,7 +210,7 @@ impl Action {
             PreviewSelected => "Open and Keep Focus",
             FindInFolder => "Find in Folder",
             ToggleSidebar => "Toggle Sidebar",
-            ToggleAgent => "Toggle Codex Agent",
+            ToggleAgent => "Toggle Agent Panel",
             AgentAttachFile => "Attach Current File to Codex",
             AgentAttachSelection => "Attach Selection to Codex",
             FocusSidebar => "Focus Sidebar",

@@ -32,7 +32,7 @@ fn parking_worktrees_releases_only_idle_agent_processes() {
 }
 
 #[test]
-fn worktree_selector_hidden_without_git_and_shown_left_of_elapsed_with_git() {
+fn worktree_selector_hidden_without_git_and_shown_in_the_top_tabs_with_git() {
     // Standalone panel has no git selector.
     let (mut standalone_app, _) = test_panel(0);
     paint(&mut standalone_app);
@@ -70,7 +70,7 @@ fn worktree_selector_hidden_without_git_and_shown_left_of_elapsed_with_git() {
     );
     let _ = std::fs::remove_dir_all(&non_git);
 
-    // Folder with .git shows the selector to the left of the elapsed time and stop button.
+    // Folder with .git shows the selector in the top workspace tab row.
     let git_dir = test_temp_dir("agent-with-git-worktree");
     std::fs::create_dir_all(git_dir.join(".git")).unwrap();
     let mut app = app_in_dir(&git_dir);
@@ -109,14 +109,8 @@ fn worktree_selector_hidden_without_git_and_shown_left_of_elapsed_with_git() {
         .iter()
         .find_map(|(r, h)| matches!(h, Hit::ToggleWorktrees).then_some(*r))
         .expect("worktree toggle button should be visible for git project");
-    let stop_rect = panel
-        .hits
-        .iter()
-        .find_map(|(r, h)| matches!(h, Hit::Stop).then_some(*r))
-        .expect("stop button should be visible while running");
-    // Worktree selector sits on the same status row and strictly to the left of elapsed + stop.
-    assert!((wt_rect.y - (stop_rect.y - 2.0)).abs() < 1.0);
-    assert!(wt_rect.right() < stop_rect.x - 20.0);
+    assert!(wt_rect.y >= app.layout.top_bar.y);
+    assert!(wt_rect.bottom() <= app.layout.top_bar.bottom());
     let _ = std::fs::remove_dir_all(&git_dir);
 }
 

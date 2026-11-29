@@ -9,20 +9,28 @@ pub(super) fn draw_session_controls(
     rect: Rect,
     label: &str,
 ) {
+    const SIDE_INSET: f32 = 6.0;
+    const TRAILING_INSET: f32 = 10.0;
+
     let p = &*app.palette;
     let enabled = !panel.models().is_empty();
     let (x, y) = app.mouse();
     let space = frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, " ");
     let text = Rect::new(
-        rect.x + 4.0,
+        rect.x + SIDE_INSET,
         rect.y,
-        (rect.w - 18.0 - space).max(0.0),
+        (rect.w - SIDE_INSET - TRAILING_INSET - space).max(0.0),
         rect.h,
     );
     let label = ellipsize(frame, label, app.fonts.ui_small, text.w);
     let arrow_x =
         text.x + frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, &label) + space + 6.0;
-    let rect = Rect::new(rect.x, rect.y, (arrow_x + 8.0 - rect.x).min(rect.w), rect.h);
+    let rect = Rect::new(
+        rect.x,
+        rect.y,
+        (arrow_x + TRAILING_INSET - rect.x).min(rect.w),
+        rect.h,
+    );
     draw_button(frame, p, rect, rect, enabled && rect.contains(x, y), false);
     ui_text_small(
         frame,
@@ -60,6 +68,7 @@ pub(super) fn draw_composer(
     body: Rect,
     top: f32,
     project_matches: bool,
+    worktree_button: Option<Rect>,
 ) -> ComposerLayout {
     let p = app.palette.clone();
     let native_controls = panel.backend == Backend::Codex;
@@ -147,7 +156,7 @@ pub(super) fn draw_composer(
     let model_w = if has_models {
         (frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, &model_text)
             + frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, " ")
-            + 18.0)
+            + 22.0)
             .min((permission_end - footer.x).max(0.0) * 0.55)
     } else {
         0.0
@@ -177,7 +186,7 @@ pub(super) fn draw_composer(
         .queue_scroll
         .min((queue_content_h + SIDEBAR_GAP - queue_h).max(0.0));
     let status_bottom = composer.y - STATUS_PAD_Y;
-    let (status_top, worktree_button) = draw_status(
+    let status_top = draw_status(
         app,
         frame,
         panel,

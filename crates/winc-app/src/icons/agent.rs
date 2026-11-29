@@ -45,6 +45,7 @@ pub fn clock(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Re
 }
 
 /// Draws a rounded new-conversation frame with a pencil.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn new_conversation(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
     let (left, right) = (cx - 6.5, cx + 6.5);
     let (top, bottom) = (cy - 5.0, cy + 5.0);

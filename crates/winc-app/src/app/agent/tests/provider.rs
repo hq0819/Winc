@@ -843,6 +843,40 @@ fn composer_permission_menu_selects_a_mode() {
 }
 
 #[test]
+fn permission_menu_options_keep_the_arrow_cursor() {
+    let (mut app, _) = test_panel(0);
+    app.agent.as_mut().unwrap().permissions = PermissionMode::FullAccess;
+    click_hit(&mut app, |hit| matches!(hit, Hit::TogglePermissions));
+    paint(&mut app);
+    let options = app
+        .agent
+        .as_ref()
+        .unwrap()
+        .hits
+        .iter()
+        .filter_map(|(rect, hit)| {
+            if let Hit::SetPermissions(mode) = hit {
+                Some((*rect, *mode))
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(options.len(), 3);
+
+    for (rect, mode) in options {
+        app.pointer.cursor_inside = true;
+        app.pointer.mouse = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+        app.update_cursor_icon();
+        assert_eq!(
+            app.pointer.cursor_icon,
+            winit::window::CursorIcon::Default,
+            "{mode:?}"
+        );
+    }
+}
+
+#[test]
 fn pasted_image_appears_in_the_composer_and_can_be_removed() {
     let (mut app, _) = test_panel(0);
     app.focus = Focus::Agent;

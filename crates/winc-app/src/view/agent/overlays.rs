@@ -319,14 +319,22 @@ pub(super) fn draw_worktrees(
     let count = (entries.len() + 1) as f32;
     let separator_h = 9.0;
     let width = body.w.min(300.0);
-    let bottom = button.y - BUTTON_GAP;
-    let row_h = ((bottom - body.y - 2.0 * BUTTON_GAP - separator_h) / count).clamp(0.0, 43.0);
+    let above = (button.y - BUTTON_GAP - body.y).max(0.0);
+    let below = (body.bottom() - button.bottom() - BUTTON_GAP).max(0.0);
+    let open_up = above >= below;
+    let available = if open_up { above } else { below };
+    let row_h = ((available - 2.0 * BUTTON_GAP - separator_h) / count).clamp(0.0, 43.0);
     if row_h < 16.0 {
         return;
     }
     let menu_h = count * row_h + separator_h + 2.0 * BUTTON_GAP;
     let x = (button.right() - width).clamp(body.x, (body.right() - width).max(body.x));
-    let menu = Rect::new(x, bottom - menu_h, width, menu_h);
+    let y = if open_up {
+        button.y - BUTTON_GAP - menu_h
+    } else {
+        button.bottom() + BUTTON_GAP
+    };
+    let menu = Rect::new(x, y, width, menu_h);
     surface(frame, menu, p.popup_bg, p.border, RADIUS_ROW + 4.0, body);
     let (mx, my) = app.mouse();
     let mut y = menu.y + BUTTON_GAP;

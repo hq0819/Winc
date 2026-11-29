@@ -166,7 +166,7 @@ fn the_open_agent_sidebar_temporarily_locks_editing_and_file_changes() {
 }
 
 #[test]
-fn agent_entry_tooltip_names_the_agent_panel_and_active_backend() {
+fn agent_entry_tooltip_uses_the_agent_panel_name() {
     let mut app = blank_app(false);
     app.pointer.cursor_inside = true;
     paint(&mut app);
@@ -185,7 +185,7 @@ fn agent_entry_tooltip_names_the_agent_panel_and_active_backend() {
     app.toggle_agent();
     app.agent.as_mut().unwrap().backend = winc_agent::Backend::Claude;
     paint(&mut app);
-    let close = winc_i18n::t!("agent-toggle-close", name = "Claude").to_owned();
+    let close = winc_i18n::t!("agent-toggle-close").to_owned();
     assert!(tooltip(&mut app).starts_with(&close));
 }
 

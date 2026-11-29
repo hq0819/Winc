@@ -729,24 +729,6 @@ impl Panel {
         !self.standalone && self.git_repo.is_some()
     }
 
-    pub(crate) fn worktree_label(&self) -> std::borrow::Cow<'static, str> {
-        if self.worktree_creating {
-            return std::borrow::Cow::Borrowed(t!("agent-worktree-creating"));
-        }
-        let Some(selected) = self.selected_worktree.as_deref() else {
-            return std::borrow::Cow::Borrowed(t!("agent-worktree-local"));
-        };
-        if let Some(index) = self.worktrees.iter().position(|w| w.path == selected) {
-            if index == 0 {
-                return std::borrow::Cow::Borrowed(t!("agent-worktree-main"));
-            }
-            return std::borrow::Cow::Owned(winc_editor::git::repo_name(
-                &self.worktrees[index].path,
-            ));
-        }
-        std::borrow::Cow::Owned(winc_editor::git::repo_name(selected))
-    }
-
     pub(crate) fn worktree_local_detail(&self) -> std::borrow::Cow<'static, str> {
         let local = self.workspace_root.as_deref().or(self.git_repo.as_deref());
         if let Some(local) = local

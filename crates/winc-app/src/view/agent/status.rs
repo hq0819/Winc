@@ -191,10 +191,10 @@ pub(super) fn draw_status(
     panel: &mut Panel,
     area: Rect,
     project_matches: bool,
-) -> (f32, Option<Rect>) {
+) -> f32 {
     let max_rows = ((area.h / BUTTON_SMALL) as usize).min(3);
     if max_rows == 0 {
-        return (area.bottom(), None);
+        return area.bottom();
     }
     let p = &*app.palette;
     let warning = panel.error.is_some()
@@ -234,31 +234,9 @@ pub(super) fn draw_status(
             0.0
         };
     let status_x = area.x + BUTTON_SMALL - BUTTON_GAP;
-    let worktree_end = elapsed_end
+    let status_end = elapsed_end
         - if elapsed_w > 0.0 {
             elapsed_w + SIDEBAR_GAP
-        } else {
-            0.0
-        };
-    let worktree_label = panel
-        .has_git_worktree_control()
-        .then(|| panel.worktree_label());
-    let worktree_chrome = 34.0;
-    let worktree_w = worktree_label.as_deref().map_or(0.0, |label| {
-        let desired = frame
-            .measure_compat(AgentFont::Ui, app.fonts.ui_small, label)
-            .ceil()
-            + worktree_chrome;
-        let budget = (worktree_end - status_x - SIDEBAR_GAP - 40.0).clamp(0.0, 160.0);
-        if budget >= 38.0 {
-            desired.min(budget)
-        } else {
-            0.0
-        }
-    });
-    let status_end = worktree_end
-        - if worktree_w > 0.0 {
-            worktree_w + SIDEBAR_GAP
         } else {
             0.0
         };
@@ -311,71 +289,6 @@ pub(super) fn draw_status(
             line.intersect(area),
         );
     }
-    let worktree_button = if let Some(label) = worktree_label
-        && worktree_w > 0.0
-    {
-        let rect = Rect::new(worktree_end - worktree_w, top, worktree_w, BUTTON_SMALL);
-        let (mx, my) = app.mouse();
-        let hovered = project_matches && app.cursor_inside() && rect.contains(mx, my);
-        let active = panel.selected_worktree.is_some();
-        draw_button(frame, p, rect, area, hovered, panel.worktree_open);
-        let cy = center(rect).1;
-        let icon_pos = (rect.x + 10.0, cy);
-        if panel.worktree_creating {
-            icons::spinner(
-                frame,
-                icon_pos,
-                4.5,
-                icons::spin_turn() * RUNNING_SPIN_SCALE,
-                p.accent,
-                rect,
-            );
-        } else if active {
-            icons::branch_small(frame, icon_pos, p.accent, rect);
-        } else {
-            let color = if hovered || panel.worktree_open {
-                p.text
-            } else {
-                p.text_muted
-            };
-            icons::folder_small(frame, icon_pos, color, rect);
-        }
-        let text_area = Rect::new(
-            rect.x + 19.0,
-            rect.y,
-            (rect.w - worktree_chrome).max(0.0),
-            rect.h,
-        );
-        let text = ellipsize(frame, &label, app.fonts.ui_small, text_area.w);
-        let text_color = if active || hovered || panel.worktree_open {
-            p.text
-        } else {
-            p.text_muted
-        };
-        ui_text_small(
-            frame,
-            app,
-            text_area.x,
-            text_area,
-            &text,
-            text_color,
-            text_area,
-        );
-        icons::chevron(
-            frame,
-            (rect.right() - 8.0, cy),
-            5.5,
-            icons::Direction::Down,
-            p.text_dim,
-            rect,
-        );
-        if project_matches {
-            panel.hits.push((rect, Hit::ToggleWorktrees));
-        }
-        Some(rect)
-    } else {
-        None
-    };
     if let Some((duration, label)) = elapsed {
         let line = Rect::new(elapsed_end - elapsed_w, top, elapsed_w, BUTTON_SMALL);
         let label_w = frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, &label);
@@ -409,7 +322,7 @@ pub(super) fn draw_status(
         }
         .button(stop, stop_label, Hit::Stop, false, true);
     }
-    (top, worktree_button)
+    top
 }
 
 /// Local weekday (Monday = 0), hour and minute for a Unix timestamp.

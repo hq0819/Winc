@@ -32,7 +32,7 @@ pub enum StatusItem {
     Terminal,
     /// Git 面板的开关（日志在 Git 面板中时在终端开关左边）。
     GitPanel,
-    /// Codex sidebar toggle.
+    /// Agent sidebar toggle.
     Agent,
     /// 连接远端主机的按钮（远程模块开着时在终端开关左边）：点击打开主机面板。
     Remote,

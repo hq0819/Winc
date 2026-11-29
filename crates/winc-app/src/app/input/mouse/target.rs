@@ -1038,6 +1038,21 @@ impl App {
             self.set_cursor_icon(CursorIcon::Default);
             return;
         }
+        if self.agent.as_ref().is_some_and(|panel| {
+            panel.shown
+                && panel.permissions_open
+                && panel.hits.iter().any(|(rect, hit)| {
+                    rect.contains(x, y)
+                        && matches!(
+                            hit,
+                            crate::app::agent::Hit::TogglePermissions
+                                | crate::app::agent::Hit::SetPermissions(_)
+                        )
+                })
+        }) {
+            self.set_cursor_icon(CursorIcon::Default);
+            return;
+        }
         if matches!(self.pointer.drag, Drag::DiffSplit { .. }) {
             self.set_cursor_icon(CursorIcon::ColResize);
             return;

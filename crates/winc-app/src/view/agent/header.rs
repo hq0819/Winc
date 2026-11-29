@@ -43,7 +43,7 @@ pub(super) fn draw_session_actions(
         );
         let color = if active { p.text_muted } else { p.text_dim };
         match hit {
-            Hit::New => icons::new_conversation(frame, center(button), color, button),
+            Hit::New => super::icon::draw_new_conversation(frame, center(button), color, button),
             Hit::Show(_) => icons::history(frame, center(button), color, button),
             _ => icons::refresh(frame, center(button), color, button),
         }
@@ -77,7 +77,7 @@ pub(super) fn draw_header(
     panel: &mut Panel,
     area: Rect,
     body: Rect,
-) -> (Rect, bool) {
+) -> (Rect, bool, Option<Rect>) {
     let p = app.palette.clone();
     let (x, y) = app.mouse();
     let caption = app.layout.top_bar;
@@ -116,15 +116,24 @@ pub(super) fn draw_header(
     };
     let close = button(caption_row.right());
     let maximize = button(caption_row.right() - step);
-    let tabs = Rect::new(
+    let icon = Rect::new(
         caption_row.x,
-        button_y,
-        (maximize.x - gap - caption_row.x).max(0.0),
-        BUTTON,
+        caption_row.y + (caption_row.h - BUTTON_SMALL) / 2.0,
+        BUTTON_SMALL,
+        BUTTON_SMALL,
     );
-    draw_workspace_tabs(app, frame, panel, tabs);
+    frame.rect_clipped(icon, RADIUS_ROW, p.selected, caption_row);
+    super::icon::draw_agent_mark(frame, center(icon), p.accent, icon);
+    let tabs_x = icon.right() + TAB_GAP;
+    let tabs = Rect::new(
+        tabs_x,
+        icon.y,
+        (maximize.x - gap - tabs_x).max(0.0),
+        BUTTON_SMALL,
+    );
+    let worktree_button = draw_workspace_tabs(app, frame, panel, tabs);
 
-    let action_row = Rect::new(body.x, caption.bottom() + TAB_GAP, body.w, BUTTON);
+    let action_row = Rect::new(body.x, caption.bottom() + BUTTON_GAP, body.w, BUTTON_SMALL);
     let action_button_width = BUTTON.min(((action_row.w - 40.0 - 3.0 * gap) / 2.0).max(18.0));
     let history = Rect::new(
         action_row.right() - action_button_width,
@@ -140,9 +149,9 @@ pub(super) fn draw_header(
     );
     let separator = Rect::new(
         new.x - gap - separator_width,
-        action_row.y + 7.0,
+        action_row.y + 6.0,
         separator_width,
-        BUTTON - 14.0,
+        BUTTON_SMALL - 12.0,
     );
     let title = Rect::new(
         action_row.x,
@@ -150,17 +159,7 @@ pub(super) fn draw_header(
         (separator.x - action_row.x).max(0.0),
         action_row.h,
     );
-    let title_space = 32.0;
     let project_matches = app.agent_matches_workspace(panel);
-    let title = if title.w >= BUTTON_SMALL + TAB_GAP + title_space {
-        let icon = Rect::new(title.x, action_row.y, BUTTON_SMALL, BUTTON);
-        frame.rect_clipped_compat(icon.inset(0.0, 2.0), p.selected, RADIUS_ROW, action_row);
-        icons::codex(frame, center(icon), p.accent, icon);
-        let x = icon.right() + TAB_GAP;
-        Rect::new(x, title.y, title.right() - x, title.h)
-    } else {
-        title
-    };
     if title.w > 0.0 {
         let backend = panel.backend.name();
         let width =
@@ -238,5 +237,6 @@ pub(super) fn draw_header(
     (
         Rect::new(body.x, caption.y, body.w, action_row.bottom() - caption.y),
         project_matches,
+        worktree_button,
     )
 }
