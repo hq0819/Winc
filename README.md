@@ -84,9 +84,9 @@ Download the latest `agent-v0.3.0` builds directly, or browse all files on
 
 | Platform | Download |
 | --- | --- |
-| Windows x64 (portable ZIP) | [Winc-Agent-0.3.0-windows-x64-portable.zip](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-0.3.0-windows-x64-portable.zip) |
-| macOS arm64 | [Winc-Agent-0.3.0-macos-arm64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-0.3.0-macos-arm64.tar.gz) |
-| Linux x64 | [Winc-Agent-0.3.0-linux-x64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-0.3.0-linux-x64.tar.gz) |
+| Windows x64 (portable ZIP) | [Winc-Agent-v0.3.0-windows-x64-portable.zip](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-v0.3.0-windows-x64-portable.zip) |
+| macOS arm64 | [Winc-Agent-v0.3.0-macos-arm64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-v0.3.0-macos-arm64.tar.gz) |
+| Linux x64 | [Winc-Agent-v0.3.0-linux-x64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-v0.3.0-linux-x64.tar.gz) |
 | Checksums | [SHA256SUMS](https://github.com/iwho/Winc/releases/latest/download/SHA256SUMS) |
 
 > [!NOTE]
