@@ -424,6 +424,7 @@ pub(crate) struct Panel {
     pub(crate) account_tier: Option<String>,
     pub(crate) rate_limits_request: Option<u64>,
     pub(crate) rate_limits_refresh: Option<Instant>,
+    pub(crate) auto_resume_request: Option<u64>,
     pub(crate) shown: bool,
     /// 进入审阅模式前窗口的全局只读状态；仅在临时审阅锁生效时有值。
     pub(crate) review_guard_previous_all_locked: Option<bool>,
@@ -490,6 +491,7 @@ impl Panel {
             account_tier: None,
             rate_limits_request: None,
             rate_limits_refresh: None,
+            auto_resume_request: None,
             maximized: false,
             rects: PanelRects::default(),
             width: f32::INFINITY,
@@ -1104,6 +1106,7 @@ impl Panel {
     }
 
     pub(crate) fn new_conversation(&mut self, send: bool) {
+        self.auto_resume_request = None;
         self.remember_active_preferences();
         if self.connection == Connection::Ready
             && self.opening.is_none()

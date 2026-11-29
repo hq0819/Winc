@@ -10,6 +10,18 @@ impl Panel {
                     self.rate_limits_request = None;
                     return;
                 }
+                if self.auto_resume_request == Some(id) {
+                    self.auto_resume_request = None;
+                    if self.opening.is_some_and(|opening| opening.request == id) {
+                        self.opening = None;
+                    }
+                    self.selected = None;
+                    self.error = None;
+                    if self.connection == Connection::Ready {
+                        self.new_conversation(false);
+                    }
+                    return;
+                }
                 if self.catalog.skills_request == Some(id) {
                     self.catalog.skills_request = None;
                     return;

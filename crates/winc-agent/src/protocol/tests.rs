@@ -50,6 +50,20 @@ fn reads_codex_quota_windows_and_converts_usage_to_remaining() {
 }
 
 #[test]
+fn resume_uses_thread_resume_without_a_preflight_read() {
+    let mut protocol = Protocol::default();
+    let (request, reply) = protocol
+        .command(7, Command::Resume("thread".into()), Path::new("/workspace"))
+        .unwrap();
+
+    assert_eq!(request["method"], "thread/resume");
+    assert_eq!(request["params"]["threadId"], "thread");
+    assert_eq!(request["params"]["cwd"], "/workspace");
+    assert_eq!(request["params"]["excludeTurns"], true);
+    assert!(matches!(reply, Some(Reply::Resume)));
+}
+
+#[test]
 fn turn_start_applies_the_selected_permissions() {
     use crate::PermissionMode;
 

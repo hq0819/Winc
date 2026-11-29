@@ -1,6 +1,53 @@
 use super::*;
 
 #[test]
+fn reconnect_resume_failure_falls_back_to_a_new_session() {
+    let mut app = blank_app(false);
+    app.toggle_agent();
+    let (provider, commands, _) = RecordingProvider::new();
+    let panel = app.agent.as_mut().unwrap();
+    panel.provider = Some(Box::new(provider));
+    panel.connection = Connection::Ready;
+    panel.root = Some(PathBuf::from("/workspace"));
+    panel.workspace_root = Some(PathBuf::from("/workspace"));
+    let mut conversation = Conversation::new(Session {
+        id: "old".into(),
+        cwd: PathBuf::from("/workspace"),
+        title: "Old session".into(),
+        model: None,
+        effort: None,
+    });
+    conversation.loaded = false;
+    panel.conversations.insert("old".into(), conversation);
+    panel.selected = Some("old".into());
+
+    panel.event(Event::Ready {
+        login_required: false,
+    });
+    let resume_id = commands
+        .borrow()
+        .iter()
+        .find_map(|(id, command)| {
+            matches!(command, Command::Resume(session) if session == "old").then_some(*id)
+        })
+        .expect("Ready should resume the selected session");
+    assert_eq!(panel.auto_resume_request, Some(resume_id));
+
+    panel.event(Event::RequestFailed(resume_id, Failure::Rejected(-32600)));
+
+    let opening = panel.opening.expect("fallback should open a new session");
+    assert!(opening.is_new);
+    assert!(panel.error.is_none());
+    assert!(matches!(panel.connection, Connection::Ready));
+    assert_eq!(panel.selected, None);
+    assert!(
+        commands.borrow().iter().any(|(id, command)| {
+            *id == opening.request && matches!(command, Command::NewSession)
+        })
+    );
+}
+
+#[test]
 fn antigravity_renders_modes_models_tier_and_elicitation_dialog() {
     let (mut app, turn) = test_panel(0);
     let panel = app.agent.as_mut().unwrap();

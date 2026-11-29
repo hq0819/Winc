@@ -2,7 +2,7 @@ use super::*;
 
 /// 停放工作树时，空闲 Agent 的连接立即释放；正在执行的任务保留连接直到结束。
 #[test]
-fn parking_worktrees_releases_only_idle_agent_processes() {
+fn parking_worktrees_keeps_idle_agent_processes_during_the_grace_period() {
     let (idle_provider, ..) = RecordingProvider::new();
     let mut idle = Panel::new();
     idle.provider = Some(Box::new(idle_provider));
@@ -16,18 +16,25 @@ fn parking_worktrees_releases_only_idle_agent_processes() {
         is_new: true,
     });
 
-    let mut idle_context = WorktreeAgentContext {
-        primary: Some(Box::new(idle)),
-    };
-    idle_context.release_idle_providers();
+    let mut idle_context = WorktreeAgentContext::new(Some(Box::new(idle)));
+    let start = Instant::now();
+    idle_context.release_expired_idle_provider(start);
+    assert!(idle_context.primary.as_ref().unwrap().provider.is_some());
+    assert_eq!(
+        idle_context.next_provider_release(),
+        Some(start + PARKED_PROVIDER_GRACE)
+    );
+    idle_context
+        .release_expired_idle_provider(start + PARKED_PROVIDER_GRACE - Duration::from_millis(1));
+    assert!(idle_context.primary.as_ref().unwrap().provider.is_some());
+    idle_context.release_expired_idle_provider(start + PARKED_PROVIDER_GRACE);
     assert!(idle_context.primary.as_ref().unwrap().provider.is_none());
     assert_eq!(idle_context.state(), WorktreeAgentState::Idle);
 
-    let mut busy_context = WorktreeAgentContext {
-        primary: Some(Box::new(busy)),
-    };
-    busy_context.release_idle_providers();
+    let mut busy_context = WorktreeAgentContext::new(Some(Box::new(busy)));
+    busy_context.release_expired_idle_provider(start);
     assert!(busy_context.primary.as_ref().unwrap().provider.is_some());
+    assert_eq!(busy_context.next_provider_release(), None);
     assert_eq!(busy_context.state(), WorktreeAgentState::Running);
 }
 

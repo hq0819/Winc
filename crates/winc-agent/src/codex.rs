@@ -585,6 +585,10 @@ impl<'a> Client<'a> {
             if id < 2 {
                 return Err(Failure::Rejected(code));
             }
+            if matches!(reply, Reply::RateLimits) {
+                events.push(Event::RateLimits(Vec::new()));
+                return Ok(());
+            }
             events.push(Event::RequestFailed(id, Failure::Rejected(code)));
             return Ok(());
         }
@@ -599,12 +603,6 @@ impl<'a> Client<'a> {
                 )?;
             }
             Reply::Initialize => return Err(Failure::Protocol),
-            Reply::VerifySession(thread) => {
-                match self.protocol.verify_resume(id, thread, &result, &self.root) {
-                    Ok(resume) => self.send_request(id, resume, Reply::Resume)?,
-                    Err(error) => events.push(Event::RequestFailed(id, error)),
-                }
-            }
             Reply::Resume | Reply::ForkSession => {
                 if let Some(session) = self.protocol.opened(&result, &self.root) {
                     self.send_request(id, request(id, "thread/turns/list", json!({
@@ -702,5 +700,28 @@ mod tests {
             read_frame(&mut &oversized[..], &mut scratch),
             Err(Failure::Protocol)
         );
+    }
+
+    #[test]
+    fn rate_limit_failure_does_not_fail_the_connection() {
+        let (wire, _outgoing) = mpsc::sync_channel(1);
+        let mut client = Client::new(PathBuf::from("workspace"), &wire);
+        client
+            .requests
+            .insert(7, (Instant::now() + REQUEST_TIMEOUT, Reply::RateLimits));
+        let mut events = Vec::new();
+
+        client
+            .receive(
+                json!({"id": 7, "error": {"code": -32600, "message": "auth required"}}),
+                &mut events,
+            )
+            .unwrap();
+
+        assert!(matches!(
+            events.as_slice(),
+            [Event::RateLimits(limits)] if limits.is_empty()
+        ));
+        assert!(!client.requests.contains_key(&7));
     }
 }

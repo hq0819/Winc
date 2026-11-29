@@ -363,6 +363,7 @@ impl Panel {
     }
 
     pub(super) fn choose(&mut self, id: String) {
+        self.auto_resume_request = None;
         if self.opening.is_some() {
             return;
         }

@@ -358,7 +358,6 @@ pub(super) enum Reply {
     Initialize,
     Account,
     Session,
-    VerifySession(String),
     Resume,
     Recent(Session),
     Older(String),
@@ -409,9 +408,12 @@ impl Protocol {
                 Reply::Session,
             ),
             Command::Resume(session) => (
-                "thread/read",
-                json!({"threadId": session, "includeTurns": false}),
-                Reply::VerifySession(session),
+                "thread/resume",
+                json!({
+                    "threadId": session, "cwd": root, "excludeTurns": true,
+                    "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": "workspace-write",
+                }),
+                Reply::Resume,
             ),
             Command::Older { session, cursor } if self.loaded.contains(&session) => (
                 "thread/turns/list",
@@ -612,7 +614,7 @@ impl Protocol {
                 let (turns, next) = turns_page(&session, result)?;
                 Event::Older(id, session, turns, next)
             }
-            Reply::VerifySession(_) | Reply::Resume | Reply::ForkSession => return None,
+            Reply::Resume | Reply::ForkSession => return None,
             Reply::History => {
                 let sessions: Vec<_> = array(&result["data"])
                     .iter()
@@ -665,27 +667,6 @@ impl Protocol {
         session.effort = string(&result["reasoningEffort"]).or(session.effort);
         self.loaded.insert(session.id.clone());
         Some(session)
-    }
-
-    pub(super) fn verify_resume(
-        &self,
-        id: u64,
-        thread: String,
-        result: &Value,
-        root: &Path,
-    ) -> Result<Value, Failure> {
-        let current = session(&result["thread"]).ok_or(Failure::Protocol)?;
-        if current.id != thread || !same_root(&current.cwd, root) {
-            return Err(Failure::Workspace);
-        }
-        Ok(request(
-            id,
-            "thread/resume",
-            json!({
-                "threadId": thread, "cwd": root, "excludeTurns": true,
-                "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": "workspace-write",
-            }),
-        ))
     }
 
     pub(super) fn notification(&mut self, method: &str, params: &Value, events: &mut Vec<Event>) {

@@ -10,6 +10,9 @@ impl Panel {
                     return;
                 };
                 self.opening = None;
+                if self.auto_resume_request == Some(id) {
+                    self.auto_resume_request = None;
+                }
                 let send = opening.send;
                 let is_new = opening.is_new;
                 let key = session.id.clone();

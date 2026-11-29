@@ -37,6 +37,7 @@ const MAX_TRANSCRIPT_BYTES: usize = 8 * 1024 * 1024;
 const ESTIMATED_HEIGHT: f32 = 52.0;
 const MAX_BODY: usize = winc_agent::MAX_PROMPT;
 const MAX_OUTPUT: usize = 24 * 1024;
+const PARKED_PROVIDER_GRACE: Duration = Duration::from_secs(30);
 
 pub(crate) const PROCESS_ROW: f32 = 28.0;
 const PROCESS_COLLAPSE: Duration = Duration::from_millis(300);
@@ -71,18 +72,39 @@ pub(crate) enum AgentEvent {
 
 /// 一个工作树停放期间保留的 Agent 界面。
 ///
-/// 面板中的会话、草稿和审批保持原样；非活动且空闲时的 provider 会被释放，正在执行的 provider
-/// 继续运行，结果由 [`App::poll_parked_agents`] 收进对应面板。
+/// 面板中的会话、草稿和审批保持原样；非活动且空闲一段时间后的 provider 会被释放，正在执行的
+/// provider 继续运行，结果由 [`App::poll_parked_agents`] 收进对应面板。
+#[derive(Default)]
 pub(crate) struct WorktreeAgentContext {
     primary: Option<Box<Panel>>,
+    idle_since: Option<Instant>,
 }
 
 impl WorktreeAgentContext {
-    fn release_idle_providers(&mut self) {
+    fn release_expired_idle_provider(&mut self, now: Instant) {
         for panel in self.primary.iter_mut() {
-            if !panel.any_active() {
-                panel.provider = None;
+            if panel.provider.is_none() || panel.any_active() {
+                self.idle_since = None;
+            } else {
+                let idle_since = *self.idle_since.get_or_insert(now);
+                if now.saturating_duration_since(idle_since) >= PARKED_PROVIDER_GRACE {
+                    panel.provider = None;
+                    self.idle_since = None;
+                }
             }
+        }
+    }
+
+    fn next_provider_release(&self) -> Option<Instant> {
+        if self
+            .primary
+            .as_deref()
+            .is_some_and(|panel| panel.provider.is_some() && !panel.any_active())
+        {
+            self.idle_since
+                .map(|idle_since| idle_since + PARKED_PROVIDER_GRACE)
+        } else {
+            None
         }
     }
 
@@ -102,6 +124,14 @@ impl WorktreeAgentContext {
         self.primary
             .as_deref()
             .is_some_and(|panel| panel.any_active())
+    }
+
+    #[cfg(test)]
+    fn new(primary: Option<Box<Panel>>) -> Self {
+        Self {
+            primary,
+            idle_since: None,
+        }
     }
 }
 
@@ -171,12 +201,13 @@ impl App {
     pub(crate) fn take_agent_context(&mut self) -> WorktreeAgentContext {
         WorktreeAgentContext {
             primary: self.agent.take(),
+            idle_since: None,
         }
     }
 
-    /// 把一个工作树的 Agent 面板停放到窗口内；没有正在执行的任务时立即释放连接。
+    /// 把一个工作树的 Agent 面板停放到窗口内；空闲连接保留一段宽限期后再释放。
     pub(crate) fn park_agent_context(&mut self, root: PathBuf, mut context: WorktreeAgentContext) {
-        context.release_idle_providers();
+        context.release_expired_idle_provider(Instant::now());
         self.worktree_agents.insert(root, context);
     }
 
@@ -186,11 +217,7 @@ impl App {
         target: &Path,
         template: Option<(bool, Backend)>,
     ) {
-        let mut context = self
-            .worktree_agents
-            .remove(target)
-            .unwrap_or(WorktreeAgentContext { primary: None });
-        context.release_idle_providers();
+        let mut context = self.worktree_agents.remove(target).unwrap_or_default();
         self.agent = context.primary.take();
         if self.agent.is_none()
             && let Some((shown, backend)) = template
@@ -227,7 +254,7 @@ impl App {
             .map_or(WorktreeAgentState::Idle, |(_, context)| context.state())
     }
 
-    /// 收取停放中的运行任务的结果；任务结束后释放对应 provider，避免按工作树数量常驻进程。
+    /// 收取停放中的运行任务的结果；任务结束并经过空闲宽限期后释放对应 provider。
     fn poll_parked_agents(&mut self) {
         let mut notices = Vec::new();
         let mut hidden_approval = false;
@@ -254,10 +281,8 @@ impl App {
                     panel.ingest_event(event, false);
                 }
                 panel.limit_transcripts();
-                if !panel.any_active() {
-                    panel.provider = None;
-                }
             }
+            context.release_expired_idle_provider(Instant::now());
         }
         if !notices.is_empty() {
             let title = t!("agent-notification-completed").to_owned();
@@ -384,6 +409,7 @@ impl App {
         panel.permissions_open = false;
         panel.worktree_open = false;
         panel.provider = None;
+        panel.auto_resume_request = None;
         panel.accepts_images = panel.backend == Backend::Codex;
         panel.capabilities = winc_agent::Capabilities::default();
         panel.connection = Connection::Unavailable;
@@ -475,7 +501,21 @@ impl App {
     }
 
     pub(super) fn agent_timer_tick(&mut self, now: Instant) -> Option<Instant> {
+        let parked_wake = self.release_expired_parked_providers(now);
         self.agent_pane_timer_tick(now)
+            .into_iter()
+            .chain(parked_wake)
+            .min()
+    }
+
+    fn release_expired_parked_providers(&mut self, now: Instant) -> Option<Instant> {
+        for context in self.worktree_agents.values_mut() {
+            context.release_expired_idle_provider(now);
+        }
+        self.worktree_agents
+            .values()
+            .filter_map(WorktreeAgentContext::next_provider_release)
+            .min()
     }
 
     fn agent_pane_timer_tick(&mut self, now: Instant) -> Option<Instant> {

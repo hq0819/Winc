@@ -17,10 +17,15 @@ impl Panel {
                 if login_required {
                     self.error = None;
                     self.opening = None;
+                    self.auto_resume_request = None;
                     self.catalog_reset_pending();
                 } else {
                     if let Some(selected) = self.selected.clone() {
                         self.choose(selected);
+                        self.auto_resume_request = self
+                            .opening
+                            .filter(|opening| !opening.is_new)
+                            .map(|opening| opening.request);
                     } else {
                         self.new_conversation(false);
                     }
@@ -43,6 +48,7 @@ impl Panel {
                 self.account_tier = None;
                 self.rate_limits_request = None;
                 self.rate_limits_refresh = None;
+                self.auto_resume_request = None;
                 self.provider = None;
                 self.connection = Connection::Unavailable;
                 self.error = Some(failure(self.backend, error));
