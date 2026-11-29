@@ -8,6 +8,7 @@ mod attachments;
 mod composer;
 mod editor;
 mod events;
+mod keyboard;
 mod management;
 mod revert;
 mod scrollbar;

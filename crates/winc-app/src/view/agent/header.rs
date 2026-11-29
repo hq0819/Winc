@@ -53,6 +53,24 @@ pub(super) fn draw_session_actions(
     }
 }
 
+/// 绘制指定圆角半径的按钮底色。顶部栏中的 Agent 操作按钮使用更明显的胶囊圆角。
+fn draw_button_rounded(
+    frame: &mut Frame<'_>,
+    p: &Palette,
+    rect: Rect,
+    clip: Rect,
+    hovered: bool,
+    on: bool,
+    radius: f32,
+) {
+    if on {
+        frame.rect_clipped(rect, radius, p.selected_inactive, clip);
+    }
+    if hovered {
+        frame.rect_clipped(rect, radius, p.hover, clip);
+    }
+}
+
 pub(super) fn draw_header(
     app: &mut App,
     frame: &mut Frame<'_>,

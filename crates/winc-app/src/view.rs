@@ -368,26 +368,8 @@ fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
 fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
     let l = &app.layout;
     let (mx, my) = app.mouse();
-    let area = if app.file_hover() == Some(&DropZone::Agent)
-        || (app.tree_dragging().is_some() && app.agent_takes_drop(mx, my))
-    {
-        let whole = app.agent_rects().body;
-        if app.agent_split {
-            let left_w = ((whole.w - 1.0) * 0.5).floor().max(0.0);
-            if mx >= whole.x + whole.w * 0.5 {
-                let right_x = whole.x + left_w + 1.0;
-                Rect::new(
-                    right_x,
-                    whole.y,
-                    (whole.right() - right_x).max(0.0),
-                    whole.h,
-                )
-            } else {
-                Rect::new(whole.x, whole.y, left_w, whole.h)
-            }
-        } else {
-            whole
-        }
+    let area = if let Some(area) = agent::drop_rect(app, mx, my) {
+        area
     } else {
         match app.file_hover() {
             Some(DropZone::Terminal) => l.terminal,
@@ -824,24 +806,11 @@ fn draw_button(
     hovered: bool,
     on: bool,
 ) {
-    draw_button_rounded(frame, p, rect, clip, hovered, on, RADIUS_ROW);
-}
-
-/// 绘制指定圆角半径的按钮底色。顶部栏中的 Agent 操作按钮使用更明显的胶囊圆角。
-fn draw_button_rounded(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    rect: Rect,
-    clip: Rect,
-    hovered: bool,
-    on: bool,
-    radius: f32,
-) {
     if on {
-        frame.rect_clipped(rect, radius, p.selected_inactive, clip);
+        frame.rect_clipped(rect, RADIUS_ROW, p.selected_inactive, clip);
     }
     if hovered {
-        frame.rect_clipped(rect, radius, p.hover, clip);
+        frame.rect_clipped(rect, RADIUS_ROW, p.hover, clip);
     }
 }
 

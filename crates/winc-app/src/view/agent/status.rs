@@ -96,7 +96,7 @@ pub(super) fn draw_session_usage(
             remaining = remaining.as_str()
         );
         if let Some(reset) = limit.resets_at
-            && let Some((weekday, hour, minute)) = crate::system::local_reset_time(reset)
+            && let Some((weekday, hour, minute)) = local_reset_time(reset)
         {
             let reset_label = if minutes == 300 {
                 format!("{hour:02}:{minute:02}")
@@ -110,8 +110,7 @@ pub(super) fn draw_session_usage(
                     t!("agent-sat"),
                     t!("agent-sun"),
                 ];
-                let (today, now_hour, now_minute) =
-                    crate::system::local_reset_time(now).unwrap_or((0, 0, 0));
+                let (today, now_hour, now_minute) = local_reset_time(now).unwrap_or((0, 0, 0));
                 let week_end = u64::from(7 - today) * 86400
                     - u64::from(now_hour) * 3600
                     - u64::from(now_minute) * 60;
@@ -411,4 +410,54 @@ pub(super) fn draw_status(
         .button(stop, stop_label, Hit::Stop, false, true);
     }
     (top, worktree_button)
+}
+
+/// Local weekday (Monday = 0), hour and minute for a Unix timestamp.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn local_reset_time(seconds: u64) -> Option<(u32, u32, u32)> {
+    let seconds: libc::time_t = seconds.try_into().ok()?;
+    let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
+    // SAFETY: both pointers refer to valid storage for this call.
+    if unsafe { libc::localtime_r(&seconds, tm.as_mut_ptr()).is_null() } {
+        return None;
+    }
+    // SAFETY: localtime_r succeeded and initialized tm.
+    let tm = unsafe { tm.assume_init() };
+    Some((
+        ((tm.tm_wday + 6) % 7) as u32,
+        tm.tm_hour as u32,
+        tm.tm_min as u32,
+    ))
+}
+
+/// Local weekday (Monday = 0), hour and minute for a Unix timestamp.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn local_reset_time(seconds: u64) -> Option<(u32, u32, u32)> {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    let ticks = seconds
+        .checked_add(11_644_473_600)?
+        .checked_mul(10_000_000)?;
+    let file = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    // SAFETY: SYSTEMTIME contains only integer fields, for which zero is valid.
+    let mut utc: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    // SAFETY: SYSTEMTIME contains only integer fields, for which zero is valid.
+    let mut local: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    // SAFETY: input and output pointers are valid; null selects the system timezone.
+    if unsafe {
+        FileTimeToSystemTime(&file, &mut utc) == 0
+            || SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local) == 0
+    } {
+        return None;
+    }
+    Some((
+        (u32::from(local.wDayOfWeek) + 6) % 7,
+        u32::from(local.wHour),
+        u32::from(local.wMinute),
+    ))
 }

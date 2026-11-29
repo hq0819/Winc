@@ -43,6 +43,32 @@ const FOLLOW_MAX_SPEED: f32 = 720.0;
 const FOLLOW_CATCHUP_GAIN: f32 = 3.0;
 const FOLLOW_MAX_CARDS_GAP: usize = 16;
 
+/// Returns the highlighted drop target rectangle inside the Agent sidebar when dragging files over it.
+pub(in crate::view) fn drop_rect(app: &App, mx: f32, my: f32) -> Option<Rect> {
+    if app.file_hover() != Some(&crate::app::DropZone::Agent)
+        && !(app.tree_dragging().is_some() && app.agent_takes_drop(mx, my))
+    {
+        return None;
+    }
+    let whole = app.agent_rects().body;
+    if app.agent_split {
+        let left_w = ((whole.w - 1.0) * 0.5).floor().max(0.0);
+        if mx >= whole.x + whole.w * 0.5 {
+            let right_x = whole.x + left_w + 1.0;
+            Some(Rect::new(
+                right_x,
+                whole.y,
+                (whole.right() - right_x).max(0.0),
+                whole.h,
+            ))
+        } else {
+            Some(Rect::new(whole.x, whole.y, left_w, whole.h))
+        }
+    } else {
+        Some(whole)
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 pub(super) struct Faux {
     pub(super) bold: bool,

@@ -7,12 +7,14 @@
 //! 图标尺寸以「宽×高」标注，单位为逻辑像素。多数图标以中心点定位；文件、目录、新建文件与文档
 //! 图标以左上角定位，具体见各函数的参数说明。
 
+mod agent;
 mod files;
 mod search;
 mod settings;
 mod symbols;
 mod writing;
 
+pub use agent::*;
 pub use files::*;
 pub use search::*;
 pub use settings::*;
@@ -806,85 +808,4 @@ pub fn shrink(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rec
 /// 绘制「复制」图标，约 12×12：两张错开叠放的圆角方块，前面一张完整，后面一张只露出左上角。
 pub fn copy(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     draw(frame, Icon::Copy, center, 11.5, STROKE, color, clip);
-}
-
-/// Draws the Agent mark: a rounded speech outline with a four-point star.
-pub fn codex(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let (left, right) = (cx - 6.5, cx + 6.5);
-    let (top, bottom) = (cy - 5.0, cy + 3.5);
-    let radius = 1.75;
-    let outline = [
-        Stroke::Line(left + radius, top, right - radius, top),
-        Stroke::Arc(right - radius, top + radius, radius, -FRAC_PI_2, 0.0),
-        Stroke::Line(right, top + radius, right, bottom - radius),
-        Stroke::Arc(right - radius, bottom - radius, radius, 0.0, FRAC_PI_2),
-        Stroke::Line(right - radius, bottom, cx - 3.5, bottom),
-        Stroke::Line(cx - 3.5, bottom, left, bottom + 2.5),
-        Stroke::Line(left, bottom + 2.5, left, top + radius),
-        Stroke::Arc(left + radius, top + radius, radius, -PI, -FRAC_PI_2),
-    ];
-    frame.stroke(&outline, STROKE, color, clip);
-    let (x, y) = (cx, cy - 0.75);
-    frame.polygon(
-        &[
-            (x, y - 3.0),
-            (x + 0.9, y - 0.8),
-            (x + 3.0, y),
-            (x + 0.9, y + 0.8),
-            (x, y + 3.0),
-            (x - 0.9, y + 0.8),
-            (x - 3.0, y),
-            (x - 0.9, y - 0.8),
-        ],
-        color,
-        clip,
-    );
-}
-
-/// Draws a clock.
-pub fn clock(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let shapes = [
-        Stroke::Arc(cx, cy, RING, -PI, PI),
-        Stroke::Line(cx, cy - 3.0, cx, cy),
-        Stroke::Line(cx, cy, cx + 2.0, cy + 1.5),
-    ];
-    frame.stroke(&shapes, RING_STROKE, color, clip);
-}
-
-/// Draws a rounded new-conversation frame with a pencil.
-pub fn new_conversation(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let (left, right) = (cx - 6.5, cx + 6.5);
-    let (top, bottom) = (cy - 5.0, cy + 5.0);
-    let radius = 1.75;
-    let outline = [
-        Stroke::Line(left + radius, top, right - radius, top),
-        Stroke::Arc(right - radius, top + radius, radius, -FRAC_PI_2, 0.0),
-        Stroke::Line(right, top + radius, right, bottom - radius),
-        Stroke::Arc(right - radius, bottom - radius, radius, 0.0, FRAC_PI_2),
-        Stroke::Line(right - radius, bottom, left + radius, bottom),
-        Stroke::Arc(left + radius, bottom - radius, radius, FRAC_PI_2, PI),
-        Stroke::Line(left, bottom - radius, left, top + radius),
-        Stroke::Arc(left + radius, top + radius, radius, -PI, -FRAC_PI_2),
-        Stroke::Line(cx - 3.0, cy + 3.0, cx - 2.5, cy + 0.5),
-        Stroke::Line(cx - 2.5, cy + 0.5, cx + 2.0, cy - 4.0),
-        Stroke::Line(cx + 2.0, cy - 4.0, cx + 4.0, cy - 2.0),
-        Stroke::Line(cx + 4.0, cy - 2.0, cx - 0.5, cy + 2.5),
-        Stroke::Line(cx - 0.5, cy + 2.5, cx - 3.0, cy + 3.0),
-    ];
-    frame.stroke(&outline, STROKE, color, clip);
-}
-
-/// Draws a shield with a plus sign.
-pub fn shield_plus(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip: Rect) {
-    let edges = [
-        Stroke::Line(cx, cy - 5.5, cx + 4.5, cy - 3.5),
-        Stroke::Line(cx + 4.5, cy - 3.5, cx + 4.0, cy + 1.5),
-        Stroke::Line(cx + 4.0, cy + 1.5, cx, cy + 5.5),
-        Stroke::Line(cx, cy + 5.5, cx - 4.0, cy + 1.5),
-        Stroke::Line(cx - 4.0, cy + 1.5, cx - 4.5, cy - 3.5),
-        Stroke::Line(cx - 4.5, cy - 3.5, cx, cy - 5.5),
-        Stroke::Line(cx - 1.75, cy - 0.5, cx + 1.75, cy - 0.5),
-        Stroke::Line(cx, cy - 2.25, cx, cy + 1.25),
-    ];
-    frame.stroke(&edges, GLYPH_STROKE, color, clip);
 }
