@@ -61,6 +61,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $label = if ($env:INPUT_TAG) { $env:INPUT_TAG } elseif ($env:REF_NAME -like 'agent-v*') { $env:REF_NAME } else { $env:SHORT_SHA.Substring(0, 8) }
+          $label = $label -replace '^agent-', ''
           $stage = Join-Path $env:RUNNER_TEMP "stage-windows-x64"
           $archive = Join-Path $env:RUNNER_TEMP "Winc-Agent-$label-windows-x64-portable.zip"
           New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage "data") | Out-Null
@@ -107,6 +108,7 @@ jobs:
             fi
           fi
           stage="${RUNNER_TEMP}/stage-macos-arm64"
+          label="${label#agent-}"
           archive="${RUNNER_TEMP}/Winc-Agent-${label}-macos-arm64.tar.gz"
           mkdir -p "$stage"
           cp target/release/winc target/release/winc-pty LICENSE NOTICE "$stage/"
@@ -151,6 +153,7 @@ jobs:
             fi
           fi
           stage="${RUNNER_TEMP}/stage-linux-x64"
+          label="${label#agent-}"
           archive="${RUNNER_TEMP}/Winc-Agent-${label}-linux-x64.tar.gz"
           mkdir -p "$stage"
           cp target/release/winc target/release/winc-pty LICENSE NOTICE "$stage/"
@@ -196,4 +199,5 @@ jobs:
             echo "Release $TAG already exists; refusing to overwrite." >&2
             exit 1
           fi
-          gh release create "$TAG" --repo "$GH_REPO" --title "Winc Agent $TAG" --notes "$notes" Winc-Agent-* SHA256SUMS
+          VERSION_LABEL="${TAG#agent-}"
+          gh release create "$TAG" --repo "$GH_REPO" --title "Winc Agent $VERSION_LABEL" --notes "$notes" Winc-Agent-* SHA256SUMS
