@@ -8,11 +8,12 @@
 
 use std::time::{Duration, Instant};
 
-pub(super) const STREAM_BASE_COLS_PER_SEC: f32 = 140.0;
-pub(super) const STREAM_MAX_COLS_PER_SEC: f32 = 360.0;
-pub(super) const STREAM_RAMP_THRESHOLD: f32 = 500.0;
-pub(super) const STREAM_RAMP_GAIN: f32 = 0.20;
+pub(super) const STREAM_BASE_COLS_PER_SEC: f32 = 240.0;
+pub(super) const STREAM_MAX_COLS_PER_SEC: f32 = 640.0;
+pub(super) const STREAM_RAMP_THRESHOLD: f32 = 300.0;
+pub(super) const STREAM_RAMP_GAIN: f32 = 0.35;
 pub(super) const STREAM_NEWLINE_COLS: f32 = 14.0;
+pub(super) const STREAM_BATCH_INTERVAL: Duration = Duration::from_millis(50);
 
 pub(super) const STREAM_HOLD_IDLE_TIMEOUT: Duration = Duration::from_millis(350);
 pub(super) const STREAM_HOLD_MAX_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -182,7 +183,7 @@ impl LineContext {
         ctx
     }
 
-    fn advance(&mut self, chunk: &str) {
+    pub(super) fn advance(&mut self, chunk: &str) {
         for ch in chunk.chars() {
             self.prev_char = Some(ch);
             if ch == '\n' {

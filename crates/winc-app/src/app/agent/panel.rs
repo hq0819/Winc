@@ -79,6 +79,8 @@ pub(crate) struct Conversation {
     pub(crate) commands: Vec<SlashCommand>,
     pub(crate) cost: Option<(f64, String)>,
     pub(crate) pending_restore: PendingRestore,
+    pub(crate) last_used: u64,
+    pub(crate) history_trimmed: Option<(usize, usize)>,
 }
 
 impl Conversation {
@@ -116,6 +118,8 @@ impl Conversation {
             commands: Vec::new(),
             cost: None,
             pending_restore: PendingRestore::default(),
+            last_used: 0,
+            history_trimmed: None,
         }
     }
 
@@ -457,6 +461,7 @@ pub(crate) struct Panel {
     pub(crate) provider: Option<Box<dyn AgentProvider>>,
     pub(crate) accepts_images: bool,
     pub(crate) conversations: HashMap<String, Conversation>,
+    pub(crate) access_seq: u64,
     pub(crate) selected: Option<String>,
     pub(crate) opening: Option<Opening>,
     pub(crate) approvals: Vec<Approval>,
@@ -524,6 +529,7 @@ impl Panel {
             elicitations: Vec::new(),
             scrollbar: scrollbar::ScrollbarReveal::default(),
             timer_wake: None,
+            access_seq: 0,
         }
     }
 
@@ -996,41 +1002,8 @@ impl Panel {
         }
     }
 
-    pub(crate) fn limit_transcripts(&mut self) {
-        const PANEL_BYTES: usize = 32 * 1024 * 1024;
-        let mut total = 0;
-        for session in self.conversations.values_mut() {
-            let chat = &mut session.transcript;
-            while chat.bytes > MAX_TRANSCRIPT_BYTES {
-                chat.pop_front();
-            }
-            total += chat.bytes;
-        }
-        if total > PANEL_BYTES {
-            for session in self.conversations.values_mut().filter(|session| {
-                self.selected.as_ref() != Some(&session.session.id) && session.running.is_none()
-            }) {
-                while total > PANEL_BYTES {
-                    let Some(card) = session.transcript.pop_front() else {
-                        break;
-                    };
-                    total -= card.item.text.len() + card.item.output.len();
-                }
-            }
-        }
-        while total > PANEL_BYTES {
-            let Some(session) = self
-                .conversations
-                .values_mut()
-                .max_by_key(|s| s.transcript.cards.len())
-            else {
-                break;
-            };
-            let Some(card) = session.transcript.pop_front() else {
-                break;
-            };
-            total -= card.item.text.len() + card.item.output.len();
-        }
+    pub(crate) fn history_trimmed(&self) -> Option<(usize, usize)> {
+        self.current()?.history_trimmed
     }
 
     pub(crate) fn submit(&mut self, command: Command) -> Option<u64> {

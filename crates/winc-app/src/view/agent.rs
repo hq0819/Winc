@@ -6,6 +6,7 @@ mod interactions;
 mod markdown;
 mod overlays;
 mod p0;
+mod plan;
 mod status;
 mod transcript;
 
@@ -593,6 +594,7 @@ impl CardLayout {
         let (first, last) = selection.ordered();
         let mut runs: Box<dyn Iterator<Item = &str> + '_> = match &self.body {
             Body::Lines(lines) => Box::new(lines.iter().map(|line| line.text.as_str())),
+            Body::Plan(plan) => Box::new(plan.rows.iter().map(|row| row.text.as_str())),
             Body::Markdown(blocks) => Box::new(blocks.iter().map(markdown::RichBlock::text)),
         };
         runs.by_ref()
@@ -622,6 +624,7 @@ impl CardLayout {
 
 enum Body {
     Lines(Vec<Line>),
+    Plan(plan::PlanBody),
     Markdown(Vec<markdown::RichBlock>),
 }
 
@@ -737,7 +740,7 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
             .filter(|_| same_geometry)
             .and_then(|layout| match layout.body {
                 Body::Markdown(blocks) => Some(blocks),
-                Body::Lines(_) => None,
+                Body::Lines(_) | Body::Plan(_) => None,
             });
         Body::Markdown(markdown::layout(
             frame,
@@ -746,12 +749,17 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
             content_width,
             previous.unwrap_or_default(),
         ))
+    } else if let Some(plan_body) = (card.item.kind == ItemKind::Plan)
+        .then(|| plan::layout(frame, app, &card.item.text, content_width, card.expanded))
+        .flatten()
+    {
+        Body::Plan(plan_body)
     } else {
         let prose = matches!(
             card.item.kind,
             ItemKind::User | ItemKind::Plan | ItemKind::Error
         );
-        let text = if card.item.kind == ItemKind::User || card.expanded {
+        let text = if matches!(card.item.kind, ItemKind::User | ItemKind::Plan) || card.expanded {
             card.item.text.as_str()
         } else {
             winc_agent::prefix(&card.item.text, 512)
@@ -763,7 +771,11 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
         };
         let mut lines = wrap_lines(frame, app, text, content_width, font);
         if card.item.kind != ItemKind::User && !card.expanded {
-            lines.truncate(2);
+            lines.truncate(if card.item.kind == ItemKind::Plan {
+                plan::COLLAPSED_MAX_STEPS
+            } else {
+                2
+            });
         }
         if card.expanded && !card.item.output.is_empty() {
             lines.extend(wrap_lines(
@@ -802,6 +814,7 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
         }
         + match &body {
             Body::Lines(lines) => lines.len() as f32 * ROW,
+            Body::Plan(plan) => plan.rows.len() as f32 * ROW,
             Body::Markdown(blocks) => blocks.last().map_or(0.0, markdown::RichBlock::bottom),
         };
     card.dirty = false;

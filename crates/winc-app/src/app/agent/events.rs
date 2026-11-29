@@ -71,6 +71,16 @@ impl Panel {
             }
             event @ Event::RequestFailed(..) => self.handle_request_failed(event),
             event @ Event::SessionOpened(..) => self.handle_session_opened(event),
+            Event::SessionHistoryTrimmed {
+                session,
+                kept_turns,
+                trimmed_turns,
+            } => {
+                if let Some(conv) = self.conversations.get_mut(&session) {
+                    conv.history_trimmed =
+                        (trimmed_turns > 0).then_some((kept_turns, trimmed_turns));
+                }
+            }
             Event::Older(id, session, history, next) => {
                 if let Some(session) = self.conversations.get_mut(&session)
                     && session.older_request == Some(id)
@@ -123,6 +133,7 @@ impl Panel {
                         TurnStatus::Interrupted => "interrupted",
                         TurnStatus::Running => "",
                     };
+                    let mut process_changed = false;
                     for card in session
                         .transcript
                         .cards
@@ -134,11 +145,15 @@ impl Panel {
                             card.process_expanded = None;
                             card.turn_finished = true;
                             card.turn_elapsed = elapsed;
+                            process_changed = true;
                         }
                         if !card.done {
                             card.done = true;
                             card.item.status = terminal.into();
                         }
+                    }
+                    if process_changed {
+                        session.transcript.mark_processes_dirty();
                     }
                     session.stop_request = None;
                     session.status = Some(status);

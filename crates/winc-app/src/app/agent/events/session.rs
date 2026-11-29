@@ -43,6 +43,7 @@ impl Panel {
                     .or_insert_with(|| Conversation::new(session.clone()));
                 conversation.loaded = true;
                 conversation.older_cursor = older_cursor;
+                conversation.history_trimmed = None;
                 conversation.session = session;
                 if is_new && self.capabilities.plan_mode {
                     conversation.plan_mode = self.default_plan_mode;
@@ -139,7 +140,9 @@ impl Panel {
                         }
                     }
                 }
+                self.touch_conversation(&key);
                 self.select(key);
+                self.limit_transcripts();
                 if send && !defer_send {
                     self.send();
                 }

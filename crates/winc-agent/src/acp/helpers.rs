@@ -309,8 +309,12 @@ pub(super) fn format_plan_entries(update: &Value) -> Option<String> {
     let mut text = String::new();
     for entry in entries {
         if let Some(content) = entry["content"].as_str() {
+            let clean = content.split_whitespace().collect::<Vec<_>>().join(" ");
+            if clean.is_empty() {
+                continue;
+            }
             let row = format!(
-                "- {}: {content}\n",
+                "- {}: {clean}\n",
                 entry["status"].as_str().unwrap_or("pending")
             );
             text.push_str(prefix(&row, MAX_TEXT - text.len()));

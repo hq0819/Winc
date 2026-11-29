@@ -8,8 +8,10 @@ mod attachments;
 mod composer;
 mod editor;
 mod events;
+mod heights;
 mod keyboard;
 mod management;
+mod memory;
 mod revert;
 mod scrollbar;
 mod sessions;
@@ -144,7 +146,7 @@ impl App {
             panel.worktree_open = false;
             panel.hide_scrollbar();
             panel.flush_all_streams();
-            panel.hits.clear();
+            panel.clear_render_caches();
             if self.focus == Focus::Agent {
                 self.focus = Focus::Editor;
                 self.ime.field_preedit.clear();
@@ -947,10 +949,12 @@ impl App {
                 }
                 Hit::ToggleProcess(index) => {
                     panel.selection = None;
-                    if let Some(card) = panel.transcript().and_then(|chat| chat.card_mut(index))
+                    if let Some(chat) = panel.transcript()
+                        && let Some(card) = chat.card_mut(index)
                         && let Some(summary) = card.process_summary
                     {
                         card.process_expanded = Some(!summary.expanded);
+                        chat.mark_processes_dirty();
                     }
                 }
                 Hit::ScrollTable(card, section, table, pixels) => {
@@ -1256,7 +1260,9 @@ impl App {
         next.worktree_open = false;
         next.show_tab(Tab::Chat);
         panel.show_tab(Tab::Chat);
-        let old = std::mem::replace(panel, next);
+        let mut old = std::mem::replace(panel, next);
+        old.clear_render_caches();
+        old.limit_transcripts();
         parked.insert(old.backend, old);
         panel.parked_backends = parked;
         let expected_root = panel

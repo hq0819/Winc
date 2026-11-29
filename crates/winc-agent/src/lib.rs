@@ -580,6 +580,15 @@ pub enum Event {
     RequestFailed(u64, Failure),
     /// Response to a new or resumed session.
     SessionOpened(u64, Session, Vec<Turn>, Option<String>),
+    /// Older turns were omitted while replaying a long session history.
+    SessionHistoryTrimmed {
+        /// Session identifier.
+        session: String,
+        /// Number of most recent turns retained in memory.
+        kept_turns: usize,
+        /// Number of older turns dropped during replay.
+        trimmed_turns: usize,
+    },
     /// Older turns in chronological order and their next cursor.
     Older(u64, String, Vec<Turn>, Option<String>),
     /// Response to a historical session listing.

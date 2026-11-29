@@ -190,3 +190,5 @@ agent-archive-tooltip = 归档会话
 agent-worktree-prompt-title = 切换对话工作区
 agent-worktree-prompt-detail = 可切换到独立的 Git 工作区，或新建一个工作区，避免与当前 Local 目录的修改冲突。确认后将继续对话。
 agent-worktree-prompt-confirm = 确认
+agent-history-window = 仅载入最近 { $count } 轮历史
+agent-plan-more = 还有 { $count } 项任务

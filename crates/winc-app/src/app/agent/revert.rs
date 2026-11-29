@@ -21,6 +21,16 @@ pub struct TurnCheckpoint {
     pub(super) skipped: HashSet<PathBuf>,
 }
 
+impl TurnCheckpoint {
+    /// Returns the total byte size of buffered pre-turn file contents.
+    pub(super) fn byte_len(&self) -> usize {
+        self.dirty_files
+            .values()
+            .map(|bytes| bytes.as_ref().map_or(0, Vec::len))
+            .sum()
+    }
+}
+
 impl App {
     /// Captures a lightweight checkpoint of pre-turn dirty/untracked files in the background.
     pub(super) fn capture_agent_checkpoint(&mut self, root: PathBuf, turn: TurnKey) {
@@ -62,6 +72,7 @@ impl App {
             }
             if let Some(session) = panel.conversations.get_mut(&turn.session) {
                 session.store_checkpoint(turn.clone(), checkpoint.clone());
+                panel.limit_checkpoints();
             }
         };
         if let Some(panel) = &mut self.agent {

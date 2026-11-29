@@ -495,6 +495,7 @@ impl Panel {
             {
                 session.flush_stream();
                 session.transcript.reset_follow_state();
+                session.transcript.clear_layouts();
                 session.draft = std::mem::replace(&mut self.field, TextField::multiline());
                 session.attachments = std::mem::take(&mut self.attachments);
                 session.images = std::mem::take(&mut self.images);
@@ -511,7 +512,9 @@ impl Panel {
                     self.attachments = std::mem::take(&mut session.attachments);
                 }
             }
-            self.selected = Some(id);
+            self.selected = Some(id.clone());
+            self.touch_conversation(&id);
+            self.limit_transcripts();
             self.remember_active_preferences();
         }
         self.show_tab(Tab::Chat);
@@ -520,6 +523,7 @@ impl Panel {
     pub(super) fn show_tab(&mut self, tab: Tab) {
         if tab != Tab::Chat {
             self.flush_all_streams();
+            self.clear_render_caches();
         }
         if tab != Tab::History {
             self.clear_history_focus();

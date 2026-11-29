@@ -1004,3 +1004,436 @@ fn smooth_follow_glides_toward_bottom_and_detaches_without_jump_on_scroll_up() {
     let anchor = chat.anchor.unwrap();
     assert!(anchor.0 < bottom.0 || (anchor.0 == bottom.0 && anchor.1 < bottom.1 - 40.0));
 }
+
+#[test]
+fn render_caches_keep_small_overscan_and_evict_on_session_tab_and_panel_hide() {
+    let (mut app, _turn) = test_panel(40);
+    paint(&mut app);
+
+    {
+        let panel = app.agent.as_mut().unwrap();
+        let vh = panel.viewport.h;
+        let chat = panel.transcript().unwrap();
+        let laid_count = chat
+            .cards
+            .iter()
+            .filter(|card| card.layout.is_some())
+            .count();
+        assert!(laid_count > 0 && laid_count < 40);
+        // Overscan retains layouts only within `chat.laid`.
+        for (idx, card) in chat.cards.iter().enumerate() {
+            let ordinal = chat.first + idx;
+            if !chat.laid.contains(&ordinal) {
+                assert!(card.layout.is_none());
+            }
+        }
+        chat.scroll(-400.0, vh);
+    }
+    paint(&mut app);
+    {
+        let chat = app.agent.as_mut().unwrap().transcript().unwrap();
+        for (idx, card) in chat.cards.iter().enumerate() {
+            let ordinal = chat.first + idx;
+            if !chat.laid.contains(&ordinal) {
+                assert!(card.layout.is_none());
+            }
+        }
+    }
+
+    // Switching sessions clears cached layouts on the previous conversation.
+    {
+        let panel = app.agent.as_mut().unwrap();
+        panel.conversations.insert(
+            "other".into(),
+            Conversation::new(Session {
+                id: "other".into(),
+                cwd: PathBuf::new(),
+                title: "Other".into(),
+                model: None,
+                effort: None,
+            }),
+        );
+        panel.select("other".into());
+        assert!(
+            panel.conversations["sample"]
+                .transcript
+                .cards
+                .iter()
+                .all(|card| card.layout.is_none())
+        );
+        panel.select("sample".into());
+    }
+    paint(&mut app);
+    assert!(
+        app.agent.as_ref().unwrap().conversations["sample"]
+            .transcript
+            .cards
+            .iter()
+            .any(|card| card.layout.is_some())
+    );
+
+    // Switching away from Chat tab clears layouts and hit caches.
+    app.agent.as_mut().unwrap().show_tab(Tab::History);
+    {
+        let panel = app.agent.as_ref().unwrap();
+        assert!(panel.hits.is_empty());
+        assert!(panel.text_hits.is_empty());
+        assert!(
+            panel.conversations["sample"]
+                .transcript
+                .cards
+                .iter()
+                .all(|card| card.layout.is_none())
+        );
+    }
+
+    app.agent.as_mut().unwrap().show_tab(Tab::Chat);
+    paint(&mut app);
+    // Hiding the Agent sidebar clears layouts and hit caches.
+    app.toggle_agent();
+    let panel = app.agent.as_ref().unwrap();
+    assert!(!panel.shown);
+    assert!(panel.hits.is_empty());
+    assert!(panel.text_hits.is_empty());
+    assert!(
+        panel.conversations["sample"]
+            .transcript
+            .cards
+            .iter()
+            .all(|card| card.layout.is_none())
+    );
+}
+
+#[test]
+fn lru_eviction_unloads_oldest_inactive_sessions_and_enforces_checkpoint_and_panel_budgets() {
+    let mut panel = Panel::new();
+    let make_session = |id: &str, text_bytes: usize| {
+        let mut conv = Conversation::new(Session {
+            id: id.into(),
+            cwd: PathBuf::new(),
+            title: id.into(),
+            model: None,
+            effort: None,
+        });
+        conv.transcript.push(Card::new(
+            TurnKey {
+                session: id.into(),
+                turn: "t1".into(),
+            },
+            Item {
+                id: "m1".into(),
+                kind: ItemKind::Message,
+                text: "x".repeat(text_bytes),
+                output: String::new(),
+                status: String::new(),
+                files: Vec::new(),
+                file_stats: Vec::new(),
+            },
+            true,
+        ));
+        conv
+    };
+
+    for id in ["s0", "s1", "s2", "s3", "s4", "s6", "s5"] {
+        panel.conversations.insert(id.into(), make_session(id, 128));
+        panel.touch_conversation(id);
+    }
+    panel
+        .conversations
+        .get_mut("s1")
+        .unwrap()
+        .draft
+        .set_text("unsent draft");
+    panel.conversations.get_mut("s2").unwrap().running = Some(TurnKey {
+        session: "s2".into(),
+        turn: "run".into(),
+    });
+    panel.select("s5".into());
+
+    // `s0` is oldest unprotected inactive beyond MAX_INACTIVE_LOADED (3): s0 evicted; s3/s4/s6 kept.
+    assert!(!panel.conversations["s0"].loaded);
+    assert!(panel.conversations["s0"].transcript.cards.is_empty());
+    assert!(panel.conversations["s1"].loaded);
+    assert!(panel.conversations["s2"].loaded);
+    assert!(panel.conversations["s3"].loaded);
+    assert!(panel.conversations["s4"].loaded);
+    assert!(panel.conversations["s6"].loaded);
+    assert!(panel.conversations["s5"].loaded);
+
+    // Checkpoints > PANEL_CHECKPOINT_BYTES (8 MiB) trim oldest non-selected checkpoints first.
+    let make_cp = |bytes: usize| {
+        let mut cp = TurnCheckpoint::default();
+        cp.dirty_files
+            .insert(PathBuf::from("big.txt"), Some(vec![b'a'; bytes]));
+        cp
+    };
+    for id in ["s3", "s4", "s6", "s5"] {
+        panel.conversations.get_mut(id).unwrap().store_checkpoint(
+            TurnKey {
+                session: id.into(),
+                turn: "cp".into(),
+            },
+            make_cp(3 * 1024 * 1024),
+        );
+    }
+    panel.limit_checkpoints();
+    let cp_total: usize = panel
+        .conversations
+        .values()
+        .flat_map(|s| s.turn_checkpoints.values())
+        .map(TurnCheckpoint::byte_len)
+        .sum();
+    assert!(cp_total <= memory::PANEL_CHECKPOINT_BYTES);
+    assert!(!panel.conversations["s5"].turn_checkpoints.is_empty());
+
+    // Transcript bytes > PANEL_BYTES (16 MiB) trim panel-wide transcripts down to budget.
+    for id in ["s3", "s4", "s6", "s5"] {
+        let conv = panel.conversations.get_mut(id).unwrap();
+        conv.transcript.clear();
+        for card_idx in 0..20 {
+            conv.transcript.push(Card::new(
+                TurnKey {
+                    session: id.into(),
+                    turn: format!("t{card_idx}"),
+                },
+                Item {
+                    id: format!("m{card_idx}"),
+                    kind: ItemKind::Message,
+                    text: "a".repeat(300 * 1024),
+                    output: String::new(),
+                    status: String::new(),
+                    files: Vec::new(),
+                    file_stats: Vec::new(),
+                },
+                true,
+            ));
+        }
+    }
+    panel.limit_transcripts();
+    let total_bytes: usize = panel
+        .conversations
+        .values()
+        .map(|s| s.transcript.bytes)
+        .sum();
+    assert!(total_bytes <= memory::PANEL_BYTES);
+}
+
+#[test]
+fn batched_streaming_emits_in_micro_batches_and_maintains_incremental_line_context() {
+    let (mut app, turn) = test_panel(0);
+    app.config.ui_animations = Some(true);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    let burst = "Hello batched streaming world!\n".repeat(25);
+    panel.ingest_event(
+        Event::Delta(turn, "m1".into(), DeltaKind::Message, burst.clone()),
+        true,
+    );
+
+    let t0 = Instant::now();
+    app.advance_agent_stream(t0);
+    let len_after_initial = app.agent.as_ref().unwrap().conversations["sample"]
+        .transcript
+        .cards[0]
+        .item
+        .text
+        .len();
+    assert!(len_after_initial > 10 && len_after_initial < burst.len());
+    assert!(
+        app.agent.as_ref().unwrap().conversations["sample"]
+            .transcript
+            .stream_ctx
+            .is_some()
+    );
+
+    // Intermediate 16ms frames inside the 50ms window skip re-emitting.
+    for ms in [16, 32, 48] {
+        let changed = app
+            .agent
+            .as_mut()
+            .unwrap()
+            .current_mut()
+            .unwrap()
+            .advance_stream(t0 + Duration::from_millis(ms));
+        assert!(!changed);
+        assert_eq!(
+            app.agent.as_ref().unwrap().conversations["sample"]
+                .transcript
+                .cards[0]
+                .item
+                .text
+                .len(),
+            len_after_initial
+        );
+    }
+
+    // Crossing the 50ms cadence emits the next batch cleanly.
+    let emitted = app
+        .agent
+        .as_mut()
+        .unwrap()
+        .current_mut()
+        .unwrap()
+        .advance_stream(t0 + Duration::from_millis(64));
+    assert!(emitted);
+    let len_after_second = app.agent.as_ref().unwrap().conversations["sample"]
+        .transcript
+        .cards[0]
+        .item
+        .text
+        .len();
+    assert!(len_after_second > len_after_initial);
+}
+
+#[test]
+fn history_trimmed_event_surfaces_subtle_top_notice_without_older_button() {
+    let (mut app, turn) = test_panel(2);
+    app.agent.as_mut().unwrap().ingest_event(
+        Event::SessionHistoryTrimmed {
+            session: turn.session,
+            kept_turns: 24,
+            trimmed_turns: 11,
+        },
+        false,
+    );
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(panel.history_trimmed(), Some((24, 11)));
+    assert!(panel.older().is_none());
+
+    paint(&mut app);
+    assert!(
+        !app.agent
+            .as_ref()
+            .unwrap()
+            .hits
+            .iter()
+            .any(|(_, hit)| matches!(hit, Hit::Older))
+    );
+}
+
+#[test]
+fn plan_card_renders_structured_checklist_without_two_line_truncation() {
+    let (mut app, turn) = test_panel(0);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    panel.event(Event::Item(
+        turn.clone(),
+        Item {
+            id: "plan".into(),
+            kind: ItemKind::Plan,
+            text: "\
+- completed: Step 1
+- in_progress: Step 2
+- pending: Step 3
+- pending: Step 4
+- pending: Step 5
+"
+            .into(),
+            output: String::new(),
+            status: String::new(),
+            files: Vec::new(),
+            file_stats: Vec::new(),
+        },
+        false,
+    ));
+    paint(&mut app);
+
+    {
+        let panel = app.agent.as_mut().unwrap();
+        assert!(
+            !panel
+                .hits
+                .iter()
+                .any(|(_, hit)| matches!(hit, Hit::Expand(_)))
+        );
+        let card = &panel.conversations[&turn.session].transcript.cards[0];
+        assert!(!card.expanded);
+        let selected = card.layout.as_ref().unwrap().selected_text(TextSelection {
+            card: 0,
+            anchor: TextPoint {
+                section: 0,
+                offset: 0,
+            },
+            head: TextPoint {
+                section: 4,
+                offset: usize::MAX,
+            },
+        });
+        assert_eq!(selected, "Step 1\nStep 2\nStep 3\nStep 4\nStep 5");
+    }
+
+    // Long plans (>10 tasks) window around active step and become expandable.
+    let mut long_plan = String::new();
+    for i in 1..=14 {
+        let status = if i < 12 {
+            "completed"
+        } else if i == 12 {
+            "in_progress"
+        } else {
+            "pending"
+        };
+        long_plan.push_str(&format!("- {status}: Task {i}\n"));
+    }
+    app.agent.as_mut().unwrap().event(Event::Item(
+        turn.clone(),
+        Item {
+            id: "plan".into(),
+            kind: ItemKind::Plan,
+            text: long_plan,
+            output: String::new(),
+            status: String::new(),
+            files: Vec::new(),
+            file_stats: Vec::new(),
+        },
+        false,
+    ));
+    paint(&mut app);
+
+    let collapsed_height = {
+        let panel = app.agent.as_mut().unwrap();
+        let expand_ordinal = panel.hits.iter().find_map(|(_, hit)| match hit {
+            Hit::Expand(ordinal) => Some(*ordinal),
+            _ => None,
+        });
+        assert!(expand_ordinal.is_some());
+        let card = &panel.conversations[&turn.session].transcript.cards[0];
+        let text = card.layout.as_ref().unwrap().selected_text(TextSelection {
+            card: 0,
+            anchor: TextPoint {
+                section: 0,
+                offset: 0,
+            },
+            head: TextPoint {
+                section: 10,
+                offset: usize::MAX,
+            },
+        });
+        assert!(text.contains("Task 12"));
+        assert!(!text.contains("Task 1\n"));
+        card.height
+    };
+
+    {
+        let chat = app.agent.as_mut().unwrap().transcript().unwrap();
+        chat.cards[0].expanded = true;
+    }
+    paint(&mut app);
+
+    let card = &app.agent.as_ref().unwrap().conversations[&turn.session]
+        .transcript
+        .cards[0];
+    assert!(card.height > collapsed_height);
+    let expanded_text = card.layout.as_ref().unwrap().selected_text(TextSelection {
+        card: 0,
+        anchor: TextPoint {
+            section: 0,
+            offset: 0,
+        },
+        head: TextPoint {
+            section: 13,
+            offset: usize::MAX,
+        },
+    });
+    assert!(expanded_text.contains("Task 1\n"));
+    assert!(expanded_text.contains("Task 14"));
+}

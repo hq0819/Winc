@@ -179,6 +179,13 @@ pub(crate) struct BufferedDelta {
     pub(crate) offset: usize,
 }
 
+pub(crate) struct StreamContextCache {
+    turn: TurnKey,
+    id: String,
+    len: usize,
+    ctx: stream::LineContext,
+}
+
 impl BufferedDelta {
     pub(crate) fn remaining(&self) -> &str {
         &self.text[self.offset..]
@@ -202,12 +209,17 @@ pub(crate) struct Transcript {
     pub(crate) follow_animating: bool,
     pub(crate) unread: bool,
     pub(crate) laid: std::ops::Range<usize>,
+    pub(crate) heights: heights::HeightIndex,
+    pub(crate) processes_dirty: bool,
+    processes_expanded_default: bool,
     pub(crate) process_animating: bool,
     pub(crate) stream_queue: VecDeque<BufferedDelta>,
     pub(crate) stream_bytes: usize,
     pub(crate) stream_last_tick: Option<Instant>,
+    pub(crate) stream_last_emit: Option<Instant>,
     pub(crate) stream_budget: f32,
     pub(crate) stream_hold: Option<stream::HoldState>,
+    pub(crate) stream_ctx: Option<StreamContextCache>,
 }
 
 impl Default for Transcript {
@@ -225,18 +237,31 @@ impl Default for Transcript {
             follow_animating: false,
             unread: false,
             laid: 0..0,
+            heights: heights::HeightIndex::default(),
+            processes_dirty: true,
+            processes_expanded_default: true,
             process_animating: false,
             stream_queue: VecDeque::new(),
             stream_bytes: 0,
             stream_last_tick: None,
+            stream_last_emit: None,
             stream_budget: 0.0,
             stream_hold: None,
+            stream_ctx: None,
         }
     }
 }
 
 impl Transcript {
     pub(crate) fn layout_processes(&mut self, expanded_by_default: bool, animate: bool) {
+        if !self.processes_dirty
+            && !self.process_animating
+            && self.processes_expanded_default == expanded_by_default
+        {
+            return;
+        }
+        self.processes_expanded_default = expanded_by_default;
+        self.processes_dirty = false;
         self.process_animating = false;
         let mut first = 0;
         while first < self.cards.len() {
@@ -304,20 +329,47 @@ impl Transcript {
             });
             self.process_animating |= !expanded && share > 0.0 && leader.is_some();
             for index in first..end {
-                let card = &mut self.cards[index];
-                card.process_share = if card.is_process() { share } else { 1.0 };
-                card.process_hidden = card.process_share <= 0.0;
-                card.process_summary =
-                    (Some(index) == leader).then_some(ProcessSummary { tools, expanded });
+                let height = {
+                    let card = &mut self.cards[index];
+                    card.process_share = if card.is_process() { share } else { 1.0 };
+                    card.process_hidden = card.process_share <= 0.0;
+                    card.process_summary =
+                        (Some(index) == leader).then_some(ProcessSummary { tools, expanded });
+                    card.display_height()
+                };
+                self.heights.set(index, height);
             }
             first = end;
         }
+    }
+
+    pub(crate) fn height_prefix(&mut self, count: usize) -> f32 {
+        self.heights.prefix_sum(count)
+    }
+
+    pub(crate) fn height_suffix(&mut self, start: usize) -> f32 {
+        self.heights.suffix_sum(start)
+    }
+
+    pub(crate) fn mark_processes_dirty(&mut self) {
+        self.processes_dirty = true;
+    }
+
+    pub(crate) fn clear_layouts(&mut self) {
+        let end = self.laid.end.min(self.first + self.cards.len());
+        let start = self.laid.start.max(self.first);
+        for ordinal in start..end {
+            self.cards[ordinal - self.first].layout = None;
+        }
+        self.laid = 0..0;
     }
 
     pub(crate) fn pop_front(&mut self) -> Option<Card> {
         let card = self.cards.pop_front()?;
         self.first += 1;
         self.bytes -= card.item.text.len() + card.item.output.len();
+        self.heights.pop_front();
+        self.processes_dirty = true;
         self.indices
             .remove(&(card.turn.clone(), card.item.id.clone()));
         Some(card)
@@ -327,6 +379,8 @@ impl Transcript {
         self.first += self.cards.len() + MAX_CARDS;
         self.cards.clear();
         self.indices.clear();
+        self.heights.clear();
+        self.processes_dirty = true;
         self.bytes = 0;
         self.anchor = None;
         self.reset_follow_state();
@@ -336,8 +390,10 @@ impl Transcript {
         self.stream_queue.clear();
         self.stream_bytes = 0;
         self.stream_last_tick = None;
+        self.stream_last_emit = None;
         self.stream_budget = 0.0;
         self.stream_hold = None;
+        self.stream_ctx = None;
     }
 
     pub(crate) fn reset_follow_state(&mut self) {
@@ -490,8 +546,10 @@ impl Transcript {
     pub(crate) fn advance_stream(&mut self, now: Instant, finished_turn: Option<&TurnKey>) -> bool {
         if self.stream_queue.is_empty() {
             self.stream_last_tick = None;
+            self.stream_last_emit = None;
             self.stream_budget = 0.0;
             self.stream_hold = None;
+            self.stream_ctx = None;
             return false;
         }
         let dt = self.stream_last_tick.map_or(1.0 / 60.0, |prev| {
@@ -506,7 +564,22 @@ impl Transcript {
             stream::STREAM_BASE_COLS_PER_SEC,
             stream::STREAM_MAX_COLS_PER_SEC,
         );
-        self.stream_budget = (self.stream_budget + rate * dt).min(rate * 0.1);
+        self.stream_budget = (self.stream_budget + rate * dt).min(rate * 0.20);
+        if let Some(last_emit) = self.stream_last_emit {
+            let hold_grew = self.stream_hold.is_some_and(|hold| {
+                self.stream_queue
+                    .front()
+                    .is_some_and(|front| front.remaining_len() > hold.observed_len)
+            });
+            if !hold_grew
+                && now.saturating_duration_since(last_emit) < stream::STREAM_BATCH_INTERVAL
+            {
+                return false;
+            }
+        } else {
+            let initial_batch = rate * stream::STREAM_BATCH_INTERVAL.as_secs_f32();
+            self.stream_budget = self.stream_budget.max(initial_batch);
+        }
         let mut released = false;
         while self.stream_budget >= 1.0 {
             let queue_len = self.stream_queue.len();
@@ -527,17 +600,29 @@ impl Transcript {
             }
             let is_finished = finished_turn == Some(&turn);
             let allow_wait = !is_finished && queue_len == 1;
-            let ctx = if matches!(
+            let markdown_kind = matches!(
                 kind,
                 DeltaKind::Message | DeltaKind::Commentary | DeltaKind::Plan
-            ) {
+            );
+            let ctx = if markdown_kind {
                 let revealed = self
                     .indices
                     .get(&(turn.clone(), id.clone()))
                     .and_then(|&ordinal| self.cards.get(ordinal.saturating_sub(self.first)))
                     .map(|card| card.item.text.as_str())
                     .unwrap_or_default();
-                stream::LineContext::from_revealed(revealed)
+                let cache_hit = self.stream_ctx.as_ref().is_some_and(|cache| {
+                    cache.turn == turn && cache.id == id && cache.len == revealed.len()
+                });
+                if !cache_hit {
+                    self.stream_ctx = Some(StreamContextCache {
+                        turn: turn.clone(),
+                        id: id.clone(),
+                        len: revealed.len(),
+                        ctx: stream::LineContext::from_revealed(revealed),
+                    });
+                }
+                self.stream_ctx.as_ref().expect("stream context cached").ctx
             } else {
                 stream::LineContext::plain_text()
             };
@@ -571,18 +656,39 @@ impl Transcript {
                     stream::HoldState::on_release(&mut self.stream_hold, bytes, &chunk);
                     self.stream_bytes = self.stream_bytes.saturating_sub(bytes);
                     self.stream_budget -= cost;
-                    self.apply_delta(turn, id, kind, &chunk, is_finished);
+                    self.apply_delta(turn.clone(), id.clone(), kind, &chunk, is_finished);
+                    if markdown_kind {
+                        let new_len = self
+                            .indices
+                            .get(&(turn.clone(), id.clone()))
+                            .and_then(|&ordinal| self.cards.get(ordinal.saturating_sub(self.first)))
+                            .map(|card| card.item.text.len());
+                        if let Some(cache) = self.stream_ctx.as_mut()
+                            && cache.turn == turn
+                            && cache.id == id
+                        {
+                            if new_len == Some(cache.len.saturating_add(chunk.len())) {
+                                cache.ctx.advance(&chunk);
+                                cache.len += chunk.len();
+                            } else {
+                                self.stream_ctx = None;
+                            }
+                        }
+                    }
                     released = true;
                 }
             }
         }
         if released {
+            self.stream_last_emit = Some(now);
             self.arm_smooth_follow();
         }
         if self.stream_queue.is_empty() {
             self.stream_last_tick = None;
+            self.stream_last_emit = None;
             self.stream_budget = 0.0;
             self.stream_hold = None;
+            self.stream_ctx = None;
         }
         released
     }
@@ -590,8 +696,10 @@ impl Transcript {
     pub(crate) fn flush_stream(&mut self, finished_turn: Option<&TurnKey>) -> bool {
         if self.stream_queue.is_empty() {
             self.stream_last_tick = None;
+            self.stream_last_emit = None;
             self.stream_budget = 0.0;
             self.stream_hold = None;
+            self.stream_ctx = None;
             return false;
         }
         while let Some(front) = self.stream_queue.pop_front() {
@@ -607,8 +715,10 @@ impl Transcript {
         }
         self.stream_bytes = 0;
         self.stream_last_tick = None;
+        self.stream_last_emit = None;
         self.stream_budget = 0.0;
         self.stream_hold = None;
+        self.stream_ctx = None;
         true
     }
 
@@ -642,9 +752,11 @@ impl Transcript {
         self.stream_queue = kept;
         if flushed_any || self.stream_queue.is_empty() {
             self.stream_hold = None;
+            self.stream_ctx = None;
         }
         if self.stream_queue.is_empty() {
             self.stream_last_tick = None;
+            self.stream_last_emit = None;
             self.stream_budget = 0.0;
         }
     }
@@ -673,6 +785,7 @@ impl Transcript {
             .map(|card| card.item.text.as_str())
             .unwrap_or_default();
         self.stream_hold = None;
+        self.stream_ctx = None;
         if let Some(suffix) = item.text.strip_prefix(revealed) {
             let kind = match item.kind {
                 ItemKind::Commentary => DeltaKind::Commentary,
@@ -713,6 +826,8 @@ impl Transcript {
             self.pop_front();
         }
         self.bytes += card.item.text.len() + card.item.output.len();
+        self.heights.push_back(card.display_height());
+        self.processes_dirty = true;
         self.indices.insert(
             (card.turn.clone(), card.item.id.clone()),
             self.first + self.cards.len(),
@@ -737,6 +852,8 @@ impl Transcript {
                 let mut card =
                     Card::new(turn.key.clone(), item, turn.status != TurnStatus::Running);
                 card.turn_finished = turn.status != TurnStatus::Running;
+                self.heights.push_front(card.display_height());
+                self.processes_dirty = true;
                 self.cards.push_front(card);
             }
         }
@@ -771,7 +888,10 @@ impl Transcript {
                 self.first + self.cards.len() - 1
             }
         };
-        let card = &mut self.cards[ordinal - self.first];
+        let index = ordinal - self.first;
+        let card = &mut self.cards[index];
+        let old_kind = card.item.kind;
+        let old_turn_finished = card.turn_finished;
         if card.message_time.is_none() && matches!(kind, ItemKind::User | ItemKind::Message) {
             let (_, _, _, hour, minute, _) = crate::system::local_time();
             card.message_time = Some((hour, minute));
@@ -780,6 +900,11 @@ impl Transcript {
         self.bytes -= card.item.text.len() + card.item.output.len();
         update(card);
         self.bytes += card.item.text.len() + card.item.output.len();
+        if card.item.kind != old_kind || card.turn_finished != old_turn_finished {
+            self.processes_dirty = true;
+        }
+        let height = card.display_height();
+        self.heights.set(index, height);
     }
 
     pub(crate) fn card_mut(&mut self, ordinal: usize) -> Option<&mut Card> {

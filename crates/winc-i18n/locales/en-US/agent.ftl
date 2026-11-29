@@ -193,3 +193,5 @@ agent-archive-tooltip = Archive chat
 agent-worktree-prompt-title = Switch chat worktree
 agent-worktree-prompt-detail = Switch to an existing Git worktree or create a new one to avoid conflicting edits with Local. Your message will be sent after confirming.
 agent-worktree-prompt-confirm = Confirm
+agent-history-window = Showing latest { $count } turns
+agent-plan-more = +{ $count } more tasks

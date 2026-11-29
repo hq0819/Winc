@@ -80,191 +80,8 @@ struct PendingApproval {
     reviewable: bool,
 }
 
-struct LoadingSession {
-    request_id: u64,
-    turns: Vec<Turn>,
-    in_user_phase: bool,
-    user_message_id: Option<String>,
-    agent_message_id: Option<String>,
-    next_local_id: usize,
-    tool_indices: HashMap<String, (usize, usize)>,
-    deferred_events: Vec<Event>,
-}
-
-impl LoadingSession {
-    fn new(request_id: u64) -> Self {
-        Self {
-            request_id,
-            turns: Vec::new(),
-            in_user_phase: false,
-            user_message_id: None,
-            agent_message_id: None,
-            next_local_id: 0,
-            tool_indices: HashMap::new(),
-            deferred_events: Vec::new(),
-        }
-    }
-
-    fn ensure_turn(&mut self, session: &str) -> usize {
-        if self.turns.is_empty() {
-            self.turns.push(Turn {
-                key: TurnKey {
-                    session: session.to_owned(),
-                    turn: "history-1".into(),
-                },
-                status: TurnStatus::Completed,
-                items: Vec::new(),
-            });
-        }
-        self.turns.len() - 1
-    }
-
-    fn record_update(&mut self, session: &str, update: &Value) {
-        match update["sessionUpdate"].as_str() {
-            Some("user_message_chunk") => {
-                let Some(text) = content_text(&update["content"]) else {
-                    return;
-                };
-                let msg_id = update["messageId"].as_str().filter(|id| !id.is_empty());
-                let append_existing = self.in_user_phase
-                    && !self.turns.is_empty()
-                    && match (self.user_message_id.as_deref(), msg_id) {
-                        (Some(prev), Some(curr)) => prev == curr,
-                        (None, None) => true,
-                        _ => false,
-                    };
-                if append_existing {
-                    if let Some(turn) = self.turns.last_mut()
-                        && let Some(item) = turn.items.last_mut()
-                    {
-                        item.text
-                            .push_str(prefix(text, MAX_TEXT.saturating_sub(item.text.len())));
-                    }
-                } else {
-                    let turn_num = self.turns.len() + 1;
-                    let item_id = match msg_id {
-                        Some(id) => format!("user:{id}"),
-                        None => {
-                            self.next_local_id += 1;
-                            format!("user-local:{}", self.next_local_id)
-                        }
-                    };
-                    self.turns.push(Turn {
-                        key: TurnKey {
-                            session: session.to_owned(),
-                            turn: format!("history-{turn_num}"),
-                        },
-                        status: TurnStatus::Completed,
-                        items: vec![make_item(
-                            item_id,
-                            ItemKind::User,
-                            prefix(text, MAX_TEXT).into(),
-                        )],
-                    });
-                    self.in_user_phase = true;
-                    self.user_message_id = msg_id.map(str::to_owned);
-                    self.agent_message_id = None;
-                }
-            }
-            Some("agent_thought_chunk") => {
-                self.in_user_phase = false;
-            }
-            Some("agent_message_chunk") => {
-                let Some(text) = content_text(&update["content"]) else {
-                    return;
-                };
-                self.in_user_phase = false;
-                let msg_id = update["messageId"].as_str().filter(|id| !id.is_empty());
-                let turn_idx = self.ensure_turn(session);
-                let append_existing = self.turns[turn_idx]
-                    .items
-                    .last()
-                    .is_some_and(|item| item.kind == ItemKind::Message)
-                    && match (self.agent_message_id.as_deref(), msg_id) {
-                        (Some(prev), Some(curr)) => prev == curr,
-                        (None, None) => true,
-                        _ => false,
-                    };
-                if append_existing {
-                    let item = self.turns[turn_idx].items.last_mut().expect("message item");
-                    item.text
-                        .push_str(prefix(text, MAX_TEXT.saturating_sub(item.text.len())));
-                } else {
-                    let item_id = match msg_id {
-                        Some(id) => format!("message:{id}"),
-                        None => {
-                            self.next_local_id += 1;
-                            format!("message-local:{}", self.next_local_id)
-                        }
-                    };
-                    self.agent_message_id = msg_id.map(str::to_owned);
-                    self.turns[turn_idx].items.push(make_item(
-                        item_id,
-                        ItemKind::Message,
-                        prefix(text, MAX_TEXT).into(),
-                    ));
-                }
-            }
-            Some("tool_call" | "tool_call_update") => {
-                let Some(tool_id) = update["toolCallId"].as_str().filter(|id| !id.is_empty())
-                else {
-                    return;
-                };
-                self.in_user_phase = false;
-                self.agent_message_id = None;
-                let item = if let Some(&(t_idx, i_idx)) = self.tool_indices.get(tool_id) {
-                    &mut self.turns[t_idx].items[i_idx]
-                } else {
-                    let t_idx = self.ensure_turn(session);
-                    if self.turns[t_idx].items.len() >= 256 {
-                        return;
-                    }
-                    let i_idx = self.turns[t_idx].items.len();
-                    self.turns[t_idx].items.push(make_item(
-                        tool_key(tool_id),
-                        ItemKind::Tool,
-                        String::new(),
-                    ));
-                    self.tool_indices.insert(tool_id.to_owned(), (t_idx, i_idx));
-                    &mut self.turns[t_idx].items[i_idx]
-                };
-                apply_tool_update(item, update);
-            }
-            Some("plan") => {
-                if let Some(text) = format_plan_entries(update) {
-                    self.in_user_phase = false;
-                    self.agent_message_id = None;
-                    let t_idx = self.ensure_turn(session);
-                    if let Some(existing) = self.turns[t_idx]
-                        .items
-                        .iter_mut()
-                        .find(|item| item.id == "plan")
-                    {
-                        existing.text = text;
-                    } else {
-                        self.turns[t_idx].items.push(make_item(
-                            "plan".into(),
-                            ItemKind::Plan,
-                            text,
-                        ));
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn finish(mut self) -> (Vec<Turn>, Vec<Event>) {
-        for turn in &mut self.turns {
-            for item in &mut turn.items {
-                if matches!(item.status.as_str(), "pending" | "inProgress") {
-                    item.status.clear();
-                }
-            }
-        }
-        (self.turns, self.deferred_events)
-    }
-}
+mod loading;
+use loading::LoadingSession;
 
 pub(crate) struct AcpClient<'a> {
     root: PathBuf,
@@ -1198,14 +1015,22 @@ impl WireClient for AcpClient<'_> {
                     }
                 } else {
                     self.sessions.insert(session_id.clone());
-                    let (turns, deferred) =
-                        loading.map_or_else(|| (Vec::new(), Vec::new()), LoadingSession::finish);
+                    let (turns, deferred, trimmed_turns) =
+                        loading.map_or_else(|| (Vec::new(), Vec::new(), 0), LoadingSession::finish);
+                    let kept_turns = turns.len();
                     events.push(Event::SessionOpened(
                         id,
                         self.session(session_id.clone()),
                         turns,
                         None,
                     ));
+                    if trimmed_turns > 0 {
+                        events.push(Event::SessionHistoryTrimmed {
+                            session: session_id.clone(),
+                            kept_turns,
+                            trimmed_turns,
+                        });
+                    }
                     events.extend(deferred);
                     if let Some(early) = self.pending_updates.remove(&session_id) {
                         events.extend(early);

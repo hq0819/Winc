@@ -1094,3 +1094,70 @@ fn new_session_defers_early_updates_until_after_session_opened() {
         Event::Tokens(key, 120, 120, Some(1000)) if key.session == "s-early"
     )));
 }
+
+#[test]
+fn session_load_window_omits_older_turns_and_emits_history_trimmed() {
+    let (wire, outbound) = std::sync::mpsc::sync_channel(16);
+    let mut client = AcpClient::new(PathBuf::from("workspace"), &wire);
+    let mut events = Vec::new();
+    client
+        .receive(
+            json!({"id":0,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}}),
+            &mut events,
+        )
+        .unwrap();
+    events.clear();
+
+    client
+        .command(10, Command::Resume("s-long".into()), &mut events)
+        .unwrap();
+    assert_eq!(outbound.recv().unwrap()["method"], "session/load");
+
+    for turn_num in 1..=30 {
+        for (update_type, id_prefix, text) in [
+            ("user_message_chunk", "u", format!("Q{turn_num}")),
+            ("agent_message_chunk", "a", format!("A{turn_num}")),
+        ] {
+            client
+                .receive(
+                    json!({
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": "s-long",
+                            "update": {
+                                "sessionUpdate": update_type,
+                                "messageId": format!("{id_prefix}-{turn_num}"),
+                                "content": {"type": "text", "text": text}
+                            }
+                        }
+                    }),
+                    &mut events,
+                )
+                .unwrap();
+        }
+    }
+
+    client
+        .receive(
+            json!({"id": 10, "result": {"sessionId": "s-long"}}),
+            &mut events,
+        )
+        .unwrap();
+
+    assert!(matches!(
+        events.first(),
+        Some(Event::SessionOpened(10, session, turns, None))
+            if session.id == "s-long"
+                && turns.len() == 24
+                && turns.first().unwrap().key.turn == "history-7"
+                && turns.last().unwrap().key.turn == "history-30"
+    ));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        Event::SessionHistoryTrimmed {
+            session,
+            kept_turns: 24,
+            trimmed_turns: 6
+        } if session == "s-long"
+    )));
+}

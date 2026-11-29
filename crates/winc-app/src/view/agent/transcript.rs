@@ -6,6 +6,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
     let width = (area.w - 9.0).max(4.0);
     panel.viewport = area;
     let older = panel.older();
+    let trimmed = panel.history_trimmed();
     let backend = panel.backend;
     let mut hits = std::mem::take(&mut panel.hits);
     let mut text = SelectionPaint {
@@ -21,6 +22,8 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
             app.config.agent_expand_process.unwrap_or(true),
             app.animations_on(),
         );
+        let mut laid_min = chat.cards.len();
+        let mut laid_max = 0usize;
         let (first, offset) = if let Some((ordinal, offset)) = chat.anchor {
             chat.reset_follow_state();
             chat.follow_layout = Some((width, area.h));
@@ -28,25 +31,46 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
             while first > 0 && chat.cards[first].display_height() <= 0.0 {
                 first -= 1;
             }
-            let card = &mut chat.cards[first];
-            if !card.process_hidden {
-                layout_card(frame, app, card, width);
+            let (first_height, laid_first) = {
+                let card = &mut chat.cards[first];
+                if !card.process_hidden {
+                    layout_card(frame, app, card, width);
+                    (card.display_height(), true)
+                } else {
+                    (card.display_height(), false)
+                }
+            };
+            if laid_first {
+                laid_min = laid_min.min(first);
+                laid_max = laid_max.max(first + 1);
             }
+            chat.heights.set(first, first_height);
             let offset = if ordinal != chat.first + first {
                 0.0
             } else {
-                offset.min((card.display_height() - 1.0).max(0.0))
+                offset.min((first_height - 1.0).max(0.0))
             };
             chat.anchor = Some((chat.first + first, offset));
             (first, offset)
         } else {
             let mut remaining = area.h;
             let mut target_first = 0;
-            for (index, card) in chat.cards.iter_mut().enumerate().rev() {
-                if !card.process_hidden {
-                    layout_card(frame, app, card, width);
+            for index in (0..chat.cards.len()).rev() {
+                let (height, laid) = {
+                    let card = &mut chat.cards[index];
+                    if !card.process_hidden {
+                        layout_card(frame, app, card, width);
+                        (card.display_height(), true)
+                    } else {
+                        (card.display_height(), false)
+                    }
+                };
+                if laid {
+                    laid_min = laid_min.min(index);
+                    laid_max = laid_max.max(index + 1);
                 }
-                remaining -= card.display_height();
+                chat.heights.set(index, height);
+                remaining -= height;
                 target_first = index;
                 if remaining <= 0.0 {
                     break;
@@ -70,10 +94,20 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     (target_first, target_offset)
                 } else {
                     for index in prev_first..target_first {
-                        let card = &mut chat.cards[index];
-                        if !card.process_hidden {
-                            layout_card(frame, app, card, width);
+                        let (height, laid) = {
+                            let card = &mut chat.cards[index];
+                            if !card.process_hidden {
+                                layout_card(frame, app, card, width);
+                                (card.display_height(), true)
+                            } else {
+                                (card.display_height(), false)
+                            }
+                        };
+                        if laid {
+                            laid_min = laid_min.min(index);
+                            laid_max = laid_max.max(index + 1);
                         }
+                        chat.heights.set(index, height);
                     }
                     let prev_offset = prev_offset.clamp(
                         0.0,
@@ -125,13 +159,13 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
         let mut y = area.y - offset;
         let mut next = first;
         let mut visible = Vec::new();
-        for (index, card) in chat.cards.iter_mut().enumerate().skip(first) {
-            if y >= area.bottom() && card.display_height() > 0.0 {
+        for index in first..chat.cards.len() {
+            if y >= area.bottom() && chat.cards[index].display_height() > 0.0 {
                 break;
             }
             next = index + 1;
             let ordinal = chat.first + index;
-            if let Some(summary) = card.process_summary {
+            if let Some(summary) = chat.cards[index].process_summary {
                 let row = Rect::new(area.x, y, width, crate::app::agent::PROCESS_ROW);
                 let hit = row.intersect(area);
                 if hit.w > 0.0 && hit.h > 0.0 {
@@ -142,7 +176,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                         frame,
                         (row.x + 10.0, center(row).1),
                         7.0,
-                        card.process_share * std::f32::consts::FRAC_PI_2,
+                        chat.cards[index].process_share * std::f32::consts::FRAC_PI_2,
                         p.text_muted,
                         hit,
                     );
@@ -151,7 +185,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     } else {
                         t!("agent-process-tools", count = summary.tools)
                     };
-                    if let Some(elapsed) = card.turn_elapsed {
+                    if let Some(elapsed) = chat.cards[index].turn_elapsed {
                         let seconds = elapsed.as_secs();
                         let duration = format!("{}:{:02}", seconds / 60, seconds % 60);
                         label = t!(
@@ -166,11 +200,17 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                 }
                 y += row.h;
             }
-            if card.process_hidden {
-                card.layout = None;
+            if chat.cards[index].process_hidden {
+                chat.cards[index].layout = None;
+                let display_height = chat.cards[index].display_height();
+                chat.heights.set(index, display_height);
                 continue;
             }
+            laid_min = laid_min.min(index);
+            laid_max = laid_max.max(index + 1);
+            let card = &mut chat.cards[index];
             layout_card(frame, app, card, width);
+            let card_display_height = card.display_height();
             let height = card.height * card.process_share;
             let area = if card.process_share < 1.0 {
                 area.intersect(Rect::new(area.x, y, width, height))
@@ -273,7 +313,17 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                         );
                     }
                 } else if card.item.kind != ItemKind::Commentary {
-                    let label = if card.item.kind == ItemKind::Compaction {
+                    let plan_header = match &layout.body {
+                        Body::Plan(plan) => Some((
+                            plan.completed == plan.total && plan.total > 0,
+                            plan.has_in_progress,
+                            plan.hidden_steps > 0 || card.expanded,
+                        )),
+                        _ => None,
+                    };
+                    let label = if let Body::Plan(plan) = &layout.body {
+                        format!("{name} · {}/{}", plan.completed, plan.total)
+                    } else if card.item.kind == ItemKind::Compaction {
                         if card.done {
                             t!("agent-compacted").to_owned()
                         } else {
@@ -307,7 +357,15 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                         }
                     };
                     let header = Rect::new(block.x + 1.0, y, (block.w - 2.0).max(0.0), TREE_ROW);
-                    draw_tool_heading(&mut actions, card, ordinal, header, area, &label);
+                    draw_tool_heading(
+                        &mut actions,
+                        card,
+                        ordinal,
+                        header,
+                        area,
+                        &label,
+                        plan_header,
+                    );
                 }
                 let row_top = y + header_height + content_top(card.item.kind);
                 let clip = Rect::new(
@@ -351,6 +409,10 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                             );
                         }
                     }
+                    Body::Plan(plan) => {
+                        let x = block.x + card_pad_x(card.item.kind);
+                        plan::draw(&mut actions, plan, x, row_top, clip, &mut text);
+                    }
                     Body::Markdown(blocks) => {
                         let left = block.x + CARD_PAD;
                         let mut shown =
@@ -375,36 +437,33 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     }
                 }
             });
+            chat.heights.set(index, card_display_height);
             y += height;
         }
-        let range = chat.first + first..chat.first + next;
-        for ordinal in
-            chat.laid.start.max(chat.first)..chat.laid.end.min(chat.first + chat.cards.len())
-        {
-            if !range.contains(&ordinal) {
+        const LAYOUT_OVERSCAN: usize = 3;
+        let keep_start = first.saturating_sub(LAYOUT_OVERSCAN);
+        let keep_end = (next + LAYOUT_OVERSCAN).min(chat.cards.len());
+        let keep = chat.first + keep_start..chat.first + keep_end;
+        let scan_start = chat.laid.start.min(chat.first + laid_min).max(chat.first);
+        let scan_end = chat
+            .laid
+            .end
+            .max(chat.first + laid_max)
+            .min(chat.first + chat.cards.len());
+        for ordinal in scan_start..scan_end {
+            if !keep.contains(&ordinal) {
                 chat.cards[ordinal - chat.first].layout = None;
             }
         }
-        chat.laid = range;
+        chat.laid = keep;
         let at_bottom = next == chat.cards.len() && y <= area.bottom() + 1.0;
         if at_bottom && chat.anchor.is_some() {
             chat.follow();
             chat.follow_pos = Some((chat.first + first, offset));
         }
-        let before = chat
-            .cards
-            .iter()
-            .take(first)
-            .map(Card::display_height)
-            .sum::<f32>();
+        let before = chat.height_prefix(first);
         let position = before + offset;
-        let total = position + y - area.y
-            + chat
-                .cards
-                .iter()
-                .skip(next)
-                .map(Card::display_height)
-                .sum::<f32>();
+        let total = position + y - area.y + chat.height_suffix(next);
         if total > area.h {
             let opacity = scrollbar_opacity;
             if opacity > 0.005 {
@@ -440,6 +499,37 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
             }
             .button(button, label, Hit::Older, true, enabled);
             hits.splice(0..0, overlay);
+        } else if first == 0
+            && offset == 0.0
+            && let Some((kept, _)) = trimmed
+        {
+            let label = t!("agent-history-window", count = kept);
+            let text_w = frame
+                .measure_compat(AgentFont::Ui, app.fonts.ui_small, &label)
+                .ceil();
+            let badge_w = (text_w + 16.0).min((width - 8.0).max(0.0));
+            if badge_w > 16.0 {
+                let badge = Rect::new(area.right() - badge_w - 11.0, area.y + 1.0, badge_w, 22.0);
+                surface(
+                    frame,
+                    badge,
+                    app.palette.group_bg.alpha(0.92),
+                    app.palette.border.alpha(0.5),
+                    RADIUS_TAB,
+                    area,
+                );
+                let inner = Rect::new(badge.x + 8.0, badge.y, (badge.w - 16.0).max(0.0), badge.h);
+                let label = ellipsize(frame, &label, app.fonts.ui_small, inner.w);
+                ui_text_small(
+                    frame,
+                    app,
+                    inner.x,
+                    inner,
+                    &label,
+                    app.palette.text_muted,
+                    inner.intersect(area),
+                );
+            }
         }
         if !at_bottom && chat.anchor.is_some() {
             let label = if chat.unread {
@@ -474,6 +564,7 @@ pub(super) fn draw_tool_heading(
     row: Rect,
     clip: Rect,
     label: &str,
+    plan_header: Option<(bool, bool, bool)>,
 ) {
     let app = actions.app;
     let frame = &mut actions.frame;
@@ -482,12 +573,12 @@ pub(super) fn draw_tool_heading(
     if hit.w <= 0.0 || hit.h <= 0.0 {
         return;
     }
-    let is_compaction = card.item.kind == ItemKind::Compaction;
+    let expandable = plan_header.map_or(card.item.kind != ItemKind::Compaction, |(_, _, exp)| exp);
     let (x, y) = app.mouse();
-    if !is_compaction {
+    if expandable {
         draw_button(frame, &p, row, clip, hit.contains(x, y), false);
     }
-    let mut end = if is_compaction {
+    let mut end = if !expandable {
         row.right() - 8.0
     } else {
         let right = row.right() - 10.0;
@@ -540,21 +631,39 @@ pub(super) fn draw_tool_heading(
     }
     let frame = &mut actions.frame;
     let glyph = (row.x + 11.0, center(row).1);
-    match card.item.status.as_str() {
-        "completed" => icons::done(frame, glyph, p.text_muted, hit),
-        "failed" => icons::error(frame, glyph, p.error, hit),
-        _ if !card.done => {
+    if let Some((all_done, has_in_progress, _)) = plan_header {
+        if all_done {
+            icons::done(frame, glyph, p.git_added, hit);
+        } else if has_in_progress {
             let seconds = icons::spin_turn() / crate::theme::SPIN_SPEED;
             let phase = seconds * std::f32::consts::TAU / 2.4;
-            let opacity = 0.6 + 0.35 * phase.cos();
-            icons::play_solid(frame, glyph, p.text_muted.alpha(opacity), hit);
+            let opacity = 0.65 + 0.35 * phase.cos();
+            icons::play_solid(frame, glyph, p.accent.alpha(opacity), hit);
+        } else {
+            frame.rect_clipped_compat(
+                Rect::new(glyph.0 - 2.0, glyph.1 - 2.0, 4.0, 4.0),
+                p.text_dim,
+                2.0,
+                hit,
+            );
         }
-        _ => frame.rect_clipped_compat(
-            Rect::new(glyph.0 - 2.0, glyph.1 - 2.0, 4.0, 4.0),
-            p.text_dim,
-            2.0,
-            hit,
-        ),
+    } else {
+        match card.item.status.as_str() {
+            "completed" => icons::done(frame, glyph, p.text_muted, hit),
+            "failed" => icons::error(frame, glyph, p.error, hit),
+            _ if !card.done => {
+                let seconds = icons::spin_turn() / crate::theme::SPIN_SPEED;
+                let phase = seconds * std::f32::consts::TAU / 2.4;
+                let opacity = 0.6 + 0.35 * phase.cos();
+                icons::play_solid(frame, glyph, p.text_muted.alpha(opacity), hit);
+            }
+            _ => frame.rect_clipped_compat(
+                Rect::new(glyph.0 - 2.0, glyph.1 - 2.0, 4.0, 4.0),
+                p.text_dim,
+                2.0,
+                hit,
+            ),
+        }
     }
     let text = Rect::new(row.x + 23.0, row.y, (end - row.x - 23.0).max(0.0), row.h);
     let label = truncate_end(frame, label, app.fonts.ui_small, text.w);
@@ -567,7 +676,7 @@ pub(super) fn draw_tool_heading(
         p.text_muted,
         text.intersect(hit),
     );
-    if !is_compaction {
+    if expandable {
         actions.hits.push((hit, Hit::Expand(ordinal)));
     }
 }
