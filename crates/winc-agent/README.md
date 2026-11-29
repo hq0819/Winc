@@ -198,3 +198,46 @@ Codex 使用 fileChange 项报告的已完成文件修改会在侧边栏标记�
 代码改动约 +2.4k / −0.5k 行，包含回放、快照断言、本地化和 Release 基准。Cargo 生产依赖增加 0 项，三个参考仓库的代码移植 0 行。
 
 Antigravity 使用原生 ACP v1 入口，共用流式回合、工具、审批和取消映射。[官方接入说明](https://antigravity.google/docs/cli/acp)。
+
+## Fork 协同与发布工作流
+
+由于上游 `DEEIX-AI/Winc` 不将 Agent 侧边栏纳入主线，本仓库采用紧跟上游的软分叉（Soft Fork）三层分支结构，保持最小侵入与低冲突同步：
+
+### 1. 分支职责
+
+- `dev`：纯上游镜像分支，只通过 fast-forward 同步 `upstream/dev`，不直接提交任何 Fork 改动。
+- `feat/agent-sidebar`（Fork 默认分支）：唯一的长期开发主干，承载 Agent 侧边栏及全部定制能力。
+- `pr/*`：向 `DEEIX-AI/Winc` 回馈通用 Bug 修复或上游改进时，必须从干净的 `dev` 切出临时分支提交 PR，合并后删除。
+
+### 2. 定期同步上游
+
+建议开启本地冲突记忆（`git config --local rerere.enabled true`），按上游版本节点或每 1–2 周同步一次：
+
+```bash
+git fetch upstream
+git branch -f dev upstream/dev
+git checkout feat/agent-sidebar
+git merge upstream/dev
+```
+
+若合并时 `Cargo.lock` 发生冲突，直接采纳上游版本再按当前 workspace 刷新即可：
+
+```bash
+git checkout --theirs Cargo.lock
+cargo update --workspace
+```
+
+合并后运行完整校验：
+
+```bash
+cargo fmt --all -- --check
+cargo xtask test --base upstream/dev          # macOS / Linux（Windows 用 cargo test --workspace --locked --no-fail-fast）
+cargo clippy --workspace --all-targets --locked -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+```
+
+### 3. Fork CI、发布与更新隔离
+
+- **CI**：[`.github/workflows/agent-ci.yml`](../../.github/workflows/agent-ci.yml) 独立监听 `feat/agent-sidebar` 与 `agent` 分支，不修改上游 `ci.yml`，保证跨平台格式、Clippy、Doc、`cargo test --workspace --locked --no-fail-fast` 与 Linux 架构门禁（`cargo xtask test --all -- --list`）。
+- **发布**：[`.github/workflows/agent-release.yml`](../../.github/workflows/agent-release.yml) 监听 `agent-v*` 标签（或手动 `workflow_dispatch`），产出 Windows 便携包、macOS arm64 与 Linux x64 构建并生成草稿 Release（与上游 `v*.*.*` 标签完全隔离）。
+- **防覆盖隔离**：Fork 构建不注入 `WINC_UPDATE_CHANNELS`、`WINC_UPDATE_PUBLIC_KEY`，也不打包 macOS `Sparkle.framework` / `WincUpdateFeeds`，确保应用内官方自动更新不会把定制版覆盖回官方主线版本。

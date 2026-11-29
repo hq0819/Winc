@@ -1,0 +1,198 @@
+name: Agent Fork Release
+
+# Fork release builds intentionally omit WINC_UPDATE_CHANNELS, WINC_UPDATE_PUBLIC_KEY,
+# and Sparkle/WincUpdateFeeds bundling so official DEEIX-AI/Winc auto-updates never
+# overwrite the fork build.
+on:
+  push:
+    tags:
+      - "agent-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Label used in archive filenames when dispatched manually"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  windows-x64:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Compile (auto-updater disabled)
+        shell: pwsh
+        run: |
+          Remove-Item Env:WINC_UPDATE_CHANNELS -ErrorAction SilentlyContinue
+          Remove-Item Env:WINC_UPDATE_PUBLIC_KEY -ErrorAction SilentlyContinue
+          cargo build --release --locked -p winc -p winc-pty
+
+      - name: Fetch console host
+        shell: pwsh
+        run: ./release/windows/conpty.ps1 -Destination target/release
+
+      - name: Package portable zip
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $label = if ($env:INPUT_TAG) { $env:INPUT_TAG } elseif ($env:REF_NAME -like 'agent-v*') { $env:REF_NAME } else { $env:SHORT_SHA.Substring(0, 8) }
+          $stage = Join-Path $env:RUNNER_TEMP "stage-windows-x64"
+          $archive = Join-Path $env:RUNNER_TEMP "Winc-Agent-$label-windows-x64-portable.zip"
+          New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage "data") | Out-Null
+          Copy-Item target/release/winc.exe, target/release/winc-pty.exe, target/release/conpty.dll, target/release/OpenConsole.exe, LICENSE, NOTICE -Destination $stage
+          Compress-Archive -Path "$stage/*" -DestinationPath $archive -Force
+          "ARCHIVE=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: agent-release-windows-x64
+          path: ${{ env.ARCHIVE }}
+
+  macos-arm64:
+    name: macOS arm64
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Compile (auto-updater disabled)
+        run: |
+          unset WINC_UPDATE_CHANNELS WINC_UPDATE_PUBLIC_KEY
+          cargo build --release --locked -p winc -p winc-pty
+
+      - name: Package tar.gz
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          label="${INPUT_TAG:-}"
+          if [[ -z "$label" ]]; then
+            if [[ "$REF_NAME" == agent-v* ]]; then
+              label="$REF_NAME"
+            else
+              label="${SHORT_SHA:0:8}"
+            fi
+          fi
+          stage="${RUNNER_TEMP}/stage-macos-arm64"
+          archive="${RUNNER_TEMP}/Winc-Agent-${label}-macos-arm64.tar.gz"
+          mkdir -p "$stage"
+          cp target/release/winc target/release/winc-pty LICENSE NOTICE "$stage/"
+          tar -C "$stage" -czf "$archive" .
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: agent-release-macos-arm64
+          path: ${{ env.ARCHIVE }}
+
+  linux-x64:
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Compile (auto-updater disabled)
+        run: |
+          unset WINC_UPDATE_CHANNELS WINC_UPDATE_PUBLIC_KEY
+          cargo build --release --locked -p winc -p winc-pty
+
+      - name: Package tar.gz
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          label="${INPUT_TAG:-}"
+          if [[ -z "$label" ]]; then
+            if [[ "$REF_NAME" == agent-v* ]]; then
+              label="$REF_NAME"
+            else
+              label="${SHORT_SHA:0:8}"
+            fi
+          fi
+          stage="${RUNNER_TEMP}/stage-linux-x64"
+          archive="${RUNNER_TEMP}/Winc-Agent-${label}-linux-x64.tar.gz"
+          mkdir -p "$stage"
+          cp target/release/winc target/release/winc-pty LICENSE NOTICE "$stage/"
+          tar -C "$stage" -czf "$archive" .
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: agent-release-linux-x64
+          path: ${{ env.ARCHIVE }}
+
+  publish:
+    name: Assemble draft release
+    needs: [windows-x64, macos-arm64, linux-x64]
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'agent-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: agent-release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate checksums and create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum Winc-Agent-* | sort -k2 > SHA256SUMS
+          notes=$(cat <<EOF
+          GPL-3.0-or-later derivative build of [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) with the native Agent sidebar (Codex / Claude / Antigravity).
+
+          - Official in-app auto-updates (\`WINC_UPDATE_CHANNELS\` / \`WINC_UPDATE_PUBLIC_KEY\` / Sparkle) are intentionally disabled in this build so official upstream releases do not overwrite the Agent sidebar build.
+          - Verify downloads with \`SHA256SUMS\`.
+          EOF
+          )
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          gh release create "$TAG" --repo "$GH_REPO" --draft --title "Winc Agent $TAG" --notes "$notes" Winc-Agent-* SHA256SUMS
