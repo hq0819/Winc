@@ -206,7 +206,7 @@ Antigravity 使用原生 ACP v1 入口，共用流式回合、工具、审批和
 ### 1. 分支职责
 
 - `dev`：纯上游镜像分支，只通过 fast-forward 同步 `upstream/dev`，不直接提交任何 Fork 改动。
-- `feat/agent-sidebar`（Fork 默认分支）：唯一的长期开发主干，承载 Agent 侧边栏及全部定制能力。
+- `winc-agent`（Fork 默认分支）：唯一的长期开发主干，承载 Agent 侧边栏及全部定制能力。
 - `pr/*`：向 `DEEIX-AI/Winc` 回馈通用 Bug 修复或上游改进时，必须从干净的 `dev` 切出临时分支提交 PR，合并后删除。
 
 ### 2. 定期同步上游
@@ -216,7 +216,7 @@ Antigravity 使用原生 ACP v1 入口，共用流式回合、工具、审批和
 ```bash
 git fetch upstream
 git branch -f dev upstream/dev
-git checkout feat/agent-sidebar
+git checkout winc-agent
 git merge upstream/dev
 ```
 
@@ -238,6 +238,6 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 
 ### 3. Fork CI、发布与更新隔离
 
-- **CI**：[`.github/workflows/agent-ci.yml`](../../.github/workflows/agent-ci.yml) 独立监听 `feat/agent-sidebar` 与 `agent` 分支，不修改上游 `ci.yml`，保证跨平台格式、Clippy、Doc、`cargo test --workspace --locked --no-fail-fast` 与 Linux 架构门禁（`cargo xtask test --all -- --list`）。
+- **CI**：[`.github/workflows/agent-ci.yml`](../../.github/workflows/agent-ci.yml) 独立监听 `winc-agent` 与 `agent` 分支，不修改上游 `ci.yml`，保证跨平台格式、Clippy、Doc、`cargo test --workspace --locked --no-fail-fast` 与 Linux 架构门禁（`cargo xtask test --all -- --list`）。
 - **发布**：[`.github/workflows/agent-release.yml`](../../.github/workflows/agent-release.yml) 监听 `agent-v*` 标签（或手动 `workflow_dispatch`），产出 Windows 便携包、macOS arm64 与 Linux x64 构建并生成草稿 Release（与上游 `v*.*.*` 标签完全隔离）。
 - **防覆盖隔离**：Fork 构建不注入 `WINC_UPDATE_CHANNELS`、`WINC_UPDATE_PUBLIC_KEY`，也不打包 macOS `Sparkle.framework` / `WincUpdateFeeds`，确保应用内官方自动更新不会把定制版覆盖回官方主线版本。

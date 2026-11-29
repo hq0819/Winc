@@ -2,9 +2,9 @@ name: Agent Fork CI
 
 on:
   push:
-    branches: [feat/agent-sidebar, agent]
+    branches: [winc-agent, agent]
   pull_request:
-    branches: [feat/agent-sidebar, agent]
+    branches: [winc-agent, agent]
   workflow_dispatch:
 
 permissions:
@@ -57,7 +57,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/feat/agent-sidebar' || github.ref == 'refs/heads/agent' }}
+          save-if: ${{ github.ref == 'refs/heads/winc-agent' || github.ref == 'refs/heads/agent' }}
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -92,7 +92,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/feat/agent-sidebar' || github.ref == 'refs/heads/agent' }}
+          save-if: ${{ github.ref == 'refs/heads/winc-agent' || github.ref == 'refs/heads/agent' }}
 
       - name: Runner image version
         if: runner.os == 'Linux'
