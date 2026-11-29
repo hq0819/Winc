@@ -20,6 +20,7 @@ winc-vim.workspace = true
 winc-syntax.workspace = true
 regex-automata = { workspace = true, features = ["syntax", "dfa-build"] }
 miniz_oxide.workspace = true
+regex.workspace = true
 
 [lints]
 workspace = true

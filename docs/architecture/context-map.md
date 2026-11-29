@@ -1,0 +1,118 @@
+# 上下文检索地图
+
+这是跨模块任务的入口。先定位，再读取；不要为了“了解项目”从头读取整个
+crate。单模块任务直接按路径进入对应文档。
+
+## 分层
+
+```text
+winc
+  └─ winc-app
+      ├─ winc-agent
+      ├─ winc-editor → winc-core
+      ├─ winc-search → winc-core + winc-backend
+      ├─ winc-syntax → winc-core
+      └─ winc-preview + winc-typeset
+```
+
+`winc-core` 是无 IO、无线程的文本内核。`winc-editor` 管理文档和编辑命令但不
+绘制。`winc-app` 负责窗口、事件和视图。`winc-agent` 只处理与 UI 无关的 Agent
+协议和进程。
+
+## 快速路由
+
+| 要查的概念 | 首选入口 | 测试或补充 |
+| --- | --- | --- |
+| 打开文件、保存、编码 | `crates/winc-editor/src/document.rs`、`crates/winc-editor/src/document/disk.rs` | `crates/winc-editor/src/document/tests.rs` |
+| 光标、选区、撤销 | `crates/winc-core/src` | `crates/winc-editor/src/editing` |
+| 编辑命令 | `crates/winc-editor/src/editing/command.rs` | 同目录测试 |
+| 项目搜索 | `crates/winc-editor/src/workspace/project_search.rs` | `crates/winc-search/src` |
+| 文件选择器与项目索引 | `crates/winc-editor/src/workspace/picker.rs` | `crates/winc-app/src/app/workspace` |
+| 复制文件为提示词 | `crates/winc-editor/src/workspace/prompt.rs` | `crates/winc-app/src/app/workspace/copy_prompt.rs` |
+| Agent 会话与草稿 | `crates/winc-app/src/app/agent/panel.rs` | `crates/winc-app/src/app/agent/tests` |
+| Agent 事件处理 | `crates/winc-app/src/app/agent/events.rs` | `crates/winc-app/src/app/agent/tests` |
+| Agent 协议类型 | `crates/winc-agent/src/lib.rs` | `crates/winc-agent/src/protocol/tests.rs` |
+| Codex JSON-RPC | `crates/winc-agent/src/protocol.rs` | `crates/winc-agent/tests/app_server.rs` |
+| Codex 子进程 | `crates/winc-agent/src/codex.rs` | `crates/winc-agent/tests/app_server.rs` |
+| ACP 后端 | `crates/winc-agent/src/acp.rs` | `crates/winc-agent/src/acp_tests.rs` |
+| Agent 绘制 | `crates/winc-app/src/view/agent.rs` | `crates/winc-app/src/app/snapshot/agent.rs` |
+| 语法语言识别 | `crates/winc-syntax/src/lang.rs` | `crates/winc-syntax/languages` |
+| 语法运行时 | `crates/winc-syntax/src/lexer.rs` | `crates/winc-syntax/src/lexer/tests.rs` |
+| 语法编译 | `xtask/src/syntax.rs` | `crates/winc-syntax/languages/README.md` |
+| 配置字段 | `crates/winc-config/src/config/fields.rs` | `crates/winc-config/src/config/tests.rs` |
+| 多语言文案 | `crates/winc-i18n/locales` | `crates/winc-i18n/src` |
+
+需要展开单一子系统时，只读取对应页面：
+
+- Agent 进程、协议、会话和审批：`docs/architecture/agent-runtime.md`
+- 文档、编辑、搜索和提示词数据流：`docs/architecture/editor-data-flow.md`
+- 语言定义、DFA 生成和高亮运行时：`docs/architecture/syntax-pipeline.md`
+
+## 先用定位器
+
+```text
+cargo xtask locate <符号或正则> --area agent
+cargo xtask locate 'save_as|SaveAs' --area editor
+cargo xtask locate tokenUsage --area agent --docs
+```
+
+结果格式为 `相对路径:行号: [分类] 源码行`。定义排在普通调用之前，测试和生成
+代码排在最后。输出达到上限时会提示使用更具体的查询。
+
+## Agent 改动边界
+
+```text
+cargo xtask boundary --scope agent --strict
+cargo xtask boundary --scope agent --base origin/winc-agent
+```
+
+不传 `--base` 时检查 `HEAD` 之后的已暂存、未暂存和未跟踪文件。`owned` 是
+Agent 自有代码；`adapter` 是 `winc-app`、配置和 i18n 的必要接入点；`shared`
+是文档、构建和 CI；其他 crate 属于跨模块修改。默认允许 `owned` 和 `shared`，
+适配层给出警告，跨模块修改失败。`--strict` 同时禁止未显式允许的适配层修改。
+
+## 常用变更路径
+
+### Agent 输入到模型
+
+1. `crates/winc-app/src/app/agent/panel.rs` 汇总正文、附件和图片。
+2. `crates/winc-agent/src/lib.rs` 定义 `Command::Send`、`Command::Steer` 和事件。
+3. `crates/winc-agent/src/codex.rs` 管理 App Server 进程。
+4. `crates/winc-agent/src/protocol.rs` 把命令和通知映射为统一协议。
+5. `crates/winc-app/src/app/agent/events.rs` 更新会话、转录和 Token 用量。
+
+### 编辑器文本修改
+
+1. `crates/winc-app/src/app` 产生编辑动作。
+2. `crates/winc-editor/src/editing/command.rs` 修改 `Document`。
+3. `winc-core` 维护字符位置、选区和撤销历史。
+4. `Document::revision` 改变，依赖内容的缓存失效。
+5. `crates/winc-app/src/view/editor` 只读取文档状态并绘制。
+
+### 语言高亮
+
+1. `crates/winc-syntax/languages` 保存声明式语言规则。
+2. `cargo xtask syntax` 生成规则数据和语言元数据。
+3. `crates/winc-syntax/src/lexer.rs` 按行产生 token。
+4. `crates/winc-app/src/view` 用主题把 token 类别转换为颜色。
+
+不要把生成产物当成源文件修改。详细约束见
+`docs/architecture/syntax-pipeline.md`。
+
+## 高噪声文件
+
+- `crates/winc-syntax/src/lang/generated.rs`
+- `crates/winc-syntax/src/dfa/rules.bin`
+- `crates/winc-syntax/languages/tests` 下的 `.tokens` 快照
+- `target`
+- `Cargo.lock` 的完整内容
+- `crates/winc-app/src/app/snapshot` 中与当前任务无关的测试
+
+## 验证
+
+单 crate 修改优先使用 `cargo test -p <crate> <过滤器>`。跨 crate 修改再运行
+全 workspace 测试。修改架构地图、模块文档或 `AGENTS.md` 后运行：
+
+```text
+cargo xtask docs --check
+```

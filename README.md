@@ -167,7 +167,17 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 cargo test --workspace --locked --no-fail-fast
 cargo xtask test --all              # macOS / Linux: enforces layers, <= 1500 lines, and tests
 cargo xtask bench                   # measure startup, memory, and scrolling against budgets
+cargo xtask locate token_summary --area agent
+cargo xtask docs --check            # validates AGENTS.md and architecture maps
+cargo xtask boundary --scope agent --strict
 ```
+
+Start with [AGENTS.md](AGENTS.md) and the
+[context map](docs/architecture/context-map.md) when changing or investigating
+code with an AI agent. The locator prints bounded `path:line` results, puts
+definitions before usages, and ranks tests and generated code last.
+The boundary command classifies changed files as owned Agent code, integration
+adapters, shared infrastructure, or cross-crate changes.
 
 The interface is written in Rust. Windows come from `winit`, and rendering is done on the CPU by [CPUI](https://github.com/DEEIX-AI/cpui)'s renderer, `cpui-render`. The workspace is split into crates by responsibility:
 

@@ -167,7 +167,15 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 cargo test --workspace --locked --no-fail-fast
 cargo xtask test --all              # macOS / Linux：含分层、1500 行上限与测试
 cargo xtask bench                   # 测启动、内存、滚动，对照性能预算
+cargo xtask locate token_summary --area agent
+cargo xtask docs --check            # 校验 AGENTS.md 与架构检索地图
+cargo xtask boundary --scope agent --strict
 ```
+
+让 AI Agent 修改或排查代码时，从 [AGENTS.md](AGENTS.md) 和
+[上下文检索地图](docs/architecture/context-map.md) 开始。定位命令只输出限定
+数量的 `路径:行号`，定义优先，测试和生成代码排在最后。
+边界检查会区分 Agent 自有代码、集成适配层、共享基础设施和跨 crate 修改。
 
 界面由 Rust 编写，窗口用 `winit`，渲染由 [CPUI](https://github.com/DEEIX-AI/cpui) 的渲染层 `cpui-render` 在 CPU 上完成。代码按 crate 分层：
 

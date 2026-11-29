@@ -22,6 +22,11 @@
 //! cargo xtask tidy             删除 target/debug/deps 中没有程序引用的 .rcgu.o
 //! cargo xtask syntax [--check] [--bless] [--report]
 //!                              编译语言定义；--bless 同时重写高亮快照
+//! cargo xtask locate <符号或正则> [--area 区域] [--limit 条数] [--no-tests] [--docs]
+//!                              只输出限定区域内的匹配行，定义优先、测试靠后
+//! cargo xtask docs --check     校验 AGENTS.md、架构文档路径和体积预算
+//! cargo xtask boundary --scope agent [--base 提交] [--strict]
+//!                              检查 Agent 修改是否越过自有、适配和共享路径边界
 //! cargo xtask vim-fixtures     用本机的 vim 9.1 执行 Vim 模式的对照用例，写入录制文件
 //!     [--check] [--full]        --check 只比较不写入；--full 把全部组合录制到 target 下
 //!     [--vim 路径]              默认使用 /usr/bin/vim
@@ -31,6 +36,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 mod bench;
+mod boundary;
+mod context;
 #[cfg(unix)]
 mod dev;
 mod dmg;
@@ -77,6 +84,9 @@ fn main() -> ExitCode {
         Some("tidy") => dev::tidy().map(|()| true),
         Some("vim-fixtures") => vim::fixtures(&args[1..]),
         Some("syntax") => syntax::run(&args[1..]),
+        Some("locate") => context::locate(&args[1..]),
+        Some("docs") => context::docs(&args[1..]),
+        Some("boundary") => boundary::run(&args[1..]),
         Some("bench") => {
             // 至少测一次，否则没有样本可排序、无法取出中位数。
             let runs = args
@@ -88,7 +98,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "用法：cargo xtask samples | bench [次数] | app [--target 目标] [--no-build] | icons 目录 | server [目标…] | sparkle | linux-appcast 目录 地址 AppImage… | windows-appcast 目录 地址 安装包… | dmg [--app 路径] [--output 路径] | test [--all] [--base 提交] [-- 参数] | tidy | vim-fixtures [--check] [--full] [--vim 路径]"
+                "用法：cargo xtask samples | bench [次数] | app [--target 目标] [--no-build] | icons 目录 | server [目标…] | sparkle | linux-appcast 目录 地址 AppImage… | windows-appcast 目录 地址 安装包… | dmg [--app 路径] [--output 路径] | test [--all] [--base 提交] [-- 参数] | tidy | vim-fixtures [--check] [--full] [--vim 路径] | syntax [--check] [--bless] [--report] | locate 查询 [--area 区域] | docs --check | boundary --scope agent [--base 提交]"
             );
             return ExitCode::from(2);
         }

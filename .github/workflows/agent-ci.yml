@@ -62,6 +62,18 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      - name: Architecture context docs
+        if: runner.os == 'Linux'
+        run: cargo xtask docs --check
+
+      - name: Agent change boundary
+        if: runner.os == 'Linux' && github.event_name == 'pull_request' && github.head_ref != 'dev'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "${BASE_REF}"
+          cargo xtask boundary --scope agent --base FETCH_HEAD
+
       - name: Docs
         run: cargo doc --workspace --no-deps --locked
         env:

@@ -1,0 +1,66 @@
+# Agent 运行时
+
+## 职责边界
+
+`winc-agent` 是与 UI 无关的 Agent 客户端。它启动并监督 Codex App Server 或 ACP
+子进程，把后端协议转换成统一的 `Command`、`Event` 和 `Item`。会话页面、
+草稿、布局、审批卡片和编辑器跳转属于 `winc-app`。
+
+## 关键路径
+
+| 层 | 入口 |
+| --- | --- |
+| 公共协议 | `crates/winc-agent/src/lib.rs` |
+| Codex 进程监督 | `crates/winc-agent/src/codex.rs` |
+| Codex JSON-RPC 映射 | `crates/winc-agent/src/protocol.rs` |
+| ACP 映射 | `crates/winc-agent/src/acp.rs` |
+| 面板状态 | `crates/winc-app/src/app/agent/panel.rs` |
+| Agent 事件 | `crates/winc-app/src/app/agent/events.rs` |
+| 流式转录 | `crates/winc-app/src/app/agent/transcript.rs` |
+| 编辑器上下文 | `crates/winc-app/src/app/agent/editor.rs` |
+| 绘制 | `crates/winc-app/src/view/agent.rs` |
+
+## 数据流
+
+```text
+Panel::send
+  → Command::Send / Command::Steer
+  → AgentProvider
+  → Codex App Server or ACP child process
+  → Event batch
+  → Panel event reducer
+  → Conversation / Transcript
+  → winc-app view
+```
+
+`Panel` 持有 `Box<dyn AgentProvider>`。每个会话有独立的 `Conversation` 和
+`Transcript`。工具流式增量先在协议层合并和限长，再进入 UI 队列，避免每个
+token 都产生一次界面更新。
+
+## 输入与上下文
+
+`Panel::send` 把正文和编辑器附件合成为一次 Agent 输入。图片保持原始 PNG
+字节并编码成输入 URL。正文与附件总量受 `MAX_PROMPT` 限制。
+
+`thread/tokenUsage/updated` 映射为 `Event::Tokens`。界面显示最新一次请求的
+Token 数，并和模型上下文窗口比较；累计 Token 不用于进度条。
+
+## 不变量
+
+- 后端特定字段不能泄漏到 `winc-app` 的公共状态。
+- 需要用户决定的变化必须先形成审批，不能因卡片更新而绕过。
+- 工具输出和协议文本必须保留边界，防止单个通知无限增长。
+- 会话归属根目录必须验证；恢复历史不能跨工作区。
+- UI 裁剪转录只影响本地显示，不能假设它改变服务端模型上下文。
+- 模型上下文压缩由后端自动执行；手动压缩通过
+  `crates/winc-app/src/app/agent/actions.rs` 发起。
+
+## 验证
+
+```text
+cargo test -p winc-agent
+cargo test -p winc-app app::agent::
+cargo test -p winc-agent --test app_server
+```
+
+真实 Codex 回合需要本机已登录账号，不作为普通单元测试前置条件。

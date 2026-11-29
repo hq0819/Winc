@@ -2,7 +2,9 @@
 samples/
 .DS_Store
 release/out/
-docs/
+docs/*
+!/docs/architecture/
+!/docs/architecture/**
 .idea/
 .devin/
 .claude/
