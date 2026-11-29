@@ -66,7 +66,8 @@ pub(crate) use lifecycle::backup::{
     Prepared, prepare_restore, restore_at_launch, restore_prepared,
 };
 pub use lifecycle::closing::{CloseRequest, SaveChoice, SavePrompt};
-pub use lifecycle::notice::{NoticeAction, NoticeGhost, NoticeKind};
+pub(crate) use lifecycle::notice::NoticeHit;
+pub use lifecycle::notice::{Notice, NoticeAction, NoticeKey, NoticeKind};
 pub use lifecycle::title_bar::WindowControl;
 pub(crate) use lifecycle::title_bar::resize_cursor;
 pub(crate) use lifecycle::wallpaper::Layer as WallpaperLayer;
@@ -141,22 +142,10 @@ type OrderedTask = Box<dyn FnOnce() + Send>;
 /// 后台线程和系统回调（面板、菜单、提示框）送回事件循环的事件。
 #[derive(Debug)]
 pub enum UserEvent {
-    /// A batch of Codex events is ready.
-    Agent,
-    /// Validated a project-local path from a Codex reply.
-    AgentPath(PathBuf, Option<PathBuf>, agent::Link, bool),
-    /// Background Git worktree listing or creation for the Agent panel completed.
-    AgentWorktrees,
-    /// Background revert of Agent-modified files completed.
-    AgentReverted(
-        PathBuf,
-        Option<winc_agent::TurnKey>,
-        Vec<PathBuf>,
-        Vec<String>,
-        Option<String>,
-    ),
-    /// Background pre-turn checkpoint snapshot completed for an Agent turn.
-    AgentCheckpoint(PathBuf, winc_agent::TurnKey, agent::TurnCheckpoint),
+    /// Background events for the Agent sidebar.
+    Agent(agent::AgentEvent),
+    /// 弹出打开或另存为面板：提示框中选了需要选择路径的按钮。
+    Pick(Pick),
     /// 打开或另存为面板已关闭；取消时路径为 `None`。
     Picked(Pick, Option<PathBuf>),
     /// 全局搜索产生了新结果，或已搜索完成。
@@ -210,6 +199,8 @@ pub enum UserEvent {
     /// X11、Wayland 上系统的深浅色外观变了，交给每个窗口（见 `crate::color_scheme`）。
     #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
     SystemThemeChanged(Theme),
+    /// 后台重新读取了用户主题目录：主题列表和读取中遇到的问题。
+    ThemesLoaded(Box<(Themes, Vec<String>)>),
     /// 右键菜单中选中一项，参数是 `AppKit` 菜单项的编号（`tag`）。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     MenuCommand(isize),
@@ -648,6 +639,8 @@ pub enum Hover {
     Crumb(usize),
     /// 状态栏右侧可点击的一项（缩进、行尾）。
     Status(StatusItem),
+    /// 状态栏中被截短的消息。
+    StatusMessage,
     /// 编辑区顶部钉住的一层，参数是层级。
     Sticky(usize),
     /// 编辑区行号栏：显示可折叠行的箭头。
@@ -660,8 +653,12 @@ pub enum Hover {
     LongLine(usize),
     /// 滚动条的可点击区域。
     Scrollbar(Scrollbar),
-    /// 提示条上的按钮。
-    NoticeButton,
+    /// 提示条，参数是提示的编号。
+    Notice(u64),
+    /// 提示条上的按钮，参数是提示的编号。
+    NoticeButton(u64),
+    /// 提示条上的关闭按钮，参数是提示的编号。
+    NoticeClose(u64),
     /// 冲突卡片上的按钮。
     ConflictButton(ConflictAction),
     /// 差异标签中的可点击目标。
@@ -707,8 +704,10 @@ impl Hover {
                         | StatusItem::GitPanel
                         | StatusItem::Agent
                         | StatusItem::Remote
+                        | StatusItem::Notices
                         | StatusItem::Settings
                 )
+                | Hover::StatusMessage
                 | Hover::TreeMore
                 | Hover::GitPanel(
                     git::panel::PanelHit::ToEditor
@@ -731,7 +730,8 @@ impl Hover {
                 | Hover::MarkdownLinkText(_)
                 | Hover::Search(_)
                 | Hover::Panel(
-                    PanelButton::Tool(_)
+                    PanelButton::OpenFolder
+                        | PanelButton::Tool(_)
                         | PanelButton::Details
                         | PanelButton::Expand
                         | PanelButton::Case
@@ -826,9 +826,7 @@ impl Hover {
 enum Drag {
     None,
     AgentText,
-    AgentDivider {
-        grab: f32,
-    },
+    AgentDivider(f32),
     /// 拖动设置卡片的标题行；`grab` 是按下处相对卡片左上角的位置。
     SettingsCard {
         grab: (f32, f32),
@@ -947,6 +945,11 @@ enum Drag {
         start_x: f32,
         start_width: f32,
     },
+    /// 拖动并排差异的连接带，记录拖动基准的横坐标和左侧文字区宽度（逻辑像素）。
+    DiffSplit {
+        start_x: f32,
+        start_left: f32,
+    },
     /// 拖动日志列表里作者一列的左边缘：按下时的横坐标、作者一列当时的宽度。
     LogColumn {
         start_x: f32,
@@ -1059,7 +1062,6 @@ pub struct App {
     pub editor: Editor,
     /// 终端面板（终端模块）。
     pub(crate) terminal: terminal::TerminalPanel,
-    /// Allocated when the Codex panel first opens.
     pub(crate) agent: Option<Box<agent::Panel>>,
     pub(crate) agent_peer: Option<Box<agent::Panel>>,
     pub(crate) agent_split: bool,
@@ -1083,8 +1085,10 @@ pub struct App {
     pub opened_terminal: Option<PathBuf>,
 
     // 外观
+    /// 同一进程内各窗口共享的主题列表。
+    pub(crate) themes: Arc<Themes>,
     /// 当前主题的颜色。
-    pub palette: &'static Palette,
+    pub palette: Arc<Palette>,
     /// 界面字体和等宽字体的字体、字号。
     pub fonts: ViewFonts,
     /// 各字体的行高、基线等尺寸和字符格的宽度（逻辑像素），随字体设置和缩放比例更新。
@@ -1201,8 +1205,8 @@ pub struct App {
     deleted_told: HashSet<DocumentId>,
     /// 自动保存的时机：焦点是否离开编辑区，停止输入后何时保存。
     auto_save_watch: workspace::files::AutoSaveWatch,
-    /// 右上角提示条的状态。
-    pub notice: lifecycle::notice::Notice,
+    /// 右上角的提示栈。
+    pub notices: lifecycle::notice::Notices,
 
     // 窗口和事件循环
     /// 帧的绘制与呈现：渲染器、下一帧的安排和测量。
@@ -1348,7 +1352,7 @@ impl App {
             UserEvent::Wrapped => self.poll_wraps(),
             UserEvent::Compared => self.poll_compares(),
             UserEvent::FilesCompared => self.poll_file_compares(),
-            UserEvent::AgentWorktrees => self.poll_agent_worktrees(),
+            UserEvent::Agent(event) => self.on_agent_finished(event),
             other => debug_assert!(false, "{other:?} 不是后台任务做完的事件"),
         }
     }

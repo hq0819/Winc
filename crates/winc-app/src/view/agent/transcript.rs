@@ -135,9 +135,9 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                 let row = Rect::new(area.x, y, width, crate::app::agent::PROCESS_ROW);
                 let hit = row.intersect(area);
                 if hit.w > 0.0 && hit.h > 0.0 {
-                    let p = app.palette;
+                    let p = app.palette.clone();
                     let (x, mouse_y) = app.mouse();
-                    draw_button(frame, p, row, area, hit.contains(x, mouse_y), false);
+                    draw_button(frame, &p, row, area, hit.contains(x, mouse_y), false);
                     icons::chevron_turned(
                         frame,
                         (row.x + 10.0, center(row).1),
@@ -187,7 +187,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     layout.width,
                     card.height - if compact { BUTTON_GAP } else { CARD_GAP },
                 );
-                let p = app.palette;
+                let p = app.palette.clone();
                 let header_height = card_header_height(card.item.kind);
                 match card.item.kind {
                     ItemKind::User => {
@@ -246,7 +246,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                         let hit = copy.intersect(area);
                         draw_button(
                             actions.frame,
-                            p,
+                            &p,
                             copy,
                             area,
                             app.cursor_inside() && hit.contains(x, mouse_y),
@@ -477,7 +477,7 @@ pub(super) fn draw_tool_heading(
 ) {
     let app = actions.app;
     let frame = &mut actions.frame;
-    let p = app.palette;
+    let p = app.palette.clone();
     let hit = row.intersect(clip);
     if hit.w <= 0.0 || hit.h <= 0.0 {
         return;
@@ -485,7 +485,7 @@ pub(super) fn draw_tool_heading(
     let is_compaction = card.item.kind == ItemKind::Compaction;
     let (x, y) = app.mouse();
     if !is_compaction {
-        draw_button(frame, p, row, clip, hit.contains(x, y), false);
+        draw_button(frame, &p, row, clip, hit.contains(x, y), false);
     }
     let mut end = if is_compaction {
         row.right() - 8.0

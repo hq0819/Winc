@@ -21,6 +21,7 @@ mod resize;
 mod table;
 mod toolbar;
 mod viewer;
+mod vim_caret;
 
 use table::{draw_table_fades, draw_table_scrollbar, table_toolbar};
 
@@ -113,7 +114,8 @@ fn draw_broken_links(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
 /// 排版结果和光标位置写回 `app.preview.markdown`，可点击范围记入 `app.hits`；
 /// 需要读取的图片记进请求，下一帧再画。
 pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
-    let p = app.palette;
+    let palette = std::sync::Arc::clone(&app.palette);
+    let p = &*palette;
     frame.surface(area, p.editor_bg);
     app.preview.markdown.area = area;
     // 可编辑的预览在排版之前取得当前文字的解析结果，本帧即按最新的结构显示。
@@ -726,7 +728,15 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     // 也不占用输入法候选窗的位置。
     if let Some(((x, y, h), shape)) = live_point.filter(|_| app.focus == Focus::Editor) {
         let (x, y) = (left + x, area.y - scroll + y);
-        app.ime.cursor = Some(draw_live_caret(app, frame, (x, y, h), shape, area));
+        // Vim 模式的普通、可视模式（不在组字时）按模式绘制块状或横线光标。
+        let modal = (app.vim_caret()).filter(|_| app.preedit_at(Focus::Editor).is_empty());
+        let origin = (left, area.y - scroll);
+        let drawn =
+            modal.and_then(|(pos, modal)| vim_caret::draw(app, frame, origin, pos, modal, area));
+        app.ime.cursor = Some(match drawn {
+            Some(rect) => rect,
+            None => draw_live_caret(app, frame, (x, y, h), shape, area),
+        });
     }
     let missing: Vec<_> = wanted.iter().map(|(path, _)| path.clone()).collect();
     for (path, size) in wanted {
@@ -918,7 +928,8 @@ fn draw_toc(app: &mut App, frame: &mut Frame<'_>, area: Rect, pad: f32) {
     if headings.len() < 2 {
         return;
     }
-    let p = app.palette;
+    let palette = std::sync::Arc::clone(&app.palette);
+    let p = &*palette;
     let scroll = drawn_scroll(app.preview.markdown.scroll());
     let max = (app.preview.markdown.height - area.h).max(0.0);
     // 当前所在的一节：顶边已经滚到预览顶上（或以上）的最后一个标题。滚到底时，文末几个标题
@@ -1221,7 +1232,7 @@ fn draw_live_caret(
     shape: Composing,
     clip: Rect,
 ) -> Rect {
-    let p = app.palette;
+    let p = &*app.palette;
     let preedit = app.preedit_at(Focus::Editor);
     let bar = |frame: &mut Frame<'_>, x: f32| {
         if app.blink.visible {

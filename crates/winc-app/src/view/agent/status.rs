@@ -14,7 +14,7 @@ pub(super) fn draw_session_usage(
     if summary.is_none() && tier.is_none() {
         return top + SIDEBAR_GAP;
     }
-    let p = app.palette;
+    let p = &*app.palette;
     let detail_line_height = (app.fonts.ui_small * 1.6).ceil().max(24.0);
     let detail_top = if let Some((_, fraction)) = &summary {
         let track = Rect::new(body.x, top + 4.0, body.w, 2.0);
@@ -196,7 +196,7 @@ pub(super) fn draw_status(
     if max_rows == 0 {
         return (area.bottom(), None);
     }
-    let p = app.palette;
+    let p = &*app.palette;
     let warning = panel.error.is_some()
         || panel.connection != Connection::Ready
         || !project_matches

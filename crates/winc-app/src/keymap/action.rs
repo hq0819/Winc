@@ -27,6 +27,7 @@ pub enum Action {
     ExportSettings,
     ImportSettings,
     ReleaseNotes,
+    RecentNotices,
     KeyboardShortcuts,
     RecordKeys,
 
@@ -498,6 +499,7 @@ impl Action {
             ExportSettings => t!("cmd-export-settings"),
             ImportSettings => t!("cmd-import-settings"),
             ReleaseNotes => t!("cmd-release-notes"),
+            RecentNotices => t!("cmd-recent-notices"),
             KeyboardShortcuts => t!("cmd-keyboard-shortcuts"),
             RecordKeys => t!("cmd-record-keys"),
             NewFile => t!("cmd-new-file"),
@@ -840,6 +842,7 @@ impl Action {
             | ExportSettings
             | ImportSettings
             | ReleaseNotes
+            | RecentNotices
             | KeyboardShortcuts
             | RecordKeys
             | InstallShellCommand

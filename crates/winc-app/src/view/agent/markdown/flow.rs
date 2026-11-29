@@ -753,7 +753,7 @@ impl ChatTypeset<'_, '_> {
         env: BlockEnv,
         out: &mut Out,
     ) -> Flow {
-        let p = self.app.palette;
+        let p = self.app.palette.clone();
         let images = HashMap::new();
         let toggled = HashSet::new();
         let mut sub_out = Out::default();

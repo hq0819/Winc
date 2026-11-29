@@ -116,7 +116,7 @@ impl App {
         self.end_stale_text_drag();
         match self.pointer.drag {
             Drag::AgentText => self.drag_agent_text(x, y),
-            Drag::AgentDivider { grab } => self.resize_agent(x, grab),
+            Drag::AgentDivider(grab) => self.resize_agent(x, grab),
             Drag::SearchDialog { grab } => self.move_search_dialog(x, y, grab),
             Drag::SearchDialogEdge { edge, from, rect } => {
                 self.resize_search_dialog((x, y), edge, (from, rect));
@@ -249,6 +249,10 @@ impl App {
                 start_x,
                 start_width,
             } => self.drag_log_files_edge(x, (start_x, start_width)),
+            Drag::DiffSplit {
+                start_x,
+                start_left,
+            } => self.drag_diff_split(x, start_x, start_left),
             Drag::LogBranches {
                 start_x,
                 start_width,

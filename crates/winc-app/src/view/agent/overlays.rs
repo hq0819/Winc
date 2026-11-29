@@ -14,7 +14,7 @@ pub(super) fn draw_permissions(
     const OPTION_VERTICAL_PADDING: f32 = 4.0;
     const OPTION_MAX_HEIGHT: f32 = 46.0;
 
-    let p = app.palette;
+    let p = &*app.palette;
     let items: Vec<(String, String, bool, bool, Hit)> = if panel.backend == Backend::Codex {
         [
             (PermissionMode::Ask, t!("agent-permission-ask-detail")),
@@ -120,7 +120,7 @@ pub(super) fn draw_workspace_prompt(
     body: Rect,
 ) {
     const MAX_ROWS: usize = 6;
-    let p = app.palette;
+    let p = &*app.palette;
     let width = (body.w - 2.0 * SIDEBAR_GAP).min(420.0);
     if width < 180.0 || body.h < 170.0 {
         return;
@@ -307,7 +307,7 @@ pub(super) fn draw_worktrees(
     body: Rect,
     button: Rect,
 ) {
-    let p = app.palette;
+    let p = &*app.palette;
     let entries = panel.worktree_entries();
     let create_label = if panel.worktree_creating {
         t!("agent-worktree-creating").to_owned()

@@ -114,7 +114,7 @@ impl ApplicationHandler<UserEvent> for App {
         #[cfg(target_os = "macos")]
         {
             crate::macos::keep_title_bar_drags(&window);
-            crate::macos::capture_inserted_text(&window);
+            crate::macos::hook_text_input(&window);
         }
         // 命中测试回调须在窗口显示之前安装。窗口遮蔽期间显示并最大化，第一帧在用户看到窗口之前
         // 画好，提交后解除遮蔽（见 `App::redraw`）。
@@ -469,6 +469,8 @@ impl App {
             self.close_tab_switch();
             let ids: Vec<DocumentId> = self.editor.documents.iter().map(|d| d.id).collect();
             self.auto_save(&ids);
+            // Vim 的历史与大写标记随之写入状态文件，进程意外中止时不丢失本次运行的内容。
+            self.vim_persist();
             self.drop_drags();
         }
 
@@ -492,21 +494,12 @@ impl App {
     /// 提示框由窗口自行绘制时，选中按钮的事件同样直接交给此处。
     pub(in crate::app) fn handle_event(&mut self, event: UserEvent) {
         match event {
+            UserEvent::Pick(kind) => self.pick(kind),
             UserEvent::Picked(kind, path) => self.on_picked(kind, path),
             #[cfg(all(unix, not(target_os = "macos")))]
             UserEvent::PickFailed(kind, error) => self.pick_failed(kind, error.as_deref()),
             UserEvent::Searched => self.poll_global(),
-            UserEvent::Agent => self.poll_agent(),
-            UserEvent::AgentPath(root, real, link, diff) => {
-                self.finish_agent_link(root, real, link, diff)
-            }
-            UserEvent::AgentWorktrees => self.poll_agent_worktrees(),
-            UserEvent::AgentReverted(root, turn, reverted, failed, backup) => {
-                self.finish_agent_revert(root, turn, reverted, failed, backup)
-            }
-            UserEvent::AgentCheckpoint(root, turn, checkpoint) => {
-                self.store_agent_checkpoint(root, turn, checkpoint)
-            }
+            UserEvent::Agent(event) => self.on_agent_event(event),
             UserEvent::Definitions => self.poll_definitions(),
             UserEvent::FilesChanged => self.files_changed(),
             UserEvent::GitQuestion => self.poll_git_questions(),
@@ -620,7 +613,8 @@ impl App {
             | UserEvent::UpdateFound(_)
             | UserEvent::UpdateTick
             | UserEvent::UpdateState(_)
-            | UserEvent::SystemThemeChanged(_) => {}
+            | UserEvent::SystemThemeChanged(_)
+            | UserEvent::ThemesLoaded(_) => {}
             UserEvent::Move(paths, dir, never_ask) => self.confirm_move(&paths, &dir, never_ask),
             UserEvent::OpenFolderIn(path, new_window, never_ask) => {
                 self.open_folder_in(&path, new_window, never_ask);
@@ -715,21 +709,7 @@ impl App {
             self.request_redraw();
         }
 
-        if self.notice.until.is_some_and(|t| now >= t) {
-            // 到期后原地淡出；淡出期间按钮不可点击。
-            let (message, action) = self.clear_notice();
-            let label = action.map(|a| a.label());
-            self.notice.leaving = match (message, self.clock(POPUP_OUT)) {
-                (Some(message), Some(clock)) => Some(NoticeGhost {
-                    kind: self.notice.kind,
-                    message,
-                    label,
-                    clock,
-                }),
-                _ => None,
-            };
-            self.request_redraw();
-        }
+        let notice_due = self.notice_tick(now);
 
         if self
             .git
@@ -745,7 +725,7 @@ impl App {
         let committed = self.git.commit.committed.as_ref().map(|(_, t)| *t);
         let mut wake = [
             self.status.until,
-            self.notice.until,
+            notice_due,
             committed,
             self.hint_tick(now),
             self.touch_tick(now),
@@ -762,6 +742,8 @@ impl App {
         earliest(&mut wake, mapping);
         let pdf_tools = self.pdf_tools_tick(now);
         earliest(&mut wake, pdf_tools);
+        let chord = self.chord_tick(now);
+        earliest(&mut wake, chord);
         // 当前标签正在读取且保留上一帧未绘制时，到期仍未读取完成则绘制「正在读取」。
         if self.disk.loads.held {
             match self.holding_frame(now) {
@@ -832,12 +814,19 @@ impl App {
         earliest(&mut wake, self.poll_browse(now));
         earliest(&mut wake, self.poll_search_dialog(now));
 
-        // 光标闪烁的定时唤醒需要同时满足：窗口有焦点且可见、焦点位于可输入位置、当前文档可以编辑文
-        // 字（或光标在差异里）、没有进行中的输入法组字；图片预览和无法打开的文件不显示光标。离上次
-        // 输入超过 `BLINK_STOP` 后光标停在亮着的状态；Vim 的普通与可视模式块状光标仍然闪烁。
+        // 开启闪烁时才定时唤醒，并要求窗口有焦点且可见、焦点位于可输入位置、当前文档可以编辑文字
+        // （或光标在差异里）、没有进行中的输入法组字；图片预览和无法打开的文件不显示光标。关闭闪烁
+        // 或离上次输入超过 `BLINK_STOP` 后光标保持亮起；Vim 的普通与可视模式块状光标同样闪烁。
         let typing = self.takes_text() || self.vim_caret().is_some();
 
-        let blinking = now.duration_since(self.blink.epoch) < BLINK_STOP;
+        // 焦点在终端时由程序的指定或 `terminal.cursorBlinking` 决定是否闪烁，其余位置由
+        // `editor.cursorBlinking` 决定。
+        let blinks = if self.focus == Focus::Terminal {
+            (self.terminal.tab()).is_none_or(|tab| self.terminal_cursor(tab.cursor).1)
+        } else {
+            self.config.cursor_blinking != Some(false)
+        };
+        let blinking = blinks && now.duration_since(self.blink.epoch) < BLINK_STOP;
 
         if !self.window.focused {
             // 窗口没有焦点时不显示光标（终端的光标改为绘制空心框），

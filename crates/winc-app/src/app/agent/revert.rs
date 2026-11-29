@@ -38,10 +38,14 @@ impl App {
             return;
         };
         let root_for_event = root.clone();
-        self.spawn_git(UserEvent::Agent, move |tool| {
+        self.spawn_git(UserEvent::Agent(AgentEvent::Batch), move |tool| {
             let git = tool.ok();
             let checkpoint = capture_checkpoint_in_root(git.as_ref(), &root, &repo, trusted_fp);
-            let _ = proxy.send_event(UserEvent::AgentCheckpoint(root_for_event, turn, checkpoint));
+            let _ = proxy.send_event(UserEvent::Agent(AgentEvent::Checkpoint(
+                root_for_event,
+                turn,
+                checkpoint,
+            )));
         });
     }
 
@@ -137,7 +141,7 @@ impl App {
             return;
         };
         let root_for_event = root.clone();
-        self.spawn_git(UserEvent::Agent, move |tool| {
+        self.spawn_git(UserEvent::Agent(AgentEvent::Batch), move |tool| {
             let git = tool.ok();
             let (reverted, failed) = revert_in_root(
                 git.as_ref(),
@@ -147,13 +151,13 @@ impl App {
                 checkpoint.as_ref(),
                 trash,
             );
-            let _ = proxy.send_event(UserEvent::AgentReverted(
-                root_for_event,
+            let _ = proxy.send_event(UserEvent::Agent(AgentEvent::Reverted {
+                root: root_for_event,
                 turn,
                 reverted,
                 failed,
                 backup,
-            ));
+            }));
         });
     }
 

@@ -21,7 +21,7 @@ pub(super) fn draw_images_strip(
     if panel.images.is_empty() || area.w <= 0.0 || area.h <= 0.0 {
         return;
     }
-    let p = app.palette;
+    let p = &*app.palette;
     let (mx, my) = app.mouse();
     let size = area.h.min(IMAGE_THUMB);
     let mut x = area.x;
@@ -74,7 +74,7 @@ pub(super) fn draw_attachments_strip(
     if panel.attachments.is_empty() || area.w <= 0.0 || area.h <= 0.0 {
         return;
     }
-    let p = app.palette;
+    let p = &*app.palette;
     let (mx, my) = app.mouse();
     let mut x = area.x;
 
@@ -334,7 +334,7 @@ pub(super) fn draw_history_tab(
     panel: &mut Panel,
     area: Rect,
 ) {
-    let p = app.palette;
+    let p = app.palette.clone();
     let search_h = TREE_ROW + 4.0;
     let search_box = Rect::new(area.x, area.y, area.w, search_h);
     let search_focused = app.focus == Focus::Agent
@@ -384,7 +384,7 @@ pub(super) fn draw_history_tab(
         if clear.w > 0.0 && clear.h > 0.0 {
             draw_button(
                 frame,
-                p,
+                &p,
                 clear,
                 area,
                 app.cursor_inside() && clear.contains(mx, my),

@@ -9,7 +9,7 @@ pub(super) fn draw_session_actions(
     new: Rect,
     history: Rect,
 ) {
-    let p = app.palette;
+    let p = &*app.palette;
     let project_matches = app.agent_matches_workspace(panel);
     let action = if !project_matches && panel.root.is_some() {
         Hit::SwitchProject
@@ -78,7 +78,7 @@ pub(super) fn draw_header(
     area: Rect,
     body: Rect,
 ) -> (Rect, bool) {
-    let p = app.palette;
+    let p = app.palette.clone();
     let (x, y) = app.mouse();
     let caption = app.layout.top_bar;
     let overlaps_caption = |rect: Rect| rect.y < caption.bottom() && rect.bottom() > caption.y;
@@ -151,7 +151,7 @@ pub(super) fn draw_header(
         let button = Rect::new(title.x, title.y, width, title.h);
         draw_button(
             frame,
-            p,
+            &p,
             button,
             header,
             button.contains(x, y),
@@ -198,7 +198,7 @@ pub(super) fn draw_header(
     let maximize = maximize.intersect(header);
     let split = split.intersect(header);
     let close = close.intersect(header);
-    draw_button(frame, p, maximize, area, maximize.contains(x, y), false);
+    draw_button(frame, &p, maximize, area, maximize.contains(x, y), false);
     if panel.maximized {
         icons::shrink(frame, center(maximize), p.text_muted, maximize);
     } else {
@@ -207,12 +207,19 @@ pub(super) fn draw_header(
     if maximize.w > 0.0 {
         panel.hits.push((maximize, Hit::Maximize));
     }
-    draw_button(frame, p, split, area, split.contains(x, y), app.agent_split);
+    draw_button(
+        frame,
+        &p,
+        split,
+        area,
+        split.contains(x, y),
+        app.agent_split,
+    );
     icons::split(frame, center(split), p.text_muted, split);
     if split.w > 0.0 {
         panel.hits.push((split, Hit::Split));
     }
-    draw_button(frame, p, close, area, close.contains(x, y), false);
+    draw_button(frame, &p, close, area, close.contains(x, y), false);
     icons::collapse(
         frame,
         center(close),

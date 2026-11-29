@@ -101,7 +101,7 @@ pub(super) fn draw_elicitation(
     let Some(can_submit) = panel.elicitation().map(|draft| draft.can_submit()) else {
         return;
     };
-    let p = app.palette;
+    let p = app.palette.clone();
     let head = Rect::new(area.x, area.y, area.w, TAB_HEIGHT);
     let action_row = Rect::new(area.x, head.bottom(), area.w, BUTTON_SMALL);
     let top = action_row.bottom() + SIDEBAR_GAP;

@@ -9,7 +9,7 @@ pub(super) fn draw_session_controls(
     rect: Rect,
     label: &str,
 ) {
-    let p = app.palette;
+    let p = &*app.palette;
     let enabled = !panel.models().is_empty();
     let (x, y) = app.mouse();
     let space = frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, " ");
@@ -61,7 +61,7 @@ pub(super) fn draw_composer(
     top: f32,
     project_matches: bool,
 ) -> ComposerLayout {
-    let p = app.palette;
+    let p = app.palette.clone();
     let native_controls = panel.backend == Backend::Codex;
     let (x, y) = app.mouse();
     let focused = app.focus == Focus::Agent
@@ -310,7 +310,7 @@ pub(super) fn draw_composer(
             let (x, y) = app.mouse();
             draw_button(
                 actions.frame,
-                p,
+                &p,
                 permission,
                 permission,
                 project_matches && permission.contains(x, y),

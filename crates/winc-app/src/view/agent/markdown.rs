@@ -81,7 +81,7 @@ pub(super) fn layout(
         frame,
         app,
         base,
-        style: ChatStyle::from_palette(app.palette),
+        style: ChatStyle::from_palette(&app.palette),
         memo: &mut memo,
         text: String::new(),
         chars: 0,
@@ -220,7 +220,7 @@ pub(super) fn draw(
             }
             Mark::Check { rect, checked, .. } => crate::view::preview::markdown::draw_check(
                 actions.frame,
-                actions.app.palette,
+                &actions.app.palette,
                 at(rect),
                 *checked,
                 clip,
@@ -322,7 +322,7 @@ pub(super) fn draw(
 
 /// 在代码块头栏右侧绘制紧凑的「复制」按钮（带复制图标，不破坏头栏高度）。
 fn draw_code_copy_button(actions: &mut Actions<'_, '_, '_>, rect: Rect, clip: Rect, hit: Hit) {
-    let p = actions.app.palette;
+    let p = actions.app.palette.clone();
     let hit_rect = rect.intersect(clip);
     if hit_rect.w <= 0.0 || hit_rect.h <= 0.0 {
         return;

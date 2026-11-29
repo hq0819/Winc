@@ -3,6 +3,7 @@
 use super::*;
 use crate::app::diff::DIFF_HSCROLL;
 use crate::app::workspace::search_dialog::DialogPart;
+use crate::layout::PanelButton;
 
 impl App {
     /// 把顶栏当前的命中测试区域同步给窗口过程。
@@ -120,11 +121,10 @@ impl App {
         client.extend(self.hits.merge.iter().map(|(r, _)| *r));
         client.extend(self.hits.crumbs.iter().map(|(r, _)| *r));
         client.extend(self.hits.status.iter().map(|(r, _)| *r));
+        client.extend(self.hits.notices.iter().map(|hit| hit.card));
         client.extend(
             [
                 self.hits.changes_card,
-                self.hits.notice_card,
-                self.hits.notice_button,
                 self.hits.merge_card,
                 self.hits.conflict_card.as_ref().map(|(r, _)| *r),
                 self.hits.tree_more,
@@ -236,7 +236,7 @@ impl App {
                 | Target::Log(crate::app::git::log::LogTarget::Divider)
                 | Target::Log(crate::app::git::log::LogTarget::BranchesEdge)
                 | Target::Log(crate::app::git::log::LogTarget::AuthorEdge)
-                | Target::Diff(crate::app::DiffTarget::FilesEdge)
+                | Target::Diff(crate::app::DiffTarget::FilesEdge | crate::app::DiffTarget::Split)
         )
     }
 
@@ -252,6 +252,7 @@ impl App {
         // 拖动文件树中的项或标签时没有悬停目标；文件树中高亮的是放置目标目录，而不是鼠标所在的行。
         match self.pointer.drag {
             Drag::Scrollbar { bar, .. } => return Hover::Scrollbar(bar),
+            Drag::DiffSplit { .. } => return Hover::None,
             _ if self.tree_dragging().is_some() || self.tab_dragging() => {
                 return Hover::None;
             }
@@ -261,7 +262,9 @@ impl App {
         match self.target_at(x, y) {
             Target::WindowControl(control) => Hover::WindowControl(control),
             Target::ResizeEdge(direction) => Hover::ResizeEdge(direction),
-            Target::NoticeButton => Hover::NoticeButton,
+            Target::Notice(id) => Hover::Notice(id),
+            Target::NoticeButton(id) => Hover::NoticeButton(id),
+            Target::NoticeClose(id) => Hover::NoticeClose(id),
             Target::Change(target) => Hover::Change(target),
             Target::Merge(target) => Hover::Merge(target),
             Target::Conflict(action) => Hover::ConflictButton(action),
@@ -310,6 +313,7 @@ impl App {
             Target::RulerChange(hunk) => Hover::RulerChange(hunk),
             Target::Crumb(index) => Hover::Crumb(index),
             Target::Status(item) => Hover::Status(item),
+            Target::StatusMessage => Hover::StatusMessage,
             Target::Tree(row) => row.map_or(Hover::None, Hover::TreeRow),
             Target::Placeholder(action) => Hover::Placeholder(action),
             Target::Diff(target) => Hover::Diff(target),
@@ -405,15 +409,13 @@ impl App {
         {
             return hit(&self.hits.changes, x, y).map_or(Target::Blocked, Target::Change);
         }
-        if self.hits.notice_button.is_some_and(|b| b.contains(x, y)) {
-            return Target::NoticeButton;
-        }
-        if self
-            .hits
-            .notice_card
-            .is_some_and(|card| card.contains(x, y))
-        {
-            return Target::Blocked;
+        if let Some(hit) = self.hits.notices.iter().find(|hit| hit.card.contains(x, y)) {
+            let at = |rect: Option<cpui_render::Rect>| rect.is_some_and(|rect| rect.contains(x, y));
+            return match (at(hit.button), at(hit.close)) {
+                (true, _) => Target::NoticeButton(hit.id),
+                (_, true) => Target::NoticeClose(hit.id),
+                _ => Target::Notice(hit.id),
+            };
         }
         // 合并冲突的按钮既位于卡片上，也位于冲突标记行上。
         if let Some(target) = hit(&self.hits.merge, x, y).filter(|_| !under_panel) {
@@ -571,6 +573,9 @@ impl App {
         if let Some(item) = hit(&self.hits.status, x, y) {
             return Target::Status(item);
         }
+        if self.hits.status_message.is_some_and(|r| r.contains(x, y)) {
+            return Target::StatusMessage;
+        }
         // 终端面板位于右侧时，其标签栏和分隔间距位于顶栏所在的行，需要先于「按下拖动窗口」判断。
         if l.terminal_divider.contains(x, y) {
             return Target::TerminalDivider;
@@ -658,7 +663,9 @@ impl App {
         if let Some(hunk) = self.change_mark_at(x, y) {
             return Target::ChangeMark(hunk);
         }
-        if let Some(line) = hit(&self.hits.http_runs, x, y) {
+        if self.line_numbers_shown()
+            && let Some(line) = hit(&self.hits.http_runs, x, y)
+        {
             return Target::HttpRun(line);
         }
         if self.editor.active.is_some()
@@ -995,7 +1002,9 @@ impl App {
         matches!(
             self.target_at(x, y),
             Target::Blocked
-                | Target::NoticeButton
+                | Target::Notice(_)
+                | Target::NoticeButton(_)
+                | Target::NoticeClose(_)
                 | Target::Change(_)
                 | Target::Merge(_)
                 | Target::Conflict(_)
@@ -1021,6 +1030,10 @@ impl App {
             self.set_cursor_icon(CursorIcon::Default);
             return;
         }
+        if matches!(self.pointer.drag, Drag::DiffSplit { .. }) {
+            self.set_cursor_icon(CursorIcon::ColResize);
+            return;
+        }
         // 拖动选中的文字时显示箭头，按住复制键时显示复制样式。
         if matches!(self.pointer.drag, Drag::MoveText { moving: true, .. }) {
             let copy = self.drop_copies();
@@ -1032,7 +1045,7 @@ impl App {
             return;
         }
         if !self.covered_by_overlay(x, y)
-            && (matches!(self.pointer.drag, Drag::AgentDivider { .. })
+            && (matches!(self.pointer.drag, Drag::AgentDivider(_))
                 || self.agent_rects().divider.contains(x, y))
         {
             self.set_cursor_icon(CursorIcon::EwResize);
@@ -1197,7 +1210,7 @@ impl App {
                 | Hover::Log(crate::app::git::log::LogTarget::Divider)
                 | Hover::Log(crate::app::git::log::LogTarget::BranchesEdge)
                 | Hover::Log(crate::app::git::log::LogTarget::AuthorEdge)
-                | Hover::Diff(crate::app::DiffTarget::FilesEdge)
+                | Hover::Diff(crate::app::DiffTarget::FilesEdge | crate::app::DiffTarget::Split)
         ) {
             CursorIcon::ColResize
         } else if matches!(
@@ -1212,6 +1225,7 @@ impl App {
                 )
         ) || self.terminal.link.is_some()
             || self.pointer.link.is_some()
+            || matches!(target, Target::Panel(Hover::Panel(PanelButton::OpenFolder)))
         {
             // 提交图中的线可点击（沿线跳转）；终端中命令块的色带和吸顶的命令行同样可点击。
             CursorIcon::Pointer
@@ -1255,7 +1269,12 @@ pub(super) enum Target {
     ///
     /// 点击时不做任何操作，也不传给下方的部件。
     Blocked,
-    NoticeButton,
+    /// 提示条上没有按钮的部位，参数是提示的编号；点击时不做任何操作，悬停时推迟提示到期。
+    Notice(u64),
+    /// 提示条上的按钮，参数是提示的编号。
+    NoticeButton(u64),
+    /// 提示条上的关闭按钮，参数是提示的编号。
+    NoticeClose(u64),
     Change(crate::app::ChangeTarget),
     Merge(crate::app::git::merge::MergeTarget),
     Conflict(crate::app::editor::conflict::ConflictAction),
@@ -1312,6 +1331,8 @@ pub(super) enum Target {
     Crumb(usize),
     /// 状态栏右侧的一项。
     Status(crate::app::StatusItem),
+    /// 状态栏中被截短的消息：悬停时提示全文，点击时不做任何操作。
+    StatusMessage,
     /// 顶栏空白处，按下后拖动窗口。
     TitleBar,
     /// 应用绘制的标题栏上的窗口按钮。

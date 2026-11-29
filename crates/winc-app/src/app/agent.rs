@@ -46,7 +46,55 @@ mod transcript;
 pub(crate) use panel::*;
 pub(crate) use transcript::*;
 
+/// Background events sent back to the window event loop by the Agent subsystem.
+#[derive(Debug)]
+pub(crate) enum AgentEvent {
+    /// A batch of provider events is ready.
+    Batch,
+    /// Validated a project-local path from an Agent reply.
+    Path(PathBuf, Option<PathBuf>, Link, bool),
+    /// Background Git worktree listing or creation for the Agent panel completed.
+    Worktrees,
+    /// Background revert of Agent-modified files completed.
+    Reverted {
+        root: PathBuf,
+        turn: Option<TurnKey>,
+        reverted: Vec<PathBuf>,
+        failed: Vec<String>,
+        backup: Option<String>,
+    },
+    /// Background pre-turn checkpoint snapshot completed for an Agent turn.
+    Checkpoint(PathBuf, TurnKey, TurnCheckpoint),
+}
+
 impl App {
+    pub(in crate::app) fn on_agent_event(&mut self, event: AgentEvent) {
+        match event {
+            AgentEvent::Batch => self.poll_agent(),
+            AgentEvent::Path(root, real, link, diff) => {
+                self.finish_agent_link(root, real, link, diff);
+            }
+            AgentEvent::Worktrees => self.poll_agent_worktrees(),
+            AgentEvent::Reverted {
+                root,
+                turn,
+                reverted,
+                failed,
+                backup,
+            } => self.finish_agent_revert(root, turn, reverted, failed, backup),
+            AgentEvent::Checkpoint(root, turn, checkpoint) => {
+                self.store_agent_checkpoint(root, turn, checkpoint);
+            }
+        }
+    }
+
+    pub(in crate::app) fn on_agent_finished(&mut self, event: AgentEvent) {
+        match event {
+            AgentEvent::Worktrees => self.poll_agent_worktrees(),
+            other => debug_assert!(false, "{other:?} 不是后台任务做完的事件"),
+        }
+    }
+
     pub(crate) fn agent_enabled(&self) -> bool {
         self.config.agent_enabled.unwrap_or(true)
     }
@@ -210,7 +258,7 @@ impl App {
         panel.error = None;
         if let Some(proxy) = self.link.proxy.clone() {
             let wake = move || {
-                let _ = proxy.send_event(UserEvent::Agent);
+                let _ = proxy.send_event(UserEvent::Agent(AgentEvent::Batch));
             };
             let connection = panel.backend.connect(root, standalone, executable, wake);
             match connection {
@@ -714,9 +762,7 @@ impl App {
         self.focus_agent_pane_at(x, y);
         let rects = self.agent_rects();
         if rects.divider.contains(x, y) {
-            self.pointer.drag = Drag::AgentDivider {
-                grab: x - rects.body.x,
-            };
+            self.pointer.drag = Drag::AgentDivider(x - rects.body.x);
             return true;
         }
         if !rects.body.contains(x, y)
@@ -1242,7 +1288,7 @@ impl App {
             return;
         }
         let sender = self.agent_worktrees.sender.clone();
-        self.spawn_git(UserEvent::AgentWorktrees, move |tool| {
+        self.spawn_git(UserEvent::Agent(AgentEvent::Worktrees), move |tool| {
             let worktrees = match tool {
                 Ok(git) if git.reaches(&repo) => {
                     let cancel = winc_editor::format::Cancel::default();
@@ -1292,7 +1338,7 @@ impl App {
         let worktree_root = self.config.git_worktree_root.clone();
         let copy_globs = self.config.git_worktree_copy.clone();
         let trusted_fp = self.state.trusted_repo(&repo);
-        self.spawn_git(UserEvent::AgentWorktrees, move |tool| {
+        self.spawn_git(UserEvent::Agent(AgentEvent::Worktrees), move |tool| {
             let result = (|| -> Result<(PathBuf, Vec<winc_editor::git::Worktree>), String> {
                 let git = tool.map_err(|e| e.to_string())?;
                 if !git.reaches(&repo) {

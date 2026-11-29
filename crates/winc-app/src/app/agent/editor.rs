@@ -347,7 +347,12 @@ impl App {
             return;
         };
         winc_editor::background::spawn_blocking(move || {
-            let _ = proxy.send_event(UserEvent::AgentPath(root, secure_path(path), link, diff));
+            let _ = proxy.send_event(UserEvent::Agent(AgentEvent::Path(
+                root,
+                secure_path(path),
+                link,
+                diff,
+            )));
         });
     }
 

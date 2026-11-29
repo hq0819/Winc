@@ -43,6 +43,26 @@ const FOLLOW_MAX_SPEED: f32 = 720.0;
 const FOLLOW_CATCHUP_GAIN: f32 = 3.0;
 const FOLLOW_MAX_CARDS_GAP: usize = 16;
 
+/// Returns the status-bar entry tooltip for the Agent sidebar button.
+pub(in crate::view) fn entry_tooltip(app: &App) -> Option<(Rect, String)> {
+    let rect = app
+        .hits
+        .status
+        .iter()
+        .find(|(_, i)| *i == crate::app::StatusItem::Agent)?
+        .0;
+    let open = app.agent.as_ref().is_some_and(|panel| panel.shown);
+    let label = if open {
+        t!("agent-toggle-close", name = app.agent_name())
+    } else {
+        t!("agent-toggle-open").to_owned()
+    };
+    Some((
+        rect,
+        crate::layout::with_key(&label, Some(crate::keymap::Action::ToggleAgent)),
+    ))
+}
+
 /// Returns the highlighted drop target rectangle inside the Agent sidebar when dragging files over it.
 pub(in crate::view) fn drop_rect(app: &App, mx: f32, my: f32) -> Option<Rect> {
     if app.file_hover() != Some(&crate::app::DropZone::Agent)
@@ -248,7 +268,7 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
     if area.w <= 0.0 || area.h <= 0.0 {
         return;
     }
-    let p = app.palette;
+    let p = app.palette.clone();
     frame.rect(area, p.editor_bg);
     if area.h < 110.0 {
         panel.field.view.area = Rect::default();
@@ -343,7 +363,7 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
                     TREE_ROW,
                 );
                 let hovered = app.cursor_inside() && row.contains(x, y);
-                draw_button(frame, p, row, popup, hovered, is_selected);
+                draw_button(frame, &p, row, popup, hovered, is_selected);
                 let inner = row.inset(SIDEBAR_GAP, 0.0);
                 if let Some(desc) = description {
                     let label_w = frame
@@ -444,7 +464,7 @@ fn draw_empty_chat(app: &App, frame: &mut Frame<'_>, area: Rect, backend: Backen
     if area.h < 110.0 {
         return;
     }
-    let p = app.palette;
+    let p = &*app.palette;
     let top = area.y + (area.h * 0.25).min(130.0);
     let center = area.x + area.w / 2.0;
     if backend == Backend::Codex {
@@ -555,7 +575,7 @@ fn draw_catalog(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect)
 pub(crate) struct CardLayout {
     width: f32,
     size: f32,
-    palette: &'static crate::theme::Palette,
+    palette: std::sync::Arc<crate::theme::Palette>,
     expanded: bool,
     body: Body,
 }
@@ -700,7 +720,7 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
     let same_geometry = layout.is_some_and(|layout| {
         layout.width == width
             && layout.size == app.fonts.ui
-            && std::ptr::eq(layout.palette, app.palette)
+            && std::sync::Arc::ptr_eq(&layout.palette, &app.palette)
     });
     if same_geometry && !card.dirty && layout.is_some_and(|layout| layout.expanded == card.expanded)
     {
@@ -788,7 +808,7 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
     card.layout = Some(CardLayout {
         width,
         size: app.fonts.ui,
-        palette: app.palette,
+        palette: app.palette.clone(),
         expanded: card.expanded,
         body,
     });
@@ -981,7 +1001,7 @@ impl Actions<'_, '_, '_> {
                 | Hit::ChooseEffort(_)
                 | Hit::Complete(_)
         );
-        let p = self.app.palette;
+        let p = self.app.palette.clone();
         let (x, y) = self.app.mouse();
         let hovered = enabled && area.contains(x, y);
         if emphasized && !left
@@ -1003,7 +1023,7 @@ impl Actions<'_, '_, '_> {
             );
             draw_action_button(self.app, self.frame, area, &label, role, enabled, hovered);
         } else {
-            draw_button(self.frame, p, area, area, hovered, emphasized);
+            draw_button(self.frame, &p, area, area, hovered, emphasized);
             let text = area.inset(SIDEBAR_LIST_GAP, 0.0);
             let label = ellipsize(self.frame, label, self.app.fonts.ui_small, text.w);
             let at = if left {

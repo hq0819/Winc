@@ -19,6 +19,8 @@ pub struct Hits {
     pub(crate) long_lines: Vec<(Rect, usize)>,
     /// 提交视图中的可点击区域，绘制时更新。
     pub(crate) commit: Vec<(Rect, CommitTarget)>,
+    /// 侧栏搜索空状态中「打开目录」按钮的位置。
+    pub(crate) search_open_folder: Option<Rect>,
     /// 冲突卡片及其按钮的位置，绘制时记录；当前文档没有冲突时为 `None`。
     pub(crate) conflict_card: Option<(Rect, Vec<(Rect, ConflictAction)>)>,
     /// 侧栏标题行项目名的可点击区域，绘制时填入。
@@ -61,10 +63,11 @@ pub struct Hits {
     pub(crate) changes: Vec<(Rect, ChangeTarget)>,
     /// 卡片的位置，绘制时更新；点击卡片外部时关闭卡片。
     pub(crate) changes_card: Option<Rect>,
-    /// 提示条的位置，绘制时记录；提示条浮在编辑区上方，点击、悬停和右键都不穿透到下方的文字。
-    pub(crate) notice_card: Option<Rect>,
-    /// 提示条上按钮的位置，绘制时记录。
-    pub(crate) notice_button: Option<Rect>,
+    /// 各条提示及其按钮的位置，绘制时记录；提示条浮在编辑区上方，点击、悬停和右键不穿透到
+    /// 下方的文字。
+    pub(crate) notices: Vec<crate::app::NoticeHit>,
+    /// 状态栏中被截短的消息的位置，悬停时提示全文；消息完整显示时为 `None`。
+    pub(crate) status_message: Option<Rect>,
     /// 跳转条或 Vim 命令行的位置，绘制时记录。跳转条按前台的布局只绘制一次，其他窗格不能按
     /// 自身的编辑区推算它的位置。
     pub(crate) prompt_bar: Option<Rect>,
@@ -140,6 +143,7 @@ impl Hits {
             folded,
             long_lines,
             commit,
+            search_open_folder,
             conflict_card,
             project,
             diff,
@@ -160,8 +164,8 @@ impl Hits {
             combined,
             changes,
             changes_card,
-            notice_card,
-            notice_button,
+            notices,
+            status_message,
             prompt_bar,
             markdown_links,
             markdown_images,
@@ -198,6 +202,7 @@ impl Hits {
         folded.clear();
         long_lines.clear();
         commit.clear();
+        *search_open_folder = None;
         *conflict_card = None;
         *project = Rect::default();
         diff.clear();
@@ -218,8 +223,8 @@ impl Hits {
         combined.clear();
         changes.clear();
         *changes_card = None;
-        *notice_card = None;
-        *notice_button = None;
+        notices.clear();
+        *status_message = None;
         *prompt_bar = None;
         markdown_links.clear();
         markdown_images.clear();
