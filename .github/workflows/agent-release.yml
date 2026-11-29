@@ -64,11 +64,12 @@ jobs:
           $stage = Join-Path $env:RUNNER_TEMP "stage-windows-x64"
           $archive = Join-Path $env:RUNNER_TEMP "Winc-Agent-$label-windows-x64-portable.zip"
           New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage "data") | Out-Null
+          Copy-Item release/windows/portable-data-readme.txt -Destination (Join-Path $stage "data/README.txt")
           Copy-Item target/release/winc.exe, target/release/winc-pty.exe, target/release/conpty.dll, target/release/OpenConsole.exe, LICENSE, NOTICE -Destination $stage
           Compress-Archive -Path "$stage/*" -DestinationPath $archive -Force
           "ARCHIVE=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: agent-release-windows-x64
           path: ${{ env.ARCHIVE }}
@@ -112,7 +113,7 @@ jobs:
           tar -C "$stage" -czf "$archive" .
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: agent-release-macos-arm64
           path: ${{ env.ARCHIVE }}
@@ -156,13 +157,13 @@ jobs:
           tar -C "$stage" -czf "$archive" .
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: agent-release-linux-x64
           path: ${{ env.ARCHIVE }}
 
   publish:
-    name: Assemble draft release
+    name: Publish release
     needs: [windows-x64, macos-arm64, linux-x64]
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'agent-v')
     runs-on: ubuntu-24.04
@@ -175,7 +176,7 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate checksums and create draft release
+      - name: Generate checksums and publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -184,15 +185,15 @@ jobs:
           set -euo pipefail
           cd release-assets
           sha256sum Winc-Agent-* | sort -k2 > SHA256SUMS
-          notes=$(cat <<EOF
-          GPL-3.0-or-later derivative build of [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) with the native Agent sidebar (Codex / Claude / Antigravity).
+          notes=$(cat <<'EOF'
+          AI-first, ultra-lightweight human-in-the-loop editor based on [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) (`GPL-3.0-or-later`), featuring the native Agent sidebar (**Codex** / **Claude** / **Antigravity**), split dual-pane sessions, Git worktree switching, per-turn Revert checkpoints, and native side-by-side Git Diff review.
 
-          - Official in-app auto-updates (\`WINC_UPDATE_CHANNELS\` / \`WINC_UPDATE_PUBLIC_KEY\` / Sparkle) are intentionally disabled in this build so official upstream releases do not overwrite the Agent sidebar build.
-          - Verify downloads with \`SHA256SUMS\`.
+          - Official `winc.si` in-app auto-updates (`WINC_UPDATE_CHANNELS` / `WINC_UPDATE_PUBLIC_KEY` / Sparkle) are intentionally disabled so upstream releases never overwrite Winc Agent builds.
+          - Verify downloads with `SHA256SUMS`.
           EOF
           )
           if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
             echo "Release $TAG already exists; refusing to overwrite." >&2
             exit 1
           fi
-          gh release create "$TAG" --repo "$GH_REPO" --draft --title "Winc Agent $TAG" --notes "$notes" Winc-Agent-* SHA256SUMS
+          gh release create "$TAG" --repo "$GH_REPO" --title "Winc Agent $TAG" --notes "$notes" Winc-Agent-* SHA256SUMS
