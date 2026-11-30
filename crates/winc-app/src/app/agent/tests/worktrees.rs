@@ -1,5 +1,29 @@
 use super::*;
 
+#[test]
+fn quitting_with_a_parked_agent_task_requires_confirmation() {
+    use winit::keyboard::{Key, NamedKey};
+
+    let (mut app, turn) = test_panel(1);
+    app.config.confirm_close = Some(false);
+    let panel = app.agent.as_mut().unwrap();
+    panel.conversations.get_mut(&turn.session).unwrap().running = Some(turn.clone());
+    let context = app.take_agent_context();
+    let root = PathBuf::from("parked");
+    app.park_agent_context(root.clone(), context);
+
+    assert!(app.asks_before_quit());
+    app.ask_quit();
+    assert!(app.quit_pending() && !app.closing.quit_requested);
+    assert!(app.alert_key(&Key::Named(NamedKey::Escape), false));
+    assert!(!app.quit_pending() && !app.closing.quit_requested);
+    assert!(app.agent_busy_on_quit());
+
+    app.ask_quit();
+    assert!(app.alert_key(&Key::Named(NamedKey::Enter), false));
+    assert!(app.closing.quit_requested);
+}
+
 /// 停放工作树时，空闲 Agent 的连接立即释放；正在执行的任务保留连接直到结束。
 #[test]
 fn parking_worktrees_keeps_idle_agent_processes_during_the_grace_period() {
@@ -365,7 +389,7 @@ fn agent_worktree_selector_switches_the_whole_window() {
 }
 
 #[test]
-fn worktree_create_creates_real_git_worktree_and_switches_agent_to_it() {
+fn worktree_create_switches_to_new_git_worktree_while_local_turn_runs() {
     let base = test_temp_dir("agent-wt-create");
     let repo = base.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -400,7 +424,27 @@ fn worktree_create_creates_real_git_worktree_and_switches_agent_to_it() {
     assert!(app.agent.as_ref().unwrap().has_git_worktree_control());
     assert_eq!(app.agent.as_ref().unwrap().selected_worktree, None);
 
-    app.create_agent_worktree();
+    let turn = TurnKey {
+        session: "active-local".into(),
+        turn: "t1".into(),
+    };
+    let panel = app.agent.as_mut().unwrap();
+    let (provider, ..) = RecordingProvider::new();
+    panel.provider = Some(Box::new(provider));
+    panel.conversations.insert(
+        turn.session.clone(),
+        Conversation::new(Session {
+            id: turn.session.clone(),
+            cwd: editor_root.clone(),
+            title: String::new(),
+            model: None,
+            effort: None,
+        }),
+    );
+    panel.select(turn.session.clone());
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    panel.worktree_open = true;
+    click_hit(&mut app, |hit| matches!(hit, Hit::CreateWorktree));
     let panel = app.agent.as_ref().unwrap();
     assert!(!panel.worktree_creating);
     let created = app
@@ -414,6 +458,18 @@ fn worktree_create_creates_real_git_worktree_and_switches_agent_to_it() {
     assert_eq!(panel.root.as_ref(), Some(&created));
     assert_eq!(app.editor.root(), Some(created.as_path()));
     assert!(panel.worktrees.len() >= 2);
+    assert!(
+        app.worktree_agents
+            .get(&editor_root)
+            .and_then(|context| context.primary.as_deref())
+            .is_some_and(|parked| {
+                parked.provider.is_some()
+                    && parked
+                        .conversations
+                        .get(&turn.session)
+                        .is_some_and(|session| session.running.as_ref() == Some(&turn))
+            })
+    );
 
     let _ = std::fs::remove_dir_all(&base);
 }

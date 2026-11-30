@@ -329,9 +329,15 @@ impl App {
             });
 
             let windows = proxy.clone();
-            crate::macos::add_window_menus(move || {
-                let _ = windows.send_event(UserEvent::NewWindow);
-            });
+            let cycle = proxy.clone();
+            crate::macos::add_window_menus(
+                move || {
+                    let _ = windows.send_event(UserEvent::NewWindow);
+                },
+                move || {
+                    let _ = cycle.send_event(UserEvent::CycleProjectWindows);
+                },
+            );
 
             let reopen = proxy.clone();
             crate::macos::on_reopen(move || {

@@ -37,8 +37,6 @@ const CODE_PAD_X: f32 = 12.0;
 const CODE_PAD_Y: f32 = 10.0;
 /// 行内代码圆角半径（逻辑像素）。
 const INLINE_CODE_RADIUS: f32 = 4.0;
-/// 查找 emoji 序列起点时的最大回溯字符数。
-const SEQUENCE_LOOKBACK: usize = 16;
 
 /// 一个排好版的顶层 Markdown 块及其在消息卡片中的纵向偏移。
 pub(super) struct RichBlock {

@@ -397,7 +397,7 @@ fn the_project_name_stays_the_folder_with_several_repositories() {
     app.git_switch_repository(index);
     app.git_refresh();
     assert!(app.git.main_worktree().is_some());
-    assert_eq!(app.project_name(), Some(folder));
+    assert_eq!(app.project_name().as_deref(), Some(folder.as_str()));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

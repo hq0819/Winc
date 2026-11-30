@@ -293,6 +293,7 @@ impl App {
             Target::Splitter => Hover::Splitter,
             Target::TreeTool(tool) => Hover::TreeTool(tool),
             Target::ProjectName => Hover::ProjectName,
+            Target::ProjectWindow(key) => Hover::ProjectWindow(key),
             Target::SidebarButton => Hover::SidebarButton,
             Target::NewTab => Hover::NewTab,
             Target::TabList => Hover::TabList,
@@ -500,6 +501,11 @@ impl App {
         let over_row = self.over_tree_overflow_row(y);
         if self.on_sidebar_splitter(x, y) {
             return Target::Splitter;
+        }
+        if l.project_windows.contains(x, y) {
+            return self
+                .project_window_at(x, y)
+                .map_or(Target::Blocked, Target::ProjectWindow);
         }
         if let Some(tool) = hit(&self.hits.tree_tools, x, y) {
             return Target::TreeTool(tool);
@@ -1324,6 +1330,7 @@ pub(super) enum Target {
     Splitter,
     TreeTool(crate::layout::TreeTool),
     ProjectName,
+    ProjectWindow(crate::winc::WindowKey),
     SidebarButton,
     NewTab,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。

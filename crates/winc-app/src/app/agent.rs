@@ -145,6 +145,24 @@ impl WorktreeAgentContext {
 }
 
 impl App {
+    /// 当前面板和后台工作树中是否有尚未结束的 Agent 操作。
+    pub(in crate::app) fn agent_busy_on_quit(&self) -> bool {
+        self.agent
+            .iter()
+            .chain(
+                self.worktree_agents
+                    .values()
+                    .filter_map(|context| context.primary.as_ref()),
+            )
+            .any(|panel| {
+                panel.has_active_task()
+                    || panel
+                        .parked_backends
+                        .values()
+                        .any(|parked| parked.has_active_task())
+            })
+    }
+
     /// 让 Agent 审阅锁跟随侧边栏的显示状态。
     ///
     /// 复用编辑器已有的全局只读能力，不向 `winc-editor` 引入 Agent 专属状态。
@@ -368,6 +386,16 @@ impl App {
             let _ = std::thread::Builder::new()
                 .name("agent-notification".into())
                 .spawn(move || {
+                    #[cfg(target_os = "macos")]
+                    {
+                        // Register the sender before show() can look for the "use_default" app.
+                        static REGISTERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                        if !*REGISTERED
+                            .get_or_init(|| notify_rust::set_application("com.deeix.winc").is_ok())
+                        {
+                            return;
+                        }
+                    }
                     let Ok(handle) = notify_rust::Notification::new()
                         .appname("Winc")
                         .summary(&title)
@@ -1339,6 +1367,16 @@ impl App {
                     self.refresh_agent_worktrees();
                 }
                 Hit::SelectWorktree(target) => self.choose_agent_worktree(target),
+                Hit::WorkspaceTab(path) => {
+                    if !self
+                        .editor
+                        .root()
+                        .is_some_and(|root| winc_editor::same_folder(root, &path))
+                    {
+                        self.switch_worktree(&path);
+                    }
+                }
+                Hit::CloseWorkspace(path) => self.close_workspace(&path),
                 Hit::CreateWorktree => self.create_agent_worktree(),
                 Hit::ElicitSelect(field, value) => {
                     if let Some(elicit) = panel.elicitation_mut() {
@@ -1633,10 +1671,6 @@ impl App {
             return;
         };
         if panel.worktree_creating {
-            return;
-        }
-        if panel.any_active() {
-            self.flash(t!("agent-worktree-busy"));
             return;
         }
         let Some(repo) = panel.git_repo.clone() else {

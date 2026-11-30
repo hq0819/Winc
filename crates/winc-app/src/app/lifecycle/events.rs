@@ -585,6 +585,7 @@ impl App {
                     self.request_close(request);
                 }
             }
+            UserEvent::AgentQuit(ok) => self.agent_quit_confirmed(ok),
             UserEvent::CloseConfirmed(ok) => self.close_confirmed(ok),
             UserEvent::StateStored(request, state) => self.state_stored(request, *state),
             UserEvent::LatexRc(approved) => {
@@ -606,6 +607,8 @@ impl App {
             UserEvent::Overwrite(id, choice) => self.answer_overwrite(id, choice),
             UserEvent::FolderItem(path) => self.open_path(&path),
             UserEvent::NewWindow => self.new_window(None),
+            #[cfg(target_os = "macos")]
+            UserEvent::CycleProjectWindows => _ = self.cycle_project_windows(),
             // 提示框对应的窗口可能已经关闭：找不到目标窗口时不打开。
             UserEvent::FocusFolder(path) => _ = self.focus_window_with(&path),
             // 应用层在将事件分发给窗口之前已处理。
@@ -940,12 +943,13 @@ impl App {
     }
 
     /// 退出前是否需要询问用户：开了关闭前确认，存在退出时不会写入备份的未保存文档
-    /// （[`App::kept_on_quit`]），或终端中有程序在运行（[`App::terminal_busy`]）。
+    /// （[`App::kept_on_quit`]），或有 Agent 任务、终端程序在运行。
     ///
     /// macOS 上为假时 `⌘Q`、注销和关机直接退出，退出前在 [`App::prepare_exit`] 中写入备份；为真时
     /// 取消本次退出，回到事件循环询问，注销和关机也随之中断。
     pub(crate) fn asks_before_quit(&self) -> bool {
         self.config.confirm_close == Some(true)
+            || self.agent_busy_on_quit()
             || self.terminal_busy()
             || !self.unsaved_on_quit().is_empty()
     }

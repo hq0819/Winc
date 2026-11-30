@@ -1119,3 +1119,120 @@ fn renders_streamed_code_and_exposes_approval_actions() {
     );
 }
 pub(crate) const RICH: &str = "# 项目概览\n\n中英文 **mixed** with `inline code` and [src/main.rs:12](src/main.rs#L12).\n\n> 原生 Markdown 排版\n\n1. 读取文件\n2. Review changes\n\n| Category | Verification | Notes |\n| --- | --- | --- |\n| Markdown | 通过 | Progress and references |\n| Tool output | In progress | Folded by default |\n\n```rust\nfn main() { println!(\"你好\"); }\n```";
+
+#[test]
+fn mixed_chinese_markdown_keeps_short_code_and_closing_punctuation_together() {
+    let (mut app, turn) = test_panel(0);
+    let source = "在 TUI 里切换 Build/Plan，本质是**给当前会话换一个 agent**，从而换一套 system prompt 和权限规则。没选 agent 时回退到`build`（源码和文档都明确：`default_agent` 不合法时用`build`）。子 agent 用的是**自己的权限**，不是父 agent 权限的子集。";
+    app.agent.as_mut().unwrap().event(Event::Delta(
+        turn,
+        "mixed-markdown".into(),
+        DeltaKind::Message,
+        source.into(),
+    ));
+    for width in [280.0, 400.0, 600.0] {
+        app.agent.as_mut().unwrap().width = width;
+        if std::env::var_os("WINC_SNAPSHOT_DIR").is_some() {
+            crate::app::snapshot::shoot(&mut app, &format!("agent-mixed-markdown-{width}"));
+        } else {
+            paint(&mut app);
+        }
+        let panel = app.agent.as_ref().unwrap();
+        let layout = panel.current().unwrap().transcript.cards[0]
+            .layout
+            .as_ref()
+            .unwrap();
+        let spans: Vec<_> = panel
+            .text_hits
+            .iter()
+            .filter(|hit| hit.point.section == 0)
+            .map(|hit| {
+                let text = layout.selected_text(TextSelection {
+                    card: hit.card,
+                    anchor: hit.point,
+                    head: TextPoint {
+                        offset: hit.point.offset + hit.advances.len(),
+                        ..hit.point
+                    },
+                });
+                (text, hit)
+            })
+            .collect();
+        assert!(spans.iter().any(|(text, _)| text == "default_agent"));
+        let (_, punctuation) = spans
+            .iter()
+            .find(|(text, _)| text.starts_with("）。"))
+            .unwrap();
+        let (_, code) = spans
+            .iter()
+            .rev()
+            .find(|(text, _)| text == "build")
+            .unwrap();
+        assert!((punctuation.rect.y - code.rect.y).abs() < code.rect.h * 0.5);
+        let code_end = code.x + code.advances.iter().sum::<f32>();
+        assert!(punctuation.x - code_end >= 4.0);
+    }
+}
+
+#[test]
+fn collapsing_process_keeps_the_final_reply_clear_and_bottom_aligned() {
+    let (mut app, turn) = test_panel(0);
+    app.config.ui_animations = Some(true);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    panel.event(Event::Delta(
+        turn.clone(),
+        "progress".into(),
+        DeltaKind::Commentary,
+        "Checking the files.\n\n".repeat(140),
+    ));
+    panel.event(Event::Delta(
+        turn.clone(),
+        "final".into(),
+        DeltaKind::Message,
+        "Final **result** with `inline code`.\n\nAll checks complete.".into(),
+    ));
+    paint(&mut app);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnEnded(turn, TurnStatus::Completed));
+    let chat = panel.transcript().unwrap();
+    chat.layout_processes(true, true);
+    assert!(chat.process_animating);
+    let process = chat.first;
+    let reply = process + 1;
+
+    let mut reply_top: Option<f32> = None;
+    for time in [PROCESS_COLLAPSE / 4, PROCESS_COLLAPSE / 2] {
+        let chat = app.agent.as_mut().unwrap().transcript().unwrap();
+        chat.cards[0].process_collapse = Some(super::super::animation::Clock::stopped(
+            PROCESS_COLLAPSE,
+            time,
+        ));
+        // A pending follow position from streaming must not compete with the collapse.
+        chat.follow_smooth = true;
+        chat.follow_pos = Some((process, 0.0));
+        paint(&mut app);
+
+        let panel = app.agent.as_mut().unwrap();
+        let top = panel
+            .text_hits
+            .iter()
+            .filter(|hit| hit.card == reply)
+            .map(|hit| hit.rect.y)
+            .reduce(f32::min)
+            .expect("final reply stays visible during collapse");
+        assert!(panel.text_hits.iter().any(|hit| hit.card == process));
+        assert!(
+            panel
+                .text_hits
+                .iter()
+                .filter(|hit| hit.card == process)
+                .all(|hit| hit.rect.bottom() + 1.0 <= top)
+        );
+        if let Some(previous) = reply_top {
+            assert!((top - previous).abs() < 1.0);
+        }
+        reply_top = Some(top);
+        assert!(!panel.transcript().unwrap().follow_animating);
+    }
+}

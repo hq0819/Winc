@@ -368,6 +368,9 @@ impl App {
             });
         }
         self.editor.workspace = None;
+        // 目录关掉了，为它的各个工作区保留的编辑现场和 Agent 现场也不再需要。
+        self.worktree_contexts.clear();
+        self.worktree_agents.clear();
         self.disk.restoring = None;
         // 标签都关了，没有要备份的：放开这个目录的备份锁（见 `release_folder_lock`）。
         self.release_folder_lock();

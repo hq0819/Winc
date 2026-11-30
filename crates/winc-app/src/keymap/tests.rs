@@ -794,7 +794,7 @@ fn idea_key_labels_per_system() {
     assert_eq!(label(Os::Mac, Action::ExpandSelection), ["⌥↑"]);
     assert_eq!(label(Os::Windows, Action::ExpandSelection), ["Ctrl+W"]);
     assert_eq!(label(Os::Mac, Action::ShowCommit), ["⌘K"]);
-    assert_eq!(label(Os::Mac, Action::GitShowLog), ["⌘9"]);
+    assert_eq!(label(Os::Mac, Action::GitShowLog), ["⌥⌘9", "⌘9"]);
     assert_eq!(label(Os::Windows, Action::GitShowLog), ["Alt+9"]);
     assert_eq!(label(Os::Mac, Action::ToggleTerminal), ["⌥F12"]);
     assert_eq!(label(Os::Windows, Action::CloseTab), ["Ctrl+F4"]);

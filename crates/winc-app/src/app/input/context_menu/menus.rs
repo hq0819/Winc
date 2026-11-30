@@ -290,6 +290,19 @@ pub fn tab_menu(
     ]
 }
 
+/// Agent 顶部工作区标签的重命名和关闭菜单。
+pub fn workspace_tab_menu(count: usize) -> Vec<MenuEntry> {
+    use MenuCommand::*;
+    use MenuEntry::Item;
+
+    vec![
+        Item(RenameWorkspace, true),
+        MenuEntry::Separator,
+        Item(CloseWorkspace, true),
+        Item(CloseOtherWorkspaces, count > 1),
+    ]
+}
+
 /// 提交菜单里哪些操作可用。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommitActions {

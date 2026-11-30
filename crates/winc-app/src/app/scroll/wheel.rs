@@ -177,6 +177,14 @@ impl App {
             self.pace_wheel_frame();
             return;
         }
+        let (x, y) = self.pointer.mouse;
+        if self.layout.project_windows.contains(x, y) && !self.covered_by_overlay(x, y) {
+            self.scroll_project_windows(-dy);
+            self.refresh_pointer_hover();
+            self.request_redraw();
+            self.pace_wheel_frame();
+            return;
+        }
         let line = matches!(delta, MouseScrollDelta::LineDelta(..));
         if !line {
             self.scroll.wheel.input_at = Some(Instant::now());

@@ -4,9 +4,9 @@
 //! `TreeState::drag`）、工具栏收起（`tool_fold`）、两个文件的比较（`compare`）、
 //! 监视磁盘变化（`watch`）、打开与保存（`loading`、`files`、`background_save`）、
 //! 标签切换与拖动（`tab_drag`）、按最近使用切换标签页（`tab_switch`）、快速打开（`picker`）、
-//! 最近打开的目录（`recent`）、全局搜索（`global`）、在文件中查找的对话框（`search_dialog`）
-//! 和拖入文件（`file_drop`）。文件视图中的 Git 工作区切换及每个 worktree 的编辑现场在
-//! `worktree`。
+//! 最近打开的目录（`recent`）、全局搜索（`global`）、在文件中查找的对话框（`search_dialog`）、
+//! 拖入文件（`file_drop`）和文件树与大纲之间的已打开项目列表（`project_windows`）。文件视图中的
+//! Git 工作区切换及每个 worktree 的编辑现场在 `worktree`。
 
 use super::*;
 
@@ -26,6 +26,7 @@ pub(crate) mod panes;
 pub(crate) mod picker;
 pub(super) mod places;
 pub(crate) mod project;
+pub(crate) mod project_windows;
 pub(super) mod recent;
 pub(crate) mod search_dialog;
 pub(super) mod session;
@@ -49,6 +50,7 @@ pub struct Sidebar {
     pub(crate) view: SidebarView,
     /// 切换侧栏视图时，视图切换器中选中的一段从上一个视图滑入：记录上一个视图和动画时钟。
     pub(crate) view_slide: Option<(SidebarView, crate::app::animation::Clock)>,
+    pub(crate) project_scroll: f32,
 }
 
 impl Default for Sidebar {
@@ -59,6 +61,7 @@ impl Default for Sidebar {
             motion: None,
             view: SidebarView::Files,
             view_slide: None,
+            project_scroll: 0.0,
         }
     }
 }

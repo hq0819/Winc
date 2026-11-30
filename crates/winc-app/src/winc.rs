@@ -94,6 +94,7 @@ pub enum Request {
     RestoreWindow(PathBuf),
     /// 把这个窗口切到前台（它开着要打开的目录）。
     Focus(WindowKey),
+    CycleProjectWindows,
     /// 文件或目录从 `.0` 移到了 `.1`（在一个窗口剪切、到另一个窗口粘贴）：各窗口里打开的
     /// 文件、最近的文件、文件树跟着更新。
     Moved(PathBuf, PathBuf),
@@ -166,6 +167,7 @@ impl RemoteCopy {
 pub struct Shared {
     /// 各窗口打开的目录；每处理完一个事件刷新一次。
     roots: RefCell<Vec<(WindowKey, PathBuf)>>,
+    pub(crate) projects: RefCell<Vec<ProjectWindow>>,
     /// 窗口的个数（含关着、等着从程序坞叫回来的窗口）。
     count: Cell<usize>,
     requests: RefCell<Vec<Request>>,
@@ -201,6 +203,13 @@ pub struct Shared {
     /// 测试中代替系统的查询：光标下最上层的窗口；为 `None` 时照常查询（测试中没有系统窗口）。
     #[cfg(test)]
     pub cursor_window: Cell<Option<WindowKey>>,
+}
+
+#[derive(Debug)]
+pub(crate) struct ProjectWindow {
+    pub(crate) key: WindowKey,
+    pub(crate) name: String,
+    pub(crate) root: PathBuf,
 }
 
 /// 返回 `path` 解开符号链接后的路径。路径不存在时（例如 `winc 新目录/新文件.txt`）解开最近
@@ -356,6 +365,8 @@ pub struct Winc {
     active: Option<WindowKey>,
     /// 窗口成为当前窗口的次数，用作 [`Slot::active_at`] 的序号。
     activations: u64,
+    /// 连续切换时固定首次按键看到的访问顺序。
+    project_cycle: Vec<WindowKey>,
     /// 下一个窗口的编号（[`WindowKey`] 的序号，从 0 起递增）。
     next_key: u32,
     /// 各窗口共用的状态，每个 [`App`] 都持有同一个副本的引用。
@@ -389,6 +400,7 @@ impl Winc {
             windows: Vec::new(),
             active: None,
             activations: 0,
+            project_cycle: Vec::new(),
             next_key: 0,
             shared: Rc::default(),
             template,
@@ -509,10 +521,41 @@ impl Winc {
 
     /// 把 `key` 设为当前窗口，并记下这次成为当前窗口的序号。
     fn activate(&mut self, key: WindowKey) {
+        if self.active != Some(key) {
+            self.project_cycle.clear();
+        }
         self.active = Some(key);
         self.activations += 1;
         if let Some(slot) = self.windows.iter_mut().find(|slot| slot.key == key) {
             slot.active_at = self.activations;
+        }
+    }
+
+    fn cycle_project_windows(&mut self) {
+        let mut cycle = std::mem::take(&mut self.project_cycle);
+        if cycle.is_empty() {
+            let projects = self.shared.projects.borrow();
+            let mut slots: Vec<_> = self
+                .windows
+                .iter()
+                .filter(|slot| projects.iter().any(|project| project.key == slot.key))
+                .collect();
+            slots.sort_by_key(|slot| std::cmp::Reverse(slot.active_at));
+            cycle.extend(slots.into_iter().map(|slot| slot.key));
+        }
+        if !cycle.is_empty() {
+            let next = self
+                .active_key()
+                .and_then(|active| cycle.iter().position(|&key| key == active))
+                .map_or(0, |index| (index + 1) % cycle.len());
+            let key = cycle[next];
+            if Some(key) != self.active_key()
+                && let Some(app) = self.by_key(key)
+            {
+                app.raise();
+                self.activate(key);
+            }
+            self.project_cycle = cycle;
         }
     }
 
@@ -769,6 +812,39 @@ impl Winc {
             let fresh = roots().map(|(key, root)| (key, root.to_path_buf()));
             *self.shared.roots.borrow_mut() = fresh.collect();
         }
+        let projects = || {
+            self.windows.iter().filter_map(|slot| {
+                let app = &slot.app;
+                if app.window.hidden {
+                    return None;
+                }
+                Some((slot.key, app.editor.root()?, app.project_name()?))
+            })
+        };
+        let same = {
+            let known = self.shared.projects.borrow();
+            known.len() == projects().count()
+                && known
+                    .iter()
+                    .zip(projects())
+                    .all(|(project, (key, root, name))| {
+                        project.key == key && project.root == root && project.name == name
+                    })
+        };
+        if !same {
+            *self.shared.projects.borrow_mut() = projects()
+                .map(|(key, root, name)| ProjectWindow {
+                    key,
+                    name: name.into_owned(),
+                    root: root.to_path_buf(),
+                })
+                .collect();
+            self.project_cycle.clear();
+            for slot in &mut self.windows {
+                slot.app.relayout();
+                slot.app.request_redraw();
+            }
+        }
     }
 
     /// 在处理完事件后执行窗口记录的请求；返回 `true` 时结束事件循环。
@@ -795,9 +871,11 @@ impl Winc {
                     Request::Focus(key) => {
                         if let Some(app) = self.by_key(key) {
                             app.raise();
+                            self.activate(key);
+                            self.project_cycle.clear();
                         }
-                        self.activate(key);
                     }
+                    Request::CycleProjectWindows => self.cycle_project_windows(),
                     // 已在 `settle` 里处理。
                     Request::Moved(..) | Request::DragOver(..) | Request::DropOn(..) => {}
                 }

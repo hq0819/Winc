@@ -79,6 +79,31 @@ impl App {
     ///
     /// 下次启动时打开当前目录（设置中关掉了「启动时打开上次的目录」时除外）。
     pub(crate) fn request_quit(&mut self) {
+        if self.closing_pending() {
+            return;
+        }
+        if self.agent_busy_on_quit() {
+            self.show_window();
+            if self.show_confirm(
+                t!("agent-quit-confirm"),
+                t!("agent-quit-confirm-detail"),
+                t!("cmd-quit"),
+                |ok| Some(UserEvent::AgentQuit(ok)),
+            ) {
+                self.closing.confirming = Some(CloseRequest::Quit);
+            }
+            return;
+        }
+        self.quit_after_agent_confirmation();
+    }
+
+    pub(super) fn agent_quit_confirmed(&mut self, ok: bool) {
+        if self.closing.confirming.take() == Some(CloseRequest::Quit) && ok {
+            self.quit_after_agent_confirmation();
+        }
+    }
+
+    fn quit_after_agent_confirmation(&mut self) {
         if !self.confirm_terminal_quit(CloseRequest::Quit) {
             self.request_close(CloseRequest::Quit);
         }
@@ -161,7 +186,7 @@ impl App {
     }
 
     /// 退出还没有结果：正在问要不要保存、在等另存为面板、在为关闭而格式化，或者在问要不要
-    /// 结束终端里的程序。
+    /// 结束 Agent 任务或终端里的程序。
     ///
     /// 应用层据此判断一次 ⌘Q 是还在进行还是被取消了。
     pub(crate) fn closing_pending(&self) -> bool {
@@ -171,7 +196,7 @@ impl App {
             || self.closing.confirming.is_some()
     }
 
-    /// 是否正在为退出询问（要不要保存、要不要结束终端里的程序），而不是为别的关闭。
+    /// 是否正在为退出询问，包括保存、Agent 任务和终端程序确认。
     pub(crate) fn quit_pending(&self) -> bool {
         let quits =
             |p: &Option<SavePrompt>| p.as_ref().is_some_and(|p| p.request == CloseRequest::Quit);
@@ -583,7 +608,7 @@ pub struct Closing {
     pub(crate) prompt: Option<SavePrompt>,
     /// 已选择「保存」、正在等待另存为面板：保存完成后继续处理余下的步骤。
     pub(crate) continuation: Option<SavePrompt>,
-    /// 正在确认关闭（关闭前确认，或结束终端中运行的程序）时，确认后要执行的关闭（退出或
+    /// 正在确认关闭（关闭前确认，或结束 Agent 任务、终端程序）时，确认后要执行的关闭（退出或
     /// 关闭窗口）。
     ///
     /// 为 `Some` 期间，退出流程尚未得出结果（见 [`crate::winc`]）。

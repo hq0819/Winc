@@ -3,6 +3,41 @@
 
 use super::*;
 
+#[test]
+fn project_window_cycle_starts_with_the_last_active_and_wraps() {
+    let mut winc = Winc::new(None, None);
+    let projects: Vec<_> = (0..3)
+        .map(|index| {
+            let path = std::env::temp_dir()
+                .join(format!("winc-project-cycle-{}-{index}", std::process::id()));
+            std::fs::create_dir_all(&path).unwrap();
+            let mut editor = Editor::default();
+            editor.open_folder(&path).unwrap();
+            (
+                winc.add_detached(App::for_test(editor, Default::default())),
+                path,
+            )
+        })
+        .collect();
+    let (a, b, c) = (projects[0].0, projects[1].0, projects[2].0);
+    let empty = winc.add_detached(App::for_test(Editor::default(), Default::default()));
+    for key in [a, c, empty, b] {
+        winc.activate(key);
+    }
+    for expected in [c, a, b, c] {
+        winc.cycle_project_windows();
+        assert_eq!(winc.active_key(), Some(expected));
+        // AppKit sends a focus event after the programmatic switch.
+        winc.activate(expected);
+    }
+    winc.activate(b);
+    winc.cycle_project_windows();
+    assert_eq!(winc.active_key(), Some(c));
+    for (_, path) in projects {
+        std::fs::remove_dir_all(path).unwrap();
+    }
+}
+
 impl Winc {
     /// 加入一个窗口，返回分到的编号（测试没有事件循环，用不到代理）。
     pub(crate) fn add_detached(&mut self, app: App) -> WindowKey {

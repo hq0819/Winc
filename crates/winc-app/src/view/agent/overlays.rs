@@ -403,7 +403,7 @@ pub(super) fn draw_worktrees(
         (menu.w - 2.0 * BUTTON_GAP).max(0.0),
         row_h,
     );
-    let can_create = !busy;
+    let can_create = !panel.worktree_creating;
     draw_button(
         frame,
         p,

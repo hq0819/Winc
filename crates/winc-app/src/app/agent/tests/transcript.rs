@@ -56,8 +56,51 @@ fn sidebar_title_uses_the_first_message_until_the_session_is_named() {
 }
 
 #[test]
+fn direct_reply_does_not_collapse_an_empty_process() {
+    let (mut app, turn) = test_panel(0);
+    app.config.ui_animations = Some(true);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    panel.event(Event::Item(
+        turn.clone(),
+        Item {
+            id: "progress".into(),
+            kind: ItemKind::Commentary,
+            text: String::new(),
+            output: String::new(),
+            status: String::new(),
+            files: Vec::new(),
+            file_stats: Vec::new(),
+        },
+        false,
+    ));
+    paint(&mut app);
+    let panel = app.agent.as_mut().unwrap();
+    assert!(
+        panel.transcript().unwrap().cards[0]
+            .process_summary
+            .is_none()
+    );
+
+    panel.event(Event::Delta(
+        turn.clone(),
+        "final".into(),
+        DeltaKind::Message,
+        "Finished".into(),
+    ));
+    panel.event(Event::TurnEnded(turn, TurnStatus::Completed));
+    paint(&mut app);
+    let chat = app.agent.as_mut().unwrap().transcript().unwrap();
+    assert!(!chat.process_animating);
+    assert_eq!(chat.cards[0].display_height(), 0.0);
+    assert_eq!(chat.cards[1].item.kind, ItemKind::Message);
+    assert!(chat.cards[1].display_height() > 0.0);
+}
+
+#[test]
 fn completed_process_reduces_its_height_without_shrinking_the_summary() {
     let (mut app, turn) = test_panel(0);
+    app.config.ui_animations = Some(true);
     let panel = app.agent.as_mut().unwrap();
     panel.event(Event::TurnStarted(None, turn.clone()));
     panel.event(Event::Delta(
@@ -66,11 +109,13 @@ fn completed_process_reduces_its_height_without_shrinking_the_summary() {
         DeltaKind::Commentary,
         "Checking the files".into(),
     ));
+    paint(&mut app);
+    let panel = app.agent.as_mut().unwrap();
     let chat = panel.transcript().unwrap();
     chat.layout_processes(true, true);
     assert_eq!(
         chat.cards[0].display_height(),
-        PROCESS_ROW + ESTIMATED_HEIGHT
+        PROCESS_ROW + chat.cards[0].height
     );
 
     panel.event(Event::TurnEnded(turn, TurnStatus::Completed));
@@ -84,7 +129,7 @@ fn completed_process_reduces_its_height_without_shrinking_the_summary() {
     chat.layout_processes(true, true);
     assert_eq!(
         chat.cards[0].display_height(),
-        PROCESS_ROW + ESTIMATED_HEIGHT / 2.0
+        PROCESS_ROW + chat.cards[0].height / 2.0
     );
 
     chat.cards[0].process_collapse = Some(super::super::animation::Clock::stopped(

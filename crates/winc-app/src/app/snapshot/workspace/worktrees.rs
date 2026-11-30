@@ -16,6 +16,15 @@ fn worktree(path: &Path, branch: &str) -> Worktree {
     }
 }
 
+/// 测试目录没有真实的 `.git`，切换后补回发现结果，模拟 Git 刷新完成后的列表。
+fn restore_git(app: &mut App, main: &Path, linked: &Path) {
+    app.git.root = Some(main.to_path_buf());
+    app.git.worktrees = vec![
+        worktree(main, "main"),
+        worktree(linked, "feature/workspaces"),
+    ];
+}
+
 fn worktree_app(name: &str) -> (App, PathBuf, PathBuf) {
     let root = sample_folder(name);
     let main = root.join("main");
@@ -37,17 +46,40 @@ fn worktree_app(name: &str) -> (App, PathBuf, PathBuf) {
 }
 
 /// 工作区以横向轻标签常驻 Agent 顶部，左侧文件树区域不再重复列表。
+///
+/// 标签只列出已经打开的工作区：仓库里存在但没打开过的工作树不占标签。
 #[test]
 fn worktrees_are_horizontal_agent_tabs_and_remove_the_sidebar_section() {
     let (mut app, main, linked) = worktree_app("worktree-section");
     app.toggle_agent();
     paint(&mut app);
-    let items = app.worktree_items();
+    // 仓库里有两个工作树，但窗口只打开了当前目录，标签只有一个。
+    assert_eq!(app.worktree_items().len(), 2);
+    let items = app.workspace_tabs();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].path, main);
+    assert!(items[0].main && items[0].current);
+
+    app.editor
+        .workspace
+        .as_mut()
+        .unwrap()
+        .set_alias(Some("项目工作区"));
+    assert_eq!(app.workspace_tabs()[0].label, "项目工作区");
+
+    // 切到另一个工作树后，两个打开的现场各占一个标签。
+    app.switch_worktree(&linked);
+    restore_git(&mut app, &main, &linked);
+    paint(&mut app);
+    let items = app.workspace_tabs();
     assert_eq!(items.len(), 2);
     assert_eq!(items[0].path, main);
     assert_eq!(items[1].path, linked);
-    assert!(items[0].main && items[0].current);
-    assert!(!items[1].main && !items[1].current);
+    assert_eq!(items[0].label, "项目工作区");
+    assert_eq!(items[1].label, winc_editor::display_name(&linked));
+    assert_eq!(items[1].head.as_deref(), Some("feature/workspaces"));
+    assert!(items[0].main && !items[0].current);
+    assert!(!items[1].main && items[1].current);
     assert_eq!(items[0].agent_state, WorktreeAgentState::Idle);
     assert_eq!(items[1].agent_state, WorktreeAgentState::Idle);
     assert_eq!(app.layout.tree.bottom(), app.layout.outline.y);
@@ -57,18 +89,18 @@ fn worktrees_are_horizontal_agent_tabs_and_remove_the_sidebar_section() {
         .hits
         .iter()
         .filter_map(|(rect, hit)| {
-            matches!(hit, Hit::SelectWorktree(_)).then_some((*rect, hit.clone()))
+            matches!(hit, Hit::WorkspaceTab(_)).then_some((*rect, hit.clone()))
         })
         .collect();
     assert_eq!(tabs.len(), 2);
     assert!(tabs.windows(2).all(|pair| pair[0].0.right() < pair[1].0.x));
-    let linked_tab = tabs
+    let main_tab = tabs
         .iter()
-        .find(|(_, hit)| matches!(hit, Hit::SelectWorktree(Some(path)) if path == &linked))
+        .find(|(_, hit)| matches!(hit, Hit::WorkspaceTab(path) if path == &main))
         .unwrap()
         .0;
-    click(&mut app, center(linked_tab));
-    assert_eq!(app.editor.root(), Some(linked.as_path()));
+    click(&mut app, center(main_tab));
+    assert_eq!(app.editor.root(), Some(main.as_path()));
     let _ = std::fs::remove_dir_all(root_of(&main));
 }
 
@@ -94,13 +126,14 @@ fn worktree_tabs_show_parked_agent_running_state() {
     assert_eq!(items[0].agent_state, WorktreeAgentState::Running);
     assert_eq!(items[1].agent_state, WorktreeAgentState::Idle);
     paint(&mut app);
+    assert_eq!(app.workspace_tabs().len(), 2);
     assert!(
         app.agent
             .as_ref()
             .unwrap()
             .hits
             .iter()
-            .filter(|(_, hit)| matches!(hit, Hit::SelectWorktree(_)))
+            .filter(|(_, hit)| matches!(hit, Hit::WorkspaceTab(_)))
             .count()
             >= 2
     );
@@ -195,12 +228,188 @@ fn each_worktree_keeps_an_independent_agent_draft() {
     );
 }
 
+/// 关闭当前工作区标签：换到另一个开着的；只剩最后一个时收起 Agent 侧栏，目录继续开着。
+#[test]
+fn closing_workspaces_switches_away_and_hides_the_agent_at_the_last_one() {
+    let (mut app, main, linked) = worktree_app("worktree-close");
+    app.toggle_agent();
+    app.switch_worktree(&linked);
+    restore_git(&mut app, &main, &linked);
+    paint(&mut app);
+    assert_eq!(app.workspace_tabs().len(), 2);
+
+    // 关掉当前工作区：换回另一个，被关掉的现场不再保留。
+    app.close_workspace(&linked);
+    restore_git(&mut app, &main, &linked);
+    paint(&mut app);
+    assert_eq!(app.editor.root(), Some(main.as_path()));
+    assert_eq!(app.workspace_tabs().len(), 1);
+    assert!(
+        !app.worktree_contexts
+            .keys()
+            .any(|root| winc_editor::same_folder(root, &linked))
+    );
+    assert!(
+        !app.worktree_agents
+            .keys()
+            .any(|root| winc_editor::same_folder(root, &linked))
+    );
+
+    // 只剩这一个时关闭标签：Agent 侧栏收起，打开的目录不变。
+    app.close_workspace(&main);
+    assert_eq!(app.editor.root(), Some(main.as_path()));
+    assert!(!app.agent.as_ref().unwrap().shown);
+    let _ = std::fs::remove_dir_all(root_of(&main));
+}
+
+#[test]
+fn workspace_tab_menu_renames_an_inactive_tab_and_can_reset_its_name() {
+    use crate::app::input::context_menu::MenuCommand;
+
+    let (mut app, main, linked) = worktree_app("worktree-rename-menu");
+    app.toggle_agent();
+    app.switch_worktree(&linked);
+    restore_git(&mut app, &main, &linked);
+    paint(&mut app);
+    let main_tab = app
+        .agent
+        .as_ref()
+        .unwrap()
+        .hits
+        .iter()
+        .find_map(|(rect, hit)| {
+            matches!(hit, Hit::WorkspaceTab(path) if path == &main).then_some(*rect)
+        })
+        .unwrap();
+    right_click(&mut app, center(main_tab));
+    assert!(menu_commands(&app).contains(&(MenuCommand::RenameWorkspace, true)));
+    app.run_menu_command(MenuCommand::RenameWorkspace);
+    let form = app.overlays.form_dialog.as_mut().unwrap();
+    assert_eq!(form.name.text(), winc_editor::display_name(&main));
+    form.name.set_text("  主工作区  ");
+    app.submit_form_dialog();
+
+    assert_eq!(app.editor.root(), Some(linked.as_path()));
+    assert_eq!(app.workspace_tabs()[0].label, "主工作区");
+    assert_eq!(app.workspace_tabs()[0].head.as_deref(), Some("main"));
+    app.state = winc_config::State::parse(&app.state.to_json());
+    assert_eq!(app.workspace_tabs()[0].label, "主工作区");
+
+    paint(&mut app);
+    let main_tab = app
+        .agent
+        .as_ref()
+        .unwrap()
+        .hits
+        .iter()
+        .find_map(|(rect, hit)| {
+            matches!(hit, Hit::WorkspaceTab(path) if path == &main).then_some(*rect)
+        })
+        .unwrap();
+    right_click(&mut app, center(main_tab));
+    app.run_menu_command(MenuCommand::RenameWorkspace);
+    let form = app.overlays.form_dialog.as_mut().unwrap();
+    assert_eq!(form.name.text(), "主工作区");
+    form.name.set_text(" ");
+    app.submit_form_dialog();
+    assert_eq!(
+        app.workspace_tabs()[0].label,
+        winc_editor::display_name(&main)
+    );
+    assert!(!app.state.workspace_tab_names.contains_key(&main));
+
+    let _ = std::fs::remove_dir_all(root_of(&main));
+}
+
+/// 右键标签弹出的菜单可以关闭除它以外的其他工作区。
+#[test]
+fn workspace_tab_menu_closes_other_workspaces() {
+    use crate::app::input::context_menu::MenuCommand;
+
+    let (mut app, main, linked) = worktree_app("worktree-menu");
+    app.toggle_agent();
+    app.switch_worktree(&linked);
+    restore_git(&mut app, &main, &linked);
+    paint(&mut app);
+    let main_tab = app
+        .agent
+        .as_ref()
+        .unwrap()
+        .hits
+        .iter()
+        .find_map(|(rect, hit)| {
+            matches!(hit, Hit::WorkspaceTab(path) if path == &main).then_some(*rect)
+        })
+        .expect("main workspace tab");
+    assert_eq!(
+        app.workspace_tab_at(center(main_tab).0, center(main_tab).1),
+        Some(main.clone())
+    );
+
+    right_click(&mut app, center(main_tab));
+    let commands = menu_commands(&app);
+    assert!(commands.contains(&(MenuCommand::CloseWorkspace, true)));
+    assert!(commands.contains(&(MenuCommand::CloseOtherWorkspaces, true)));
+
+    app.run_menu_command(MenuCommand::CloseOtherWorkspaces);
+    restore_git(&mut app, &main, &linked);
+    paint(&mut app);
+    assert_eq!(app.editor.root(), Some(main.as_path()));
+    assert_eq!(app.workspace_tabs().len(), 1);
+    assert!(
+        !app.worktree_agents
+            .keys()
+            .any(|root| winc_editor::same_folder(root, &linked))
+    );
+    let _ = std::fs::remove_dir_all(root_of(&main));
+}
+
+/// 标签右端的「×」关闭这个工作区；最后一个时收起 Agent 侧栏。
+#[test]
+fn workspace_tab_close_button_hides_the_agent_for_the_last_workspace() {
+    use crate::app::input::context_menu::MenuCommand;
+
+    let (mut app, main, _linked) = worktree_app("worktree-close-button");
+    app.toggle_agent();
+    paint(&mut app);
+    // 只有一个工作区时「关闭其他工作区」不可用。
+    let tab = app
+        .agent
+        .as_ref()
+        .unwrap()
+        .hits
+        .iter()
+        .find_map(|(rect, hit)| matches!(hit, Hit::WorkspaceTab(_)).then_some(*rect))
+        .expect("current workspace tab");
+    right_click(&mut app, center(tab));
+    let commands = menu_commands(&app);
+    assert!(commands.contains(&(MenuCommand::CloseWorkspace, true)));
+    assert!(commands.contains(&(MenuCommand::CloseOtherWorkspaces, false)));
+    app.overlays.context_menu = None;
+    paint(&mut app);
+    let close = app
+        .agent
+        .as_ref()
+        .unwrap()
+        .hits
+        .iter()
+        .find_map(|(rect, hit)| matches!(hit, Hit::CloseWorkspace(_)).then_some(*rect))
+        .expect("close button for the current workspace");
+
+    click(&mut app, center(close));
+    assert_eq!(app.editor.root(), Some(main.as_path()));
+    assert!(!app.agent.as_ref().unwrap().shown);
+    let _ = std::fs::remove_dir_all(root_of(&main));
+}
+
 /// 截图：Agent 顶部横向工作区标签与第二行会话操作。
 #[test]
 #[ignore = "截图，手动运行"]
 fn shoot_worktrees() {
-    let (mut app, _main, _linked) = worktree_app("worktree-shot");
+    let (mut app, main, linked) = worktree_app("worktree-shot");
     app.toggle_agent();
+    app.switch_worktree(&linked);
+    restore_git(&mut app, &main, &linked);
     paint(&mut app);
     shoot(&mut app, "workspace-worktrees");
 }

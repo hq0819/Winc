@@ -1,4 +1,4 @@
-//! Horizontal worktree tabs at the top of the Agent panel.
+//! Horizontal workspace tabs at the top of the Agent panel.
 
 use super::*;
 use crate::app::agent::{Hit, WorktreeAgentState};
@@ -6,17 +6,22 @@ use crate::app::agent::{Hit, WorktreeAgentState};
 const TAB_GAP: f32 = 4.0;
 const TAB_PAD: f32 = 8.0;
 const STATUS_W: f32 = 20.0;
+/// 标签右端关闭按钮占的宽度，含它与文字之间的间距。
+const CLOSE_W: f32 = 18.0;
+/// 关闭按钮的边长。
+const CLOSE_BUTTON: f32 = 16.0;
 
-/// Draws one stable, non-closable tab per worktree. The icon summarizes the
-/// parked Agent state, while the active tab is distinguished by both a fill
-/// and an accent underline.
+/// Draws one closable tab per open workspace (the current folder plus the
+/// worktrees switched to in this window). The icon summarizes the parked Agent
+/// state, while the active tab is distinguished by both a fill and an accent
+/// underline.
 pub(super) fn draw_workspace_tabs(
     app: &App,
     frame: &mut Frame<'_>,
     panel: &mut Panel,
     area: Rect,
 ) -> Option<Rect> {
-    let items = app.worktree_items();
+    let items = app.workspace_tabs();
     if area.w <= 24.0 || area.h <= 0.0 {
         return None;
     }
@@ -43,18 +48,15 @@ pub(super) fn draw_workspace_tabs(
     let hover_enabled = app.cursor_inside();
 
     for item in items {
-        let label = if item.main {
-            item.label.as_str()
-        } else {
-            item.head.as_deref().unwrap_or(&item.label)
-        };
+        let label = item.label.as_str();
         let desired = (frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, label)
             + STATUS_W
+            + CLOSE_W
             + 2.0 * TAB_PAD
             + 4.0)
             .clamp(56.0, 176.0);
         let width = desired.min(equal).min(area.right() - x);
-        if width < 28.0 {
+        if width < 40.0 {
             break;
         }
         let tab = Rect::new(
@@ -84,7 +86,7 @@ pub(super) fn draw_workspace_tabs(
         let text = Rect::new(
             tab.x + STATUS_W + TAB_PAD,
             tab.y,
-            (tab.right() - tab.x - STATUS_W - TAB_PAD - 2.0).max(0.0),
+            (tab.right() - CLOSE_W - TAB_PAD - tab.x - STATUS_W - TAB_PAD).max(0.0),
             tab.h,
         );
         let label = ellipsize(frame, label, app.fonts.ui_small, text.w);
@@ -94,12 +96,32 @@ pub(super) fn draw_workspace_tabs(
             p.text_muted
         };
         ui_text_small(frame, app, text.x, text, &label, color, area);
-        if width > 28.0 {
-            panel.hits.push((
-                tab,
-                Hit::SelectWorktree((!item.current).then_some(item.path)),
-            ));
+
+        let close = Rect::new(
+            tab.right() - 4.0 - CLOSE_BUTTON,
+            tab.y + (tab.h - CLOSE_BUTTON) / 2.0,
+            CLOSE_BUTTON,
+            CLOSE_BUTTON,
+        )
+        .intersect(tab);
+        let close_hovered = hover_enabled && close.contains(mx, my);
+        if close_hovered {
+            frame.rect_clipped(close, close.h / 2.0, p.hover, area);
         }
+        let close_color = if close_hovered {
+            p.text
+        } else if item.current || hovered {
+            p.text_muted
+        } else {
+            p.text_dim
+        };
+        icons::close(frame, center(close), 6.0, close_color, area);
+
+        // 关闭按钮的命中排在标签前面：点在「×」上时先关掉，而不是切换。
+        panel
+            .hits
+            .push((close, Hit::CloseWorkspace(item.path.clone())));
+        panel.hits.push((tab, Hit::WorkspaceTab(item.path.clone())));
         x = tab.right() + TAB_GAP;
     }
     if let Some(manage) = manage {

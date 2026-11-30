@@ -54,7 +54,79 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
 
     draw_project_header(app, frame);
     draw_tree(app, frame);
+    draw_project_windows(app, frame);
     outline::draw_outline(app, frame);
+}
+
+fn draw_project_windows(app: &App, frame: &mut Frame<'_>) {
+    use crate::app::workspace::project_windows::{
+        PROJECT_HEADER, PROJECT_ROW, PROJECT_SHORTCUTS, project_label,
+    };
+
+    let section = app.layout.project_windows;
+    if section.h <= 0.0 {
+        return;
+    }
+    let p = &app.palette;
+    let clip = section.intersect(app.layout.sidebar);
+    frame.surface_clipped(section, 0.0, p.sidebar_bg, clip);
+    frame.rect_clipped(
+        Rect::new(section.x, section.y, section.w, 1.0),
+        0.0,
+        p.separator,
+        clip,
+    );
+    let header = Rect::new(section.x, section.y, section.w, PROJECT_HEADER);
+    ui_text_small(
+        frame,
+        app,
+        header.x + 12.0,
+        header,
+        t!("workspace-open-projects"),
+        p.text_muted,
+        clip,
+    );
+
+    let projects = app.link.shared.projects.borrow();
+    let list = app.project_window_list();
+    let clip = clip.intersect(list);
+    let scroll = app.panels.sidebar.project_scroll;
+    let first = (scroll / PROJECT_ROW) as usize;
+    for (index, project) in projects.iter().enumerate().skip(first) {
+        let row = Rect::new(
+            list.x + 8.0,
+            list.y + index as f32 * PROJECT_ROW - scroll,
+            (list.w - 16.0).max(0.0),
+            PROJECT_ROW,
+        );
+        if row.y >= list.bottom() {
+            break;
+        }
+        let active = app.link.key == Some(project.key);
+        let hovered = app.pointer.hover == Hover::ProjectWindow(project.key);
+        if let Some(color) = row_color(p, active, true, hovered) {
+            frame.rect_clipped(row.inset(0.0, 1.0), RADIUS_ROW, color, clip);
+        }
+        let number = (index + 1).to_string();
+        ui_text_small(frame, app, row.x + 6.0, row, &number, p.text_muted, clip);
+        let mut right = row.right() - 8.0;
+        if cfg!(target_os = "macos") && index < PROJECT_SHORTCUTS {
+            let shortcut = format!("⌘{number}");
+            right -= frame.measure(Font::ui(app.fonts.ui_small), &shortcut);
+            ui_text_small(frame, app, right, row, &shortcut, p.text_muted, clip);
+            right -= 8.0;
+        }
+        let x = row.x + 30.0;
+        if right > x {
+            let label = project_label(&projects, index);
+            let name = truncate_end(frame, &label, app.fonts.ui, right - x);
+            ui_text(frame, app, x, row, &name, p.text, clip);
+        }
+    }
+    let total = projects.len() as f32 * PROJECT_ROW;
+    if let Some(thumb) = crate::layout::scrollbar_thumb(list, scroll, total) {
+        frame.rect_clipped(thumb, thumb.w / 2.0, p.border, clip);
+    }
 }
 
 /// 绘制提交视图：标题行左边是上下文栏，右端是工具按钮，下面是工作区的改动。
@@ -134,6 +206,7 @@ impl ContextBar {
         let opened = app.editor.workspace.is_some();
         let project = app
             .project_name()
+            .map(Cow::into_owned)
             .unwrap_or_else(|| t!("workspace-sidebar-no-folder").to_owned());
         let project_w = frame.measure(Font::ui(app.fonts.ui), &project);
         let unsaved = app.project_unsaved().then(|| {

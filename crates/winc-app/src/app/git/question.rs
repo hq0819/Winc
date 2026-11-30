@@ -95,16 +95,16 @@ impl QuestionView {
         }
     }
 
-    /// 返回给一组目录起名的对话框内容：一个输入框。
-    pub(super) fn rename_group() -> Self {
+    /// 返回只有名称输入框的重命名对话框。
+    pub(super) fn rename(title: &'static str, placeholder: &'static str) -> Self {
         Self {
-            title: t!("workspace-group-rename-title").to_owned(),
+            title: title.to_owned(),
             message: None,
             message_lines: 0,
             values: Vec::new(),
             inputs: vec![QuestionInput {
                 label: t!("workspace-group-rename-label"),
-                placeholder: t!("workspace-group-rename-placeholder"),
+                placeholder,
             }],
             confirm: t!("workspace-group-rename-button"),
         }

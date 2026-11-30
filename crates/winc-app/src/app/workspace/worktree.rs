@@ -10,7 +10,7 @@ use winc_editor::git::Worktree;
 
 use super::*;
 use crate::app::Focus;
-use crate::app::agent::WorktreeAgentState;
+use crate::app::agent::{Hit, WorktreeAgentState};
 use crate::app::diff::DiffState;
 use crate::layout::SidebarView;
 
@@ -127,6 +127,145 @@ impl App {
                 .is_some_and(|root| winc_editor::same_folder(root, path)),
             agent_state: self.agent_worktree_state(path),
         }
+    }
+
+    /// 当前窗口中已经打开的工作区：当前目录，加上切换过、仍保留着编辑现场或 Agent 现场的工作树。
+    ///
+    /// 仓库里存在但还没打开过的工作树只列在切换菜单里，不占用顶部标签；各工作树对应的是 Git 的
+    /// worktree，而不是分支。
+    pub(crate) fn workspace_tabs(&self) -> Vec<WorktreeItem> {
+        self.worktree_items()
+            .into_iter()
+            .filter_map(|mut item| {
+                let workspace = if item.current {
+                    self.editor.workspace.as_ref()
+                } else {
+                    self.worktree_contexts
+                        .iter()
+                        .find(|(root, _)| winc_editor::same_folder(root, &item.path))
+                        .and_then(|(_, context)| context.editor.workspace.as_ref())
+                };
+                if let Some(workspace) = workspace {
+                    item.label.clone_from(&workspace.name);
+                } else if !item.current
+                    && !self
+                        .worktree_agents
+                        .keys()
+                        .any(|root| winc_editor::same_folder(root, &item.path))
+                {
+                    return None;
+                }
+                if let Some(name) = self.state.workspace_tab_names.get(&item.path) {
+                    item.label.clone_from(name);
+                }
+                Some(item)
+            })
+            .collect()
+    }
+
+    pub(in crate::app) fn ask_rename_workspace(&mut self, path: PathBuf) {
+        let Some(item) = self
+            .workspace_tabs()
+            .into_iter()
+            .find(|item| item.path == path)
+        else {
+            return;
+        };
+        let mut name = crate::app::TextField::default();
+        name.set_text(&item.label);
+        let kind = crate::app::git::form::FormKind::RenameWorkspace(path);
+        self.show_form_dialog(kind, name, crate::layout::DialogPart::Branch);
+    }
+
+    pub(in crate::app) fn rename_workspace_tab(&mut self, path: PathBuf, name: String) {
+        self.update_state(move |state| {
+            if name.is_empty() {
+                state.workspace_tab_names.remove(&path);
+            } else {
+                state.workspace_tab_names.insert(path, name);
+            }
+        });
+        self.request_redraw();
+    }
+
+    /// 鼠标下的工作区标签（包括标签右端的关闭按钮）对应的工作树。
+    pub(in crate::app) fn workspace_tab_at(&self, x: f32, y: f32) -> Option<PathBuf> {
+        let panel = self.agent.as_deref().filter(|panel| panel.shown)?;
+        (panel.hits.iter()).find_map(|(rect, hit)| {
+            if !rect.contains(x, y) {
+                return None;
+            }
+            match hit {
+                Hit::WorkspaceTab(path) | Hit::CloseWorkspace(path) => Some(path.clone()),
+                _ => None,
+            }
+        })
+    }
+
+    /// 关闭一个工作区标签：丢掉它保留的编辑现场和 Agent 现场，不改动磁盘上的工作树。
+    ///
+    /// 关的是当前工作区时换到另一个开着的；没有别的时收起 Agent 侧栏，目录本身继续开着。
+    pub(in crate::app) fn close_workspace(&mut self, target: &Path) {
+        let tabs = self.workspace_tabs();
+        if !tabs
+            .iter()
+            .any(|item| winc_editor::same_folder(&item.path, target))
+        {
+            return;
+        }
+        let current = self
+            .editor
+            .root()
+            .is_some_and(|root| winc_editor::same_folder(root, target));
+        let next = tabs
+            .into_iter()
+            .find(|item| !winc_editor::same_folder(&item.path, target))
+            .map(|item| item.path);
+        if current {
+            match next {
+                Some(next) => self.switch_worktree(&next),
+                None => {
+                    if self.agent.as_deref().is_some_and(|panel| panel.shown) {
+                        self.toggle_agent();
+                    }
+                }
+            }
+        }
+        self.forget_workspace(target);
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 关闭除 `target` 以外的全部工作区标签；`target` 不是当前工作区时先换过去。
+    pub(in crate::app) fn close_other_workspaces(&mut self, target: &Path) {
+        let others: Vec<PathBuf> = (self.workspace_tabs())
+            .into_iter()
+            .filter(|item| !winc_editor::same_folder(&item.path, target))
+            .map(|item| item.path)
+            .collect();
+        if others.is_empty() {
+            return;
+        }
+        if !self
+            .editor
+            .root()
+            .is_some_and(|root| winc_editor::same_folder(root, target))
+        {
+            self.switch_worktree(target);
+        }
+        for path in &others {
+            self.forget_workspace(path);
+        }
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 丢掉一个工作区为再次进入保留的编辑现场和 Agent 现场。
+    fn forget_workspace(&mut self, target: &Path) {
+        self.worktree_contexts
+            .retain(|root, _| !winc_editor::same_folder(root, target));
+        self.worktree_agents
+            .retain(|root, _| !winc_editor::same_folder(root, target));
     }
 
     /// 点击工作树后，在同一个窗口中换入它的完整现场。

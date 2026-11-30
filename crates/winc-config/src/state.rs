@@ -55,6 +55,8 @@ pub struct State {
     pub agent_permissions: PermissionMode,
     /// 各 Agent 上次选择的授权方式、模型和推理强度，键为 Agent 标识（如 `antigravity`、`claude`）。
     pub agent_preferences: BTreeMap<String, AgentPreferences>,
+    /// 自定义的 Agent 工作区标签名，按工作区根目录保存。
+    pub workspace_tab_names: BTreeMap<PathBuf, String>,
     /// 最近打开的目录，最新的在前，不重复。
     pub recent: Vec<PathBuf>,
     /// 最近打开的文件，最新的在前，不重复；所有窗口共用。
@@ -653,6 +655,16 @@ impl State {
             .unwrap_or(false);
         state.agent_permissions = read_agent_permissions(root);
         state.agent_preferences = read_agent_preferences(root);
+        if let Some(names) = root.get("workspaceTabNames").and_then(Json::as_object) {
+            state.workspace_tab_names = names
+                .iter()
+                .filter_map(|(root, name)| {
+                    let name = name.as_str()?.trim();
+                    (!root.is_empty() && !name.is_empty())
+                        .then(|| (PathBuf::from(root), name.to_owned()))
+                })
+                .collect();
+        }
         state.markdown_toc_pinned =
             root.get("markdownTocPinned").and_then(Json::as_bool) == Some(true);
         state.vim_keys_noticed = root.get("vimKeysNoticed").and_then(Json::as_bool) == Some(true);
@@ -823,6 +835,15 @@ impl State {
             fields.push(("pdfThumbnailsHidden", Json::Bool(true)));
         }
         write_agent_fields(self.agent_permissions, &self.agent_preferences, &mut fields);
+        if !self.workspace_tab_names.is_empty() {
+            let names = self.workspace_tab_names.iter().map(|(root, name)| {
+                (
+                    root.to_string_lossy().into_owned(),
+                    Json::String(name.clone()),
+                )
+            });
+            fields.push(("workspaceTabNames", Json::Object(names.collect())));
+        }
         if self.markdown_toc_pinned {
             fields.push(("markdownTocPinned", Json::Bool(true)));
         }

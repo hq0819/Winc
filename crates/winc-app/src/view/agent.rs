@@ -142,7 +142,6 @@ trait AgentFrameCompat {
     fn metrics_compat(&self, kind: AgentFont, size: f32) -> cpui_render::Metrics;
     fn advances_faux(&mut self, kind: AgentFont, faux: Faux, size: f32, chars: &[char])
     -> Vec<f32>;
-    fn advance_faux(&mut self, kind: AgentFont, faux: Faux, size: f32, c: char) -> f32;
     #[allow(clippy::too_many_arguments)]
     fn text_compat(
         &mut self,
@@ -175,10 +174,6 @@ impl AgentFrameCompat for Frame<'_> {
         chars: &[char],
     ) -> Vec<f32> {
         self.advances(font(kind, size, faux), chars)
-    }
-
-    fn advance_faux(&mut self, kind: AgentFont, faux: Faux, size: f32, c: char) -> f32 {
-        self.measure(font(kind, size, faux), &c.to_string())
     }
 
     fn text_compat(

@@ -53,7 +53,7 @@ impl PendingChord {
     }
 
     /// 等待是否仍然有效：未超时，焦点仍在按下第一段时的位置。
-    fn holds(&self, focus: Focus) -> bool {
+    pub(in crate::app) fn holds(&self, focus: Focus) -> bool {
         self.focus == focus && Instant::now() < self.until
     }
 }
@@ -127,6 +127,10 @@ impl App {
         // 新建工作树对话框也是模态窗口。
         if self.overlays.form_dialog.is_some() {
             self.on_key_dialog(event, &base, cmd);
+            return;
+        }
+
+        if self.project_window_key(&base) {
             return;
         }
 

@@ -530,6 +530,12 @@ impl App {
                     self.run_tree_tool(tool);
                 }
             }
+            MenuTarget::WorkspaceTab(path) => match command {
+                MenuCommand::RenameWorkspace => self.ask_rename_workspace(path),
+                MenuCommand::CloseWorkspace => self.close_workspace(&path),
+                MenuCommand::CloseOtherWorkspaces => self.close_other_workspaces(&path),
+                _ => {}
+            },
             // 目录菜单没有命令，选中的文件直接打开（`PopupRow::Entry`）。
             MenuTarget::Folder => {}
         }

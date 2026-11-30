@@ -29,6 +29,7 @@ winc
 | 项目搜索 | `crates/winc-editor/src/workspace/project_search.rs` | `crates/winc-search/src` |
 | 文件选择器与项目索引 | `crates/winc-editor/src/workspace/picker.rs` | `crates/winc-app/src/app/workspace` |
 | Agent 顶部的工作区 / Git worktree 切换 | `crates/winc-app/src/app/workspace/worktree.rs`、`crates/winc-app/src/view/agent/workspaces.rs` | `crates/winc-app/src/app/snapshot/workspace/worktrees.rs` |
+| 文件树下方的已打开项目与跨窗口切换 | `crates/winc-app/src/app/workspace/project_windows.rs`、`crates/winc-app/src/winc.rs` | `crates/winc-app/src/app/snapshot/windows.rs` |
 | 复制文件为提示词 | `crates/winc-editor/src/workspace/prompt.rs` | `crates/winc-app/src/app/workspace/copy_prompt.rs` |
 | Agent 会话与草稿 | `crates/winc-app/src/app/agent/panel.rs` | `crates/winc-app/src/app/agent/tests` |
 | Agent 事件处理 | `crates/winc-app/src/app/agent/events.rs` | `crates/winc-app/src/app/agent/tests` |
@@ -48,6 +49,9 @@ winc
 - Agent 进程、协议、会话和审批：`docs/architecture/agent-runtime.md`
 - 文档、编辑、搜索和提示词数据流：`docs/architecture/editor-data-flow.md`
 - 语言定义、DFA 生成和高亮运行时：`docs/architecture/syntax-pipeline.md`
+
+Agent 的工作区标签优先使用按根目录保存的自定义名称（`winc-config::State` 的
+`workspace_tab_names`）。留空重命名输入可恢复工作区的默认显示名。
 
 ## 先用定位器
 

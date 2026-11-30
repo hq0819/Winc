@@ -402,6 +402,10 @@ pub(crate) enum Hit {
     SetMode(String),
     ToggleWorktrees,
     SelectWorktree(Option<PathBuf>),
+    /// Agent 顶部的一个工作区标签：切换到它，或在右键菜单中关闭它。
+    WorkspaceTab(PathBuf),
+    /// 工作区标签右端的关闭按钮。
+    CloseWorkspace(PathBuf),
     CreateWorktree,
     ElicitSelect(usize, String),
     ElicitToggle(usize, String),
@@ -995,10 +999,16 @@ impl Panel {
     }
 
     pub(crate) fn any_active(&self) -> bool {
-        self.conversations
-            .values()
-            .any(|s| s.running.is_some() || s.send_request.is_some() || s.compact_request.is_some())
-            || self.opening.is_some()
+        self.opening.is_some() || self.has_active_task()
+    }
+
+    pub(super) fn has_active_task(&self) -> bool {
+        self.conversations.values().any(|s| {
+            s.running.is_some()
+                || s.send_request.is_some()
+                || s.compact_request.is_some()
+                || s.pending_restore.send_after_restore
+        }) || self.opening.is_some_and(|opening| opening.send)
             || !self.approvals.is_empty()
             || !self.elicitations.is_empty()
     }

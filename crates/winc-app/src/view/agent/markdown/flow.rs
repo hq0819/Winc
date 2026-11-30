@@ -9,7 +9,6 @@ pub(super) struct ChatStyle {
     pub(super) link_underline: Color,
     pub(super) divider: Color,
     pub(super) inline_code_bg: Color,
-    pub(super) inline_code_border: Color,
     pub(super) code_bg: Color,
     pub(super) code_header_bg: Color,
     pub(super) code_border: Color,
@@ -28,8 +27,7 @@ impl ChatStyle {
             link: p.accent,
             link_underline: p.accent.alpha(if dark { 0.42 } else { 0.36 }),
             divider: p.text.alpha(if dark { 0.12 } else { 0.10 }),
-            inline_code_bg: p.text.alpha(if dark { 0.11 } else { 0.07 }),
-            inline_code_border: p.text.alpha(if dark { 0.10 } else { 0.09 }),
+            inline_code_bg: p.text.alpha(if dark { 0.085 } else { 0.07 }),
             code_bg: p.group_bg,
             code_header_bg: p.text.alpha(if dark { 0.045 } else { 0.035 }),
             code_border: p.border,
@@ -829,7 +827,7 @@ impl ChatTypeset<'_, '_> {
         para: Para,
         out: &mut Vec<Mark>,
     ) -> Flow {
-        let (atoms, runs) = self.atoms(inline, para);
+        let (atoms, runs) = self.atoms(inline, para, width);
         let lines = break_lines(&atoms, width);
         let mut top = y;
         let mut first_baseline = None;
@@ -931,7 +929,7 @@ impl ChatTypeset<'_, '_> {
         }
     }
 
-    fn atoms(&mut self, inline: &Inline, para: Para) -> (Vec<Atom>, Vec<RunStyle>) {
+    fn atoms(&mut self, inline: &Inline, para: Para, width: f32) -> (Vec<Atom>, Vec<RunStyle>) {
         let mut atoms = Vec::with_capacity(inline.text.len());
         let mut runs = Vec::new();
         let mut images = inline.images.iter();
@@ -940,17 +938,35 @@ impl ChatTypeset<'_, '_> {
             let st = self.style_of(style, para);
             runs.push(st);
             let code = style.has(Style::CODE);
-            let pad = (st.size * 0.38).round().max(3.0);
+            let pad = (st.size * 0.28).round().max(3.0);
+            let gap = (st.size * 0.13).round().max(1.0);
             let lead = atoms.len();
-            if code {
+            let trailing_gap = if code {
+                let previous = inline.text[..range.start].chars().next_back();
+                let next = inline.text[range.end..].chars().next();
+                let leading_gap = if previous.is_some_and(|c| !c.is_whitespace()) {
+                    gap
+                } else {
+                    0.0
+                };
                 atoms.push(Atom {
-                    kind: AtomKind::Pad,
-                    width: pad,
+                    kind: AtomKind::Pad {
+                        leading: true,
+                        gap: leading_gap,
+                    },
+                    width: pad + leading_gap,
                     run,
-                    brk: true,
+                    brk: !previous.is_some_and(no_break_after),
                     space: false,
                 });
-            }
+                if next.is_some_and(|c| !c.is_whitespace()) {
+                    gap
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            };
             for c in inline.text[range].chars() {
                 if c == IMAGE_MARK {
                     let alt = images
@@ -960,7 +976,7 @@ impl ChatTypeset<'_, '_> {
                             img.alt.as_str()
                         });
                     for alt_c in alt.chars() {
-                        self.push_char(&mut atoms, alt_c, run, st);
+                        Self::push_char(&mut atoms, alt_c, run);
                     }
                     continue;
                 }
@@ -974,65 +990,66 @@ impl ChatTypeset<'_, '_> {
                     });
                     continue;
                 }
-                self.push_char(&mut atoms, c, run, st);
+                Self::push_char(&mut atoms, c, run);
+            }
+            for segment in atoms[lead + usize::from(code)..]
+                .split_mut(|atom| matches!(atom.kind, AtomKind::Newline))
+            {
+                if segment.is_empty() {
+                    continue;
+                }
+                let chars: Vec<_> = segment
+                    .iter()
+                    .filter_map(|atom| match atom.kind {
+                        AtomKind::Char(c) => Some(c),
+                        _ => None,
+                    })
+                    .collect();
+                let advances = self.frame.advances_faux(st.font, st.faux, st.size, &chars);
+                for (atom, advance) in segment.iter_mut().zip(advances) {
+                    atom.width = advance;
+                    atom.brk &= advance != 0.0;
+                }
             }
             if code {
                 if let Some(first) = atoms.get_mut(lead + 1) {
                     first.brk = false;
                 }
                 atoms.push(Atom {
-                    kind: AtomKind::Pad,
-                    width: pad,
+                    kind: AtomKind::Pad {
+                        leading: false,
+                        gap: trailing_gap,
+                    },
+                    width: pad + trailing_gap,
                     run,
                     brk: false,
                     space: false,
                 });
+                // Move a short code span as one unit. Longer spans can still wrap.
+                if atoms[lead..].iter().map(|atom| atom.width).sum::<f32>() <= width {
+                    for atom in &mut atoms[lead + 1..] {
+                        atom.brk = false;
+                        atom.space = false;
+                    }
+                }
             }
         }
         (atoms, runs)
     }
 
-    fn push_char(&mut self, atoms: &mut Vec<Atom>, c: char, run: usize, st: RunStyle) {
+    fn push_char(atoms: &mut Vec<Atom>, c: char, run: usize) {
         let c = if c == '\t' { ' ' } else { c };
-        let prev = atoms.last().and_then(|a| match a.kind {
-            AtomKind::Char(p) => Some(p),
+        let prev = atoms.last().and_then(|atom| match atom.kind {
+            AtomKind::Char(previous) => Some(previous),
             _ => None,
         });
-        if prev.is_some_and(|p| winc_emoji::may_join(p, c))
-            && let Some(start) = sequence_start(atoms, c, run)
-        {
-            let chars: Vec<char> = atoms[start..]
-                .iter()
-                .filter_map(|a| match a.kind {
-                    AtomKind::Char(p) => Some(p),
-                    _ => None,
-                })
-                .chain([c])
-                .collect();
-            let widths = self.frame.advances_faux(st.font, st.faux, st.size, &chars);
-            for (atom, &width) in atoms[start..].iter_mut().zip(&widths) {
-                atom.width = width;
-            }
-            for atom in &mut atoms[start + 1..] {
-                atom.brk = false;
-            }
-            atoms.push(Atom {
-                kind: AtomKind::Char(c),
-                width: 0.0,
-                run,
-                brk: false,
-                space: false,
-            });
-            return;
-        }
-        let width = self.frame.advance_faux(st.font, st.faux, st.size, c);
         let brk = match prev {
             Some(p) => can_break(p, c),
-            None => !atoms.is_empty(),
+            None => !atoms.is_empty() && !no_break_before(c),
         };
         atoms.push(Atom {
             kind: AtomKind::Char(c),
-            width,
+            width: 0.0,
             run,
             brk,
             space: is_space(c),
@@ -1056,68 +1073,78 @@ impl ChatTypeset<'_, '_> {
             let st = runs[run];
             let group = out.len();
             let start = *pen;
-            let at = baseline - st.rise;
-            let mut text = String::new();
-            let mut advances = Vec::new();
-            let mut text_start = 0;
-            let mut text_x = 0.0;
-            let mut j = i;
-            let flush = |out: &mut Vec<Mark>,
-                         text: &mut String,
-                         advances: &mut Vec<f32>,
-                         text_x: f32,
-                         text_start: usize| {
-                if !text.is_empty() {
-                    out.push(Mark::Text {
-                        x: text_x,
-                        baseline: at,
-                        text: std::mem::take(text).into(),
-                        font: font(st.font, st.size, st.faux),
-                        color: st.color,
-                        span: Some(Span {
-                            start: text_start,
-                            advances: std::mem::take(advances).into(),
-                            source: None,
-                            jumps: None,
-                        }),
-                    });
-                }
-            };
-            while j < atoms.len() && atoms[j].run == run {
-                let atom = &atoms[j];
-                match atom.kind {
-                    AtomKind::Char(c) => {
-                        if text.is_empty() {
-                            text_x = *pen;
-                            text_start = self.chars;
-                        }
-                        text.push(c);
-                        advances.push(atom.width);
-                        self.text.push(c);
-                        self.chars += 1;
-                    }
-                    AtomKind::Pad | AtomKind::Newline => {
-                        flush(out, &mut text, &mut advances, text_x, text_start);
-                    }
-                }
-                *pen += atom.width;
-                j += 1;
-            }
-            flush(out, &mut text, &mut advances, text_x, text_start);
-            let trailing: f32 = atoms[i..j]
+            let j = i + atoms[i..].iter().take_while(|atom| atom.run == run).count();
+            let chunk = &atoms[i..j];
+            let leading: f32 = chunk
+                .iter()
+                .take_while(|atom| !matches!(atom.kind, AtomKind::Char(_)))
+                .map(|atom| atom.width)
+                .sum();
+            let trailing_pad: f32 = chunk
                 .iter()
                 .rev()
-                .take_while(|a| a.space)
-                .map(|a| a.width)
+                .take_while(|atom| !matches!(atom.kind, AtomKind::Char(_)))
+                .map(|atom| atom.width)
                 .sum();
-            let end = *pen - trailing;
+            let chars: Vec<_> = chunk
+                .iter()
+                .filter_map(|atom| match atom.kind {
+                    AtomKind::Char(c) => Some(c),
+                    _ => None,
+                })
+                .collect();
+            let mut trailing_space = 0.0;
+            if chars.is_empty() {
+                *pen += leading;
+            } else {
+                let text: String = chars.iter().collect();
+                // Paint and measure the same styled run. Shaping a mixed Latin/CJK
+                // run can change its advance compared with measuring each glyph alone.
+                let advances = self.frame.advances_faux(st.font, st.faux, st.size, &chars);
+                trailing_space = advances
+                    .iter()
+                    .rev()
+                    .zip(chunk.iter().rev())
+                    .take_while(|(_, atom)| atom.space)
+                    .map(|(width, _)| width)
+                    .sum();
+                let width = advances.iter().sum::<f32>();
+                self.text.push_str(&text);
+                out.push(Mark::Text {
+                    x: start + leading,
+                    baseline: baseline - st.rise,
+                    text: text.into(),
+                    font: font(st.font, st.size, st.faux),
+                    color: st.color,
+                    span: Some(Span {
+                        start: self.chars,
+                        advances: advances.into(),
+                        source: None,
+                        jumps: None,
+                    }),
+                });
+                self.chars += chars.len();
+                *pen += leading + width + trailing_pad;
+            }
+            let end = *pen - trailing_space;
             if st.flags & Style::CODE != 0 && end > start {
                 let m = self.frame.metrics_compat(st.font, st.size);
-                let pad_y = (st.size * 0.16).round().max(1.5);
+                let pad_y = (st.size * 0.07).max(1.0);
+                let start_gap = match atoms[i].kind {
+                    AtomKind::Pad { leading: true, gap } => gap,
+                    _ => 0.0,
+                };
+                let end_gap = match atoms[j - 1].kind {
+                    AtomKind::Pad {
+                        leading: false,
+                        gap,
+                    } => gap,
+                    _ => 0.0,
+                };
                 let rect = Rect::new(
-                    start,
+                    start + start_gap,
                     baseline - m.ascent - pad_y,
-                    end - start,
+                    (end - start - start_gap - end_gap).max(0.0),
                     m.ascent + m.descent + pad_y * 2.0,
                 );
                 out.insert(
@@ -1128,11 +1155,6 @@ impl ChatTypeset<'_, '_> {
                         radius: INLINE_CODE_RADIUS,
                     },
                 );
-                out.push(Mark::path(
-                    rounded_frame(rect, INLINE_CODE_RADIUS),
-                    1.0,
-                    self.style.inline_code_border,
-                ));
             }
             if st.flags & Style::MARK != 0 && end > start {
                 let m = self.frame.metrics_compat(st.font, st.size);
@@ -1209,7 +1231,7 @@ struct Atom {
 
 enum AtomKind {
     Char(char),
-    Pad,
+    Pad { leading: bool, gap: f32 },
     Newline,
 }
 
@@ -1259,22 +1281,6 @@ fn rounded_frame(rect: Rect, radius: f32) -> Vec<Stroke> {
     ]
 }
 
-fn sequence_start(atoms: &[Atom], c: char, run: usize) -> Option<usize> {
-    let tail: Vec<char> = atoms
-        .iter()
-        .rev()
-        .take(SEQUENCE_LOOKBACK)
-        .map_while(|a| match a.kind {
-            AtomKind::Char(p) if a.run == run => Some(p),
-            _ => None,
-        })
-        .collect();
-    (1..=tail.len()).rev().find_map(|count| {
-        let unit = tail[..count].iter().rev().copied().chain([c]);
-        (winc_emoji::sequence_len(unit) == count + 1).then(|| atoms.len() - count)
-    })
-}
-
 fn break_lines(atoms: &[Atom], width: f32) -> Vec<std::ops::Range<usize>> {
     let mut lines = Vec::new();
     let mut start = 0;
@@ -1299,15 +1305,14 @@ fn break_lines(atoms: &[Atom], width: f32) -> Vec<std::ops::Range<usize>> {
                 while at > start + 1
                     && match atoms[at].kind {
                         AtomKind::Char(c) => no_break_before(c),
-                        AtomKind::Pad => !atoms[at].brk,
+                        AtomKind::Pad { leading, .. } => !leading,
                         _ => false,
                     }
                 {
                     at -= 1;
                 }
                 if at > start + 1
-                    && matches!(atoms[at - 1].kind, AtomKind::Pad)
-                    && atoms[at - 1].brk
+                    && matches!(atoms[at - 1].kind, AtomKind::Pad { leading: true, .. })
                 {
                     at -= 1;
                 }

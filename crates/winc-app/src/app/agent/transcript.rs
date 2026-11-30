@@ -20,6 +20,7 @@ pub(crate) struct Card {
     pub(crate) process_hidden: bool,
     pub(crate) process_share: f32,
     pub(crate) process_collapse: Option<super::animation::Clock>,
+    pub(crate) process_was_visible: bool,
     pub(crate) process_expanded: Option<bool>,
     pub(crate) turn_finished: bool,
     pub(crate) turn_elapsed: Option<Duration>,
@@ -42,6 +43,7 @@ impl Card {
             process_hidden: false,
             process_share: 1.0,
             process_collapse: None,
+            process_was_visible: false,
             process_expanded: None,
             turn_finished: false,
             turn_elapsed: None,
@@ -62,6 +64,10 @@ impl Card {
             self.item.kind,
             ItemKind::User | ItemKind::Message | ItemKind::Compaction | ItemKind::Error
         )
+    }
+
+    fn empty_commentary(&self) -> bool {
+        self.item.kind == ItemKind::Commentary && self.item.text.trim().is_empty()
     }
 
     pub(crate) fn display_height(&self) -> f32 {
@@ -292,10 +298,10 @@ impl Transcript {
                     .skip(first)
                     .take_while(|card| card.turn == *turn)
                     .count();
-            if let Some(last_process) = (first..turn_end)
-                .rev()
-                .find(|&index| self.cards[index].is_process())
-            {
+            if let Some(last_process) = (first..turn_end).rev().find(|&index| {
+                let card = &self.cards[index];
+                card.is_process() && !card.empty_commentary()
+            }) {
                 for card in self.cards.range_mut(first..last_process) {
                     if card.item.kind == ItemKind::Message {
                         card.item.kind = ItemKind::Commentary;
@@ -306,10 +312,12 @@ impl Transcript {
             let mut end = first;
             let mut leader = None;
             let mut tools = 0;
+            let mut process_was_visible = false;
             while end < self.cards.len() && self.cards[end].turn == *turn {
                 let card = &self.cards[end];
-                if card.is_process() {
+                if card.is_process() && !card.empty_commentary() {
                     leader.get_or_insert(end);
+                    process_was_visible |= card.process_was_visible;
                     tools += usize::from(!matches!(
                         card.item.kind,
                         ItemKind::Commentary | ItemKind::Plan
@@ -329,6 +337,7 @@ impl Transcript {
                     return f32::from(expanded);
                 }
                 if lead.turn_finished
+                    && process_was_visible
                     && lead.process_expanded.is_none()
                     && lead
                         .process_summary
@@ -347,7 +356,7 @@ impl Transcript {
                 let height = {
                     let card = &mut self.cards[index];
                     card.process_share = if card.is_process() { share } else { 1.0 };
-                    card.process_hidden = card.process_share <= 0.0;
+                    card.process_hidden = card.empty_commentary() || card.process_share <= 0.0;
                     card.process_summary =
                         (Some(index) == leader).then_some(ProcessSummary { tools, expanded });
                     card.display_height()
@@ -932,6 +941,7 @@ impl Transcript {
         let index = ordinal - self.first;
         let card = &mut self.cards[index];
         let old_kind = card.item.kind;
+        let was_empty_commentary = card.empty_commentary();
         let old_turn_finished = card.turn_finished;
         if card.message_time.is_none() && matches!(kind, ItemKind::User | ItemKind::Message) {
             let (_, _, _, hour, minute, _) = crate::system::local_time();
@@ -941,7 +951,10 @@ impl Transcript {
         self.bytes -= card.item.text.len() + card.item.output.len();
         update(card);
         self.bytes += card.item.text.len() + card.item.output.len();
-        if card.item.kind != old_kind || card.turn_finished != old_turn_finished {
+        if card.item.kind != old_kind
+            || card.turn_finished != old_turn_finished
+            || card.empty_commentary() != was_empty_commentary
+        {
             self.processes_dirty = true;
         }
         let height = card.display_height();

@@ -148,6 +148,11 @@ pub enum MenuCommand {
     /// 关闭所有没有未保存修改的标签。
     CloseSaved,
     CloseAll,
+    /// Agent 顶部的工作区标签：关闭这个工作区。
+    RenameWorkspace,
+    CloseWorkspace,
+    /// Agent 顶部的工作区标签：关闭除它以外的其他工作区。
+    CloseOtherWorkspaces,
     /// 在右边、下边拆出新窗格打开这个标签。
     SplitRight,
     SplitDown,
@@ -636,6 +641,9 @@ impl MenuCommand {
             MenuCommand::Download => t!("menu-download"),
             MenuCommand::Close => t!("common-close"),
             MenuCommand::CloseOthers => t!("cmd-close-other-tabs"),
+            MenuCommand::RenameWorkspace => t!("cmd-rename-workspace"),
+            MenuCommand::CloseWorkspace => t!("cmd-close-workspace"),
+            MenuCommand::CloseOtherWorkspaces => t!("cmd-close-other-workspaces"),
             MenuCommand::SplitRight => t!("cmd-split-right"),
             MenuCommand::SplitDown => t!("cmd-split-down"),
             MenuCommand::MoveToSplitRight => t!("cmd-move-to-split-right"),
@@ -1049,6 +1057,8 @@ pub enum MenuTarget {
     Tree(Option<PathBuf>),
     /// 标签栏中的一个标签。
     Tab(DocumentId),
+    /// Agent 顶部的一个工作区标签，值为它对应的工作树目录。
+    WorkspaceTab(PathBuf),
     /// 编辑区中当前标签的文字。
     Editor(DocumentId),
     /// Markdown 预览（分栏右边，或只看预览时整个编辑区）。

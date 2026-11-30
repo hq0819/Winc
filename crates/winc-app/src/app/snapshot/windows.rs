@@ -24,6 +24,81 @@ fn two_windows(
 }
 
 #[test]
+fn open_project_rows_above_outline_focus_existing_windows() {
+    let (mut winc, first, second, dir) = two_windows("windows-project-list");
+    // 两个窗口打开同名的文件夹：列表里要用路径区分。
+    let other = dir.join("nested/src");
+    std::fs::create_dir_all(&other).unwrap();
+    winc.app(second).editor.open_folder(&other).unwrap();
+    winc.settle_for_test();
+
+    let app = winc.app(first);
+    paint(app);
+    let section = app.layout.project_windows;
+    let list = app.project_window_list();
+    let row = crate::app::workspace::project_windows::PROJECT_ROW;
+    assert_eq!(section.y, app.layout.tree.bottom());
+    assert_eq!(section.bottom(), app.layout.outline.y);
+    assert_eq!(list.h, 2.0 * row);
+    {
+        let projects = app.link.shared.projects.borrow();
+        assert_eq!(projects.len(), 2);
+        let label = |index| crate::app::workspace::project_windows::project_label(&projects, index);
+        assert!(label(0).starts_with("src · "), "{}", label(0));
+        assert!(label(1).starts_with("src · "), "{}", label(1));
+        assert_ne!(label(0), label(1));
+    }
+    click(app, (list.x + 20.0, list.y + 1.5 * row));
+    assert_eq!(app.pointer.hover, Hover::ProjectWindow(second));
+    assert_eq!(winc.settle_for_test().0, vec![Request::Focus(second)]);
+
+    #[cfg(target_os = "macos")]
+    {
+        use winit::keyboard::ModifiersState;
+        {
+            let app = winc.app(first);
+            app.pointer.modifiers = ModifiersState::SUPER;
+            assert!(app.project_window_key("2"));
+            assert!(!app.project_window_key("3"));
+        }
+        assert_eq!(winc.settle_for_test().0, vec![Request::Focus(second)]);
+        {
+            let app = winc.app(first);
+            assert!(app.project_window_key("`"));
+        }
+        assert_eq!(winc.settle_for_test().0, vec![Request::CycleProjectWindows]);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 只有一个窗口时也列出当前项目，⌘1 把它切到前台。
+#[test]
+fn a_single_project_is_still_listed() {
+    let dir = search_folder("windows-project-single");
+    let mut winc = Winc::new(None, None);
+    let only = winc.add_detached(app_with(&dir.join("src/main.rs"), false));
+    winc.settle_for_test();
+
+    let app = winc.app(only);
+    paint(app);
+    let row = crate::app::workspace::project_windows::PROJECT_ROW;
+    let header = crate::app::workspace::project_windows::PROJECT_HEADER;
+    assert_eq!(app.project_window_list().h, row);
+    assert_eq!(app.layout.project_windows.h, header + row);
+    assert_eq!(app.layout.tree.bottom(), app.layout.project_windows.y);
+
+    #[cfg(target_os = "macos")]
+    {
+        use winit::keyboard::ModifiersState;
+        app.pointer.modifiers = ModifiersState::SUPER;
+        assert!(app.project_window_key("1"));
+        assert!(!app.project_window_key("2"));
+        assert_eq!(winc.settle_for_test().0, vec![Request::Focus(only)]);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn agent_notifications_prefer_their_source_window_and_fall_back_by_workspace() {
     let (mut winc, a, b, dir) = two_windows("windows-agent-notification");
     let workspace = winc.app(a).editor.root().unwrap().to_path_buf();
@@ -893,4 +968,38 @@ fn tree_items_dragged_onto_another_window_s_editor_are_not_dropped() {
     );
     let _ = std::fs::remove_dir_all(&from);
     let _ = std::fs::remove_dir_all(&into);
+}
+
+/// 截图：文件树与大纲之间的已打开项目列表，鼠标停在第二个项目上；深浅两套配色。
+#[test]
+#[ignore = "截图"]
+fn shoot_project_windows() {
+    for dark in [false, true] {
+        let dir = search_folder(if dark {
+            "windows-project-shot-dark"
+        } else {
+            "windows-project-shot"
+        });
+        let mut winc = Winc::new(None, None);
+        let first = winc.add_detached(app_with(&dir.join("src/main.rs"), dark));
+        let second = winc.add_detached(blank_app(dark));
+        let other = dir.join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        winc.app(second).editor.open_folder(&other).unwrap();
+        winc.settle_for_test();
+        let app = winc.app(first);
+        paint(app);
+        let list = app.project_window_list();
+        let row = crate::app::workspace::project_windows::PROJECT_ROW;
+        app.on_mouse_move(list.x + 60.0, list.y + 1.5 * row);
+        shoot(
+            app,
+            if dark {
+                "project-windows-dark"
+            } else {
+                "project-windows-light"
+            },
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

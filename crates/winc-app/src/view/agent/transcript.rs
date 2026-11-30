@@ -108,6 +108,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
             let same_layout = chat.follow_layout == Some((width, area.h));
             chat.follow_layout = Some((width, area.h));
             let (first, offset) = if app.animations_on()
+                && !chat.process_animating
                 && same_layout
                 && (chat.follow_smooth || chat.follow_animating)
                 && let Some((prev_ordinal, prev_offset)) = chat.follow_pos
@@ -255,20 +256,24 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
             layout_card(frame, app, card, width);
             let card_display_height = card.display_height();
             let height = card.height * card.process_share;
-            let area = if card.process_share < 1.0 {
-                area.intersect(Rect::new(area.x, y, width, height))
+            let compact = compact_tool_card(card);
+            let gap = if compact { BUTTON_GAP } else { CARD_GAP };
+            let collapsing = card.process_share < 1.0;
+            let area = if collapsing {
+                // Keep the card's spacing outside the shrinking paint area, so
+                // the following message owns its first row throughout the animation.
+                area.intersect(Rect::new(area.x, y, width, (height - gap).max(0.0)))
             } else {
                 area
             };
-            frame.with_opacity(card.process_share, |frame| {
+            let mut paint = |frame: &mut Frame<'_>| {
                 let layout = card.layout.as_ref().expect("card laid out");
                 text.card = ordinal;
-                let compact = compact_tool_card(card);
                 let block = Rect::new(
                     area.x + width - layout.width,
                     y,
                     layout.width,
-                    card.height - if compact { BUTTON_GAP } else { CARD_GAP },
+                    card.height - gap,
                 );
                 let p = app.palette.clone();
                 let header_height = card_header_height(card.item.kind);
@@ -340,7 +345,12 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                         {
                             icons::done(actions.frame, center(copy), p.git_added, hit);
                         } else {
-                            markdown::draw_copy_icon(actions.frame, center(copy), p.text_muted, hit);
+                            markdown::draw_copy_icon(
+                                actions.frame,
+                                center(copy),
+                                p.text_muted,
+                                hit,
+                            );
                         }
                         if hit.w > 0.0 && hit.h > 0.0 {
                             actions.hits.push((hit, Hit::CopyMessage(ordinal)));
@@ -506,7 +516,17 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                         }
                     }
                 }
-            });
+            };
+            if collapsing {
+                if area.h > 0.0 {
+                    frame.within(area, |frame| frame.with_opacity(card.process_share, paint));
+                }
+            } else {
+                paint(frame);
+                if card.is_process() && y + height - gap > area.y {
+                    card.process_was_visible = true;
+                }
+            }
             chat.heights.set(index, card_display_height);
             y += height;
         }

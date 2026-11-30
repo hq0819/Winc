@@ -49,6 +49,8 @@ pub(crate) enum FormKind {
     AddRepository,
     /// 给窗口中的这组目录起名。
     RenameGroup,
+    /// 修改指定工作区的 Agent 标签名。
+    RenameWorkspace(PathBuf),
     /// 交互式变基。
     Rebase(Box<RebaseForm>),
     /// 连接远端主机：主机、端口，见 [`crate::app::remote`]。
@@ -111,7 +113,14 @@ impl FormKind {
             FormKind::CompareRevision { commit } => Some(QuestionView::compare_revision(commit)),
             FormKind::LogPath => Some(QuestionView::log_path()),
             FormKind::AddRepository => Some(QuestionView::add_repository()),
-            FormKind::RenameGroup => Some(QuestionView::rename_group()),
+            FormKind::RenameGroup => Some(QuestionView::rename(
+                t!("workspace-group-rename-title"),
+                t!("workspace-group-rename-placeholder"),
+            )),
+            FormKind::RenameWorkspace(_) => Some(QuestionView::rename(
+                t!("cmd-rename-workspace"),
+                t!("workspace-tab-rename-placeholder"),
+            )),
             FormKind::Worktree
             | FormKind::Branch { .. }
             | FormKind::Clone
@@ -442,7 +451,7 @@ impl App {
                     dir: None,
                 }
             }
-            FormKind::RenameGroup => FormPlan {
+            FormKind::RenameGroup | FormKind::RenameWorkspace(_) => FormPlan {
                 problem: None,
                 confirm: t!("workspace-group-rename-button"),
                 enabled: true,
@@ -655,6 +664,13 @@ impl App {
             self.compare_log_with_revision(commit, revision);
             return;
         }
+        if let FormKind::RenameWorkspace(path) = &dialog.kind {
+            let path = path.clone();
+            let name = dialog.name.text().trim().to_owned();
+            self.close_form_dialog();
+            self.rename_workspace_tab(path, name);
+            return;
+        }
         if matches!(dialog.kind, FormKind::RenameGroup) {
             let name = dialog.name.text().to_owned();
             self.close_form_dialog();
@@ -702,6 +718,7 @@ impl App {
             | FormKind::GoToRevision
             | FormKind::CompareRevision { .. }
             | FormKind::RenameGroup
+            | FormKind::RenameWorkspace(_)
             | FormKind::LogPath
             | FormKind::AddRepository => {}
             FormKind::Clone => self.submit_clone(),

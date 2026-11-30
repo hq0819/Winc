@@ -6,6 +6,7 @@
 //! 启动 `winc <目录>`，已开着时切到那个窗口。新建、移除都会改动仓库
 //! （[`App::git_operate_then`]），同一时刻只做一件。
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use winc_editor::git::{Branch, Worktree, WorktreeCheck};
@@ -96,7 +97,19 @@ impl GitState {
 
 /// 工作树的名字：目录名；裸仓库的目录去掉 `.git`（`winc.git` → `winc`）。
 pub(crate) fn worktree_name(worktree: &Worktree) -> String {
-    winc_editor::git::repo_name(&worktree.path)
+    worktree_label(worktree).into_owned()
+}
+
+fn worktree_label(worktree: &Worktree) -> Cow<'_, str> {
+    match winc_editor::display_name(&worktree.path) {
+        Cow::Borrowed(name) => Cow::Borrowed(name.strip_suffix(".git").unwrap_or(name)),
+        Cow::Owned(mut name) => {
+            if name.ends_with(".git") {
+                name.truncate(name.len() - ".git".len());
+            }
+            Cow::Owned(name)
+        }
+    }
 }
 
 impl App {
@@ -108,12 +121,12 @@ impl App {
 
     /// 上下文栏上的项目名：打开的目录就是附属工作树时写它所属的仓库，同一个仓库的工作树之间切换时
     /// 不变。打开的目录里有多个仓库时项目就是这个目录。没有打开目录时为 `None`。
-    pub(crate) fn project_name(&self) -> Option<String> {
+    pub(crate) fn project_name(&self) -> Option<Cow<'_, str>> {
         let folder = self.editor.workspace.as_ref()?;
         let main = (self.editor.root() == self.git.root.as_deref())
             .then(|| self.git.main_worktree())
             .flatten();
-        Some(main.map_or_else(|| folder.name.clone(), worktree_name))
+        Some(main.map_or(Cow::Borrowed(&folder.name), worktree_label))
     }
 
     /// 打开第 `i` 个工作树：`new_window` 时在新窗口（已经开着就切到那个窗口），否则在当前窗口
