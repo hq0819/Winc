@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/DEEIX-AI/Winc"><img alt="Upstream" src="https://img.shields.io/badge/Upstream-DEEIX--AI%2FWinc-black" /></a>
-  <a href="https://github.com/iwho/Winc/releases/latest"><img alt="Releases" src="https://img.shields.io/badge/Releases-agent--v0.3.0-blue" /></a>
+  <a href="https://github.com/iwho/Winc/releases/latest"><img alt="Releases" src="https://img.shields.io/badge/Releases-agent--v0.4.0-blue" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue" /></a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-b7410e" />
   <img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-555" />
@@ -79,14 +79,14 @@
 
 ### 1. 预编译安装包
 
-直接下载最新的 `agent-v0.3.0` 构建包，或前往
+直接下载最新的 `agent-v0.4.0` 构建包，或前往
 [GitHub Releases](https://github.com/iwho/Winc/releases/latest) 浏览全部文件：
 
 | 平台 | 下载 |
 | --- | --- |
-| Windows x64（便携 ZIP） | [Winc-Agent-v0.3.0-windows-x64-portable.zip](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-v0.3.0-windows-x64-portable.zip) |
-| macOS arm64 | [Winc-Agent-v0.3.0-macos-arm64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-v0.3.0-macos-arm64.tar.gz) |
-| Linux x64 | [Winc-Agent-v0.3.0-linux-x64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-v0.3.0-linux-x64.tar.gz) |
+| Windows x64（便携 ZIP） | [Winc-Agent-v0.4.0-windows-x64-portable.zip](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-v0.4.0-windows-x64-portable.zip) |
+| macOS arm64 | [Winc-Agent-v0.4.0-macos-arm64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-v0.4.0-macos-arm64.tar.gz) |
+| Linux x64 | [Winc-Agent-v0.4.0-linux-x64.tar.gz](https://github.com/iwho/Winc/releases/latest/download/Winc-Agent-v0.4.0-linux-x64.tar.gz) |
 | 校验文件 | [SHA256SUMS](https://github.com/iwho/Winc/releases/latest/download/SHA256SUMS) |
 
 > [!NOTE]
