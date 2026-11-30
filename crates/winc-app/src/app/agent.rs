@@ -497,6 +497,7 @@ impl App {
             Backend::Codex => "codex-chat",
             Backend::Claude => "claude-chat",
             Backend::Antigravity => "antigravity-chat",
+            Backend::OpenCode => "opencode-chat",
         };
         panel.permissions_open = false;
         panel.worktree_open = false;

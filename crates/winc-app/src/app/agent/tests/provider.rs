@@ -835,6 +835,12 @@ fn backend_picker_preserves_drafts_and_rejects_switching_during_a_turn() {
             .iter()
             .any(|(_, hit)| matches!(hit, Hit::ChooseBackend(Backend::Antigravity)))
     );
+    assert!(
+        panel
+            .hits
+            .iter()
+            .any(|(_, hit)| matches!(hit, Hit::ChooseBackend(Backend::OpenCode)))
+    );
     panel.event(Event::TurnStarted(None, turn.clone()));
     app.choose_agent_backend(Backend::Claude);
     let panel = app.agent.as_mut().unwrap();

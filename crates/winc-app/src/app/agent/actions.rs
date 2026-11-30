@@ -73,13 +73,21 @@ impl Panel {
             .is_some_and(|session| session.compact_request.is_some())
     }
 
+    /// Returns whether the connected backend supports context compaction.
+    pub(crate) fn supports_compact(&self) -> bool {
+        self.capabilities.compact || self.has_provider_command("compact")
+    }
+
     /// Returns whether `/compact` is available for the active session.
     pub(crate) fn can_compact(&self) -> bool {
         self.connection == Connection::Ready
+            && self.supports_compact()
             && self.current().is_some_and(|session| {
-                session.loaded && session.running.is_none() && session.compact_request.is_none()
+                session.loaded
+                    && session.running.is_none()
+                    && session.send_request.is_none()
+                    && session.compact_request.is_none()
             })
-            && (self.capabilities.compact || self.has_provider_command("compact"))
     }
 
     /// Triggers context compaction via native RPC (`thread/compact/start`) or ACP `/compact`.
@@ -114,9 +122,9 @@ impl Panel {
     /// Returns whether `/review` is available for the active session.
     pub(crate) fn can_review(&self) -> bool {
         self.connection == Connection::Ready
-            && self
-                .current()
-                .is_some_and(|session| session.loaded && session.running.is_none())
+            && self.current().is_some_and(|session| {
+                session.loaded && session.running.is_none() && session.compact_request.is_none()
+            })
             && self.has_review_control()
     }
 

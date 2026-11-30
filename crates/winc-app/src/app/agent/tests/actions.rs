@@ -435,6 +435,124 @@ fn p0_plan_mode_and_review_flows() {
 }
 
 #[test]
+fn automatic_compaction_waits_for_codex_turn_then_sends_the_draft_once() {
+    let (mut app, previous) = test_panel(0);
+    let (provider, commands, _) = RecordingProvider::new();
+    let panel = app.agent.as_mut().unwrap();
+    panel.provider = Some(Box::new(provider));
+    panel.capabilities.compact = true;
+    panel.workspace_prompt_required = false;
+    panel.field.set_text("next task");
+    panel.event(Event::Tokens(previous, 600_000, 90_001, Some(100_000)));
+    panel.send();
+    panel.send();
+
+    let compact_id = commands.borrow()[0].0;
+    assert!(
+        matches!(&commands.borrow()[..], [(_, Command::Compact(session))] if session == "sample")
+    );
+    assert_eq!(panel.field.text(), "next task");
+    panel.event(Event::Acknowledged(compact_id));
+    assert!(panel.compacting());
+    assert_eq!(commands.borrow().len(), 1);
+
+    let compact = TurnKey {
+        session: "sample".into(),
+        turn: "compact".into(),
+    };
+    panel.event(Event::TurnStarted(None, compact.clone()));
+    assert_eq!(commands.borrow().len(), 1);
+    panel.event(Event::TurnEnded(compact.clone(), TurnStatus::Completed));
+    panel.event(Event::TurnEnded(compact, TurnStatus::Completed));
+    assert!(!panel.compacting());
+    assert!(
+        matches!(&commands.borrow()[..], [_, (_, Command::Send { text, .. })] if text == "next task")
+    );
+}
+
+#[test]
+fn automatic_compaction_retries_an_acp_queue_item_only_on_explicit_send() {
+    let (mut app, previous) = test_panel(0);
+    let (provider, commands, events) = RecordingProvider::new();
+    let panel = app.agent.as_mut().unwrap();
+    panel.backend = Backend::OpenCode;
+    panel.provider = Some(Box::new(provider));
+    panel.event(Event::SessionCommands(
+        previous.session.clone(),
+        vec![SlashCommand {
+            name: "compact".into(),
+            description: String::new(),
+            input_hint: None,
+        }],
+    ));
+    panel.event(Event::Tokens(
+        previous.clone(),
+        900_000,
+        400_001,
+        Some(1_000_000),
+    ));
+    panel.field.set_text("queued task");
+    panel.enqueue();
+    panel.field.set_text("unrelated draft");
+
+    events
+        .borrow_mut()
+        .push(Event::TurnEnded(previous.clone(), TurnStatus::Completed));
+    app.poll_agent();
+    let compact_id = commands.borrow()[0].0;
+    assert!(
+        matches!(&commands.borrow()[..], [(_, Command::Send { text, .. })] if text == "/compact")
+    );
+    let compact = TurnKey {
+        session: previous.session.clone(),
+        turn: compact_id.to_string(),
+    };
+    events.borrow_mut().extend([
+        Event::TurnStarted(Some(compact_id), compact.clone()),
+        Event::TurnEnded(compact, TurnStatus::Failed),
+    ]);
+    app.poll_agent();
+    let panel = app.agent.as_mut().unwrap();
+    assert_eq!(commands.borrow().len(), 1);
+    assert_eq!(panel.queued().next().unwrap().text, "queued task");
+    assert_eq!(panel.field.text(), "unrelated draft");
+
+    panel.send_queued(&previous.session, 0, true);
+    let compact_id = commands.borrow()[1].0;
+    let compact = TurnKey {
+        session: previous.session,
+        turn: compact_id.to_string(),
+    };
+    events.borrow_mut().extend([
+        Event::TurnStarted(Some(compact_id), compact.clone()),
+        Event::TurnEnded(compact, TurnStatus::Completed),
+    ]);
+    app.poll_agent();
+    assert!(
+        matches!(&commands.borrow()[..], [_, _, (_, Command::Send { text, .. })] if text == "queued task")
+    );
+    assert_eq!(app.agent.as_ref().unwrap().field.text(), "unrelated draft");
+}
+
+#[test]
+fn automatic_compaction_uses_current_usage_and_requires_backend_support() {
+    for (supported, used) in [(true, 0), (true, 400_000), (false, 500_000)] {
+        let (mut app, turn) = test_panel(0);
+        let (provider, commands, _) = RecordingProvider::new();
+        let panel = app.agent.as_mut().unwrap();
+        panel.provider = Some(Box::new(provider));
+        panel.capabilities.compact = supported;
+        panel.workspace_prompt_required = false;
+        panel.event(Event::Tokens(turn, 1_000_000, used, Some(1_000_000)));
+        panel.field.set_text("send directly");
+        panel.send();
+        assert!(
+            matches!(&commands.borrow()[..], [(_, Command::Send { text, .. })] if text == "send directly")
+        );
+    }
+}
+
+#[test]
 fn p0_compact_button_slash_guard_and_card() {
     let (mut app, turn) = test_panel(0);
     let (provider, commands, _) = RecordingProvider::new();
@@ -444,9 +562,22 @@ fn p0_compact_button_slash_guard_and_card() {
         panel.width = 560.0;
         panel.capabilities.compact = true;
         panel.connection = Connection::Ready;
-        panel.event(Event::Tokens(turn.clone(), 95_000, 95_000, Some(100_000)));
+        panel.event(Event::Tokens(turn.clone(), 30_000, 30_000, Some(100_000)));
     }
 
+    paint(&mut app);
+    assert!(
+        !app.agent
+            .as_ref()
+            .unwrap()
+            .hits
+            .iter()
+            .any(|(_, h)| matches!(h, Hit::Compact))
+    );
+    app.agent
+        .as_mut()
+        .unwrap()
+        .event(Event::Tokens(turn.clone(), 120_000, 30_001, Some(100_000)));
     paint(&mut app);
     assert!(
         app.agent
@@ -456,6 +587,22 @@ fn p0_compact_button_slash_guard_and_card() {
             .iter()
             .any(|(_, h)| matches!(h, Hit::Compact))
     );
+
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    assert!(panel.supports_compact());
+    assert!(!panel.can_compact());
+    assert!(!panel.compact_session());
+    paint(&mut app);
+    let panel = app.agent.as_mut().unwrap();
+    assert!(
+        !panel
+            .hits
+            .iter()
+            .any(|(_, hit)| matches!(hit, Hit::Compact))
+    );
+    panel.event(Event::TurnEnded(turn.clone(), TurnStatus::Completed));
+    paint(&mut app);
 
     // Button submits Command::Compact once and blocks duplicate requests until acknowledged.
     click_hit(&mut app, |h| matches!(h, Hit::Compact));

@@ -36,6 +36,7 @@ impl Panel {
                 for session in self.conversations.values_mut() {
                     if session.compact_request == Some(id) {
                         session.compact_request = None;
+                        session.fail_auto_compaction();
                     }
                     if session.pending_restore.mode_request == Some(id) {
                         session.pending_restore.mode_request = None;

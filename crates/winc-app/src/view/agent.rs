@@ -572,16 +572,21 @@ fn draw_catalog(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect)
                 )
             })
             .collect(),
-        Tab::Backends => [Backend::Codex, Backend::Claude, Backend::Antigravity]
-            .into_iter()
-            .map(|backend| {
-                (
-                    backend.name().into(),
-                    Hit::ChooseBackend(backend),
-                    panel.backend == backend,
-                )
-            })
-            .collect(),
+        Tab::Backends => [
+            Backend::Codex,
+            Backend::Claude,
+            Backend::Antigravity,
+            Backend::OpenCode,
+        ]
+        .into_iter()
+        .map(|backend| {
+            (
+                backend.name().into(),
+                Hit::ChooseBackend(backend),
+                panel.backend == backend,
+            )
+        })
+        .collect(),
         _ => return,
     };
     if panel.tab == Tab::Models {
@@ -1062,7 +1067,7 @@ struct Actions<'app, 'frame, 'target> {
 }
 
 impl Actions<'_, '_, '_> {
-    fn warning_button(&mut self, area: Rect, label: &str, hit: Hit, enabled: bool) {
+    fn alert_button(&mut self, area: Rect, label: &str, hit: Hit, enabled: bool, alert: Color) {
         if area.w <= 0.0 || area.h <= 0.0 {
             return;
         }
@@ -1070,9 +1075,9 @@ impl Actions<'_, '_, '_> {
         let (x, y) = self.app.mouse();
         let hovered = enabled && area.contains(x, y);
         let (fill, color) = if enabled {
-            (p.warning, p.frame_bg)
+            (alert, p.frame_bg)
         } else {
-            (p.warning.alpha(0.12), p.warning)
+            (alert.alpha(0.12), alert)
         };
         self.frame.rect_clipped(area, RADIUS_ROW, fill, area);
         if hovered {
@@ -1092,10 +1097,6 @@ impl Actions<'_, '_, '_> {
 
     fn button(&mut self, area: Rect, label: &str, hit: Hit, emphasized: bool, enabled: bool) {
         if area.w <= 0.0 || area.h <= 0.0 {
-            return;
-        }
-        if matches!(hit, Hit::Compact) {
-            self.warning_button(area, label, hit, enabled);
             return;
         }
         let left = matches!(

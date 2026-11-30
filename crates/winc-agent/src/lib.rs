@@ -19,6 +19,8 @@ pub enum Backend {
     Claude,
     /// Antigravity CLI in ACP mode.
     Antigravity,
+    /// `OpenCode` CLI in ACP mode.
+    OpenCode,
 }
 
 impl Backend {
@@ -28,6 +30,7 @@ impl Backend {
             Self::Codex => "Codex",
             Self::Claude => "Claude",
             Self::Antigravity => "Antigravity",
+            Self::OpenCode => "OpenCode",
         }
     }
 
@@ -37,6 +40,7 @@ impl Backend {
             Self::Codex => "codex",
             Self::Claude => "claude",
             Self::Antigravity => "antigravity",
+            Self::OpenCode => "opencode",
         }
     }
 

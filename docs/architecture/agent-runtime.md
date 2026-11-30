@@ -4,7 +4,8 @@
 
 `winc-agent` 是与 UI 无关的 Agent 客户端。它启动并监督 Codex App Server 或 ACP
 子进程，把后端协议转换成统一的 `Command`、`Event` 和 `Item`。会话页面、
-草稿、布局、审批卡片和编辑器跳转属于 `winc-app`。
+草稿、布局、审批卡片和编辑器跳转属于 `winc-app`。OpenCode 由后端选择器通过
+`Backend::OpenCode` 接入，进程监督层启动 `opencode acp` 并复用 ACP v1 映射。
 
 ## 关键路径
 
@@ -52,8 +53,9 @@ Token 数，并和模型上下文窗口比较；累计 Token 不用于进度条�
 - 工具输出和协议文本必须保留边界，防止单个通知无限增长。
 - 会话归属根目录必须验证；恢复历史不能跨工作区。
 - UI 裁剪转录只影响本地显示，不能假设它改变服务端模型上下文。
-- 模型上下文压缩由后端自动执行；手动压缩通过
-  `crates/winc-app/src/app/agent/actions.rs` 发起。
+- 支持压缩的后端在当前会话用量超过 400,000 Token 或窗口的 90% 时，先压缩再发送
+  下一轮消息。手动发送与队列发送都经由 `Panel::send_message`，并等待压缩回合完成。
+  压缩失败会保留草稿或恢复队列项。手动压缩仍由 `actions.rs` 发起。
 
 ## 验证
 

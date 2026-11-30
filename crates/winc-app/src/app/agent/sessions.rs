@@ -137,10 +137,9 @@ impl Panel {
                 .elicitations
                 .iter()
                 .any(|draft| draft.request.session == id)
-            || self
-                .conversations
-                .get(id)
-                .is_some_and(|session| session.running.is_some())
+            || self.conversations.get(id).is_some_and(|session| {
+                session.running.is_some() || session.compact_request.is_some()
+            })
     }
 
     pub(crate) fn token_summary(&self) -> Option<(String, Option<f32>)> {

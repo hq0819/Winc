@@ -64,6 +64,41 @@ fn prompt_response_finishes_the_turn_after_streamed_updates() {
 }
 
 #[test]
+fn prompt_auth_required_finishes_the_turn_and_requests_login() {
+    let (wire, _) = std::sync::mpsc::sync_channel(16);
+    let mut client = AcpClient::new(PathBuf::new(), &wire);
+    let turn = TurnKey {
+        session: "s".into(),
+        turn: "1".into(),
+    };
+    client
+        .turns
+        .insert("s".into(), ActiveTurn::new(turn.clone()));
+    client.requests.insert(
+        3,
+        (
+            Instant::now() + CONTROL_TIMEOUT,
+            Request::Prompt("s".into()),
+        ),
+    );
+    let mut events = Vec::new();
+    client
+        .receive(
+            json!({"id":3,"error":{"code":ACP_AUTH_REQUIRED,"message":"Authentication required"}}),
+            &mut events,
+        )
+        .unwrap();
+    assert!(matches!(
+        events.as_slice(),
+        [
+            Event::Item(..),
+            Event::TurnEnded(key, TurnStatus::Failed),
+            Event::Ready { login_required: true }
+        ] if key == &turn
+    ));
+}
+
+#[test]
 fn approval_preserves_wire_option_and_replies_to_original_request() {
     let (wire, outbound) = std::sync::mpsc::sync_channel(16);
     let mut client = AcpClient::new(PathBuf::new(), &wire);

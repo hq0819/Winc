@@ -46,6 +46,14 @@ pub(crate) struct WorkspacePrompt {
     pub(crate) scroll: usize,
 }
 
+pub(super) struct AutoCompaction {
+    pub(super) turn: Option<TurnKey>,
+    usage_before: (u64, u64, Option<u64>),
+    command: Command,
+    submission: Submission,
+    queue_index: Option<usize>,
+}
+
 pub(crate) struct Conversation {
     pub(crate) queue: VecDeque<QueuedMessage>,
     pub(crate) editing: Option<(usize, QueuedMessage)>,
@@ -74,6 +82,7 @@ pub(crate) struct Conversation {
     pub(crate) turn_checkpoints: HashMap<TurnKey, TurnCheckpoint>,
     pub(crate) turn_checkpoint_order: VecDeque<TurnKey>,
     pub(crate) compact_request: Option<u64>,
+    pub(super) auto_compaction: Option<AutoCompaction>,
     pub(crate) modes: Vec<ModeOption>,
     pub(crate) mode: Option<String>,
     pub(crate) commands: Vec<SlashCommand>,
@@ -84,6 +93,26 @@ pub(crate) struct Conversation {
 }
 
 impl Conversation {
+    fn restore_queued_submission(&mut self, index: usize, submission: Submission) {
+        self.queue.insert(
+            index.min(self.queue.len()),
+            QueuedMessage {
+                text: submission.text,
+                attachments: submission.attachments,
+                images: submission.images,
+            },
+        );
+    }
+
+    pub(super) fn fail_auto_compaction(&mut self) {
+        if let Some(pending) = self.auto_compaction.take() {
+            if let Some(index) = pending.queue_index {
+                self.restore_queued_submission(index, pending.submission);
+            }
+            self.status = Some(TurnStatus::Failed);
+        }
+    }
+
     pub(crate) fn new(session: Session) -> Self {
         Self {
             session,
@@ -113,6 +142,7 @@ impl Conversation {
             turn_checkpoints: HashMap::new(),
             turn_checkpoint_order: VecDeque::new(),
             compact_request: None,
+            auto_compaction: None,
             modes: Vec::new(),
             mode: None,
             commands: Vec::new(),
@@ -917,7 +947,7 @@ impl Panel {
     pub(crate) fn any_active(&self) -> bool {
         self.conversations
             .values()
-            .any(|s| s.running.is_some() || s.send_request.is_some())
+            .any(|s| s.running.is_some() || s.send_request.is_some() || s.compact_request.is_some())
             || self.opening.is_some()
             || !self.approvals.is_empty()
             || !self.elicitations.is_empty()
@@ -959,10 +989,11 @@ impl Panel {
 
     pub(crate) fn backend_switch_blocked(&self) -> bool {
         let initializing_new_session = self.opening.is_some_and(|opening| opening.is_new)
-            && self
-                .conversations
-                .values()
-                .all(|session| session.running.is_none() && session.send_request.is_none())
+            && self.conversations.values().all(|session| {
+                session.running.is_none()
+                    && session.send_request.is_none()
+                    && session.compact_request.is_none()
+            })
             && self.approvals.is_empty()
             && self.elicitations.is_empty();
         self.any_active() && !initializing_new_session
@@ -977,6 +1008,7 @@ impl Panel {
             && self.current().is_none_or(|session| {
                 session.send_request.is_none()
                     && session.stop_request.is_none()
+                    && session.compact_request.is_none()
                     && !session.pending_restore.send_after_restore
             })
             && self.current().is_none_or(|session| session.loaded)
@@ -1005,6 +1037,7 @@ impl Panel {
             Connection::Login => match self.backend {
                 Backend::Codex => t!("agent-login").into(),
                 Backend::Antigravity => t!("agent-antigravity-login").into(),
+                Backend::OpenCode => t!("agent-opencode-login").into(),
                 Backend::Claude => t!("agent-backend-login", name = self.backend.name()).into(),
             },
             Connection::Unavailable => t!("agent-unavailable", name = self.backend.name()).into(),
@@ -1166,6 +1199,7 @@ impl Panel {
             || !session.loaded
             || session.send_request.is_some()
             || session.stop_request.is_some()
+            || session.compact_request.is_some()
             || self
                 .approvals
                 .iter()
@@ -1174,14 +1208,35 @@ impl Panel {
         {
             return;
         }
-        let Some(draft) = session.queue.get(index).cloned() else {
+        if let Some(draft) = session.queue.get(index).cloned() {
+            self.send_message(session_id, draft, Some(index));
+        }
+    }
+
+    pub(crate) fn send(&mut self) {
+        if !self.can_send() || self.workspace_prompt.is_some() {
+            return;
+        }
+        if self.needs_workspace_prompt() {
+            self.workspace_prompt = Some(WorkspacePrompt { scroll: 0 });
+            return;
+        }
+        let Some(session_id) = self.selected.clone() else {
+            self.new_conversation(true);
+            return;
+        };
+        self.send_message(&session_id, self.draft_message(), None);
+    }
+
+    fn send_message(&mut self, session_id: &str, draft: QueuedMessage, queue_index: Option<usize>) {
+        let Some(session) = self.conversations.get(session_id) else {
             return;
         };
         let mut prompt = draft.text.clone();
         for attachment in &draft.attachments {
             attachment.append_to(&mut prompt);
         }
-        let images: Vec<_> = draft.images.iter().map(|image| image.png.clone()).collect();
+        let images = draft.images.iter().map(|image| image.png.clone()).collect();
         let steer = session.running.is_some();
         let command = if let Some(turn) = session.running.clone() {
             Command::Steer {
@@ -1200,83 +1255,144 @@ impl Panel {
                 plan_mode: self.capabilities.plan_mode && session.plan_mode,
             }
         };
-        if let Some(id) = self.submit(command) {
+        let submission = Submission {
+            queued: queue_index.is_some(),
+            id: 0,
+            steer,
+            text: draft.text,
+            attachments: draft.attachments,
+            images: draft.images,
+        };
+        let usage_before = session.tokens;
+        if !steer
+            && !submission.text.trim().eq_ignore_ascii_case("/compact")
+            && let Some(compact) = self.auto_compact_command(session)
+        {
+            let request = self.submit(compact);
             let session = self
                 .conversations
                 .get_mut(session_id)
-                .expect("queued session");
-            session.queue.remove(index);
-            session.send_request = Some(Submission {
-                queued: true,
-                id,
-                steer,
-                text: draft.text,
-                attachments: draft.attachments,
-                images: draft.images,
-            });
+                .expect("sending session");
+            if let Some(request) = request {
+                if let Some(index) = queue_index {
+                    session.queue.remove(index);
+                }
+                session.compact_request = Some(request);
+                session.auto_compaction = Some(AutoCompaction {
+                    turn: None,
+                    usage_before,
+                    command,
+                    submission,
+                    queue_index,
+                });
+                if queue_index.is_none() {
+                    self.show_tab(Tab::Chat);
+                }
+            } else {
+                session.status = Some(TurnStatus::Failed);
+            }
+        } else if self.submit_message(session_id, command, submission).is_ok()
+            && let Some(index) = queue_index
+        {
+            self.conversations
+                .get_mut(session_id)
+                .expect("queued session")
+                .queue
+                .remove(index);
         }
     }
 
-    pub(crate) fn send(&mut self) {
-        if !self.can_send() {
-            return;
+    fn auto_compact_command(&self, session: &Conversation) -> Option<Command> {
+        let (_, used, window) = session.tokens;
+        if used <= 400_000
+            && !window
+                .is_some_and(|window| window > 0 && u128::from(used) * 10 > u128::from(window) * 9)
+        {
+            return None;
         }
-        if self.workspace_prompt.is_some() {
-            return;
+        if self.capabilities.compact {
+            return Some(Command::Compact(session.session.id.clone()));
         }
-        if self.needs_workspace_prompt() {
-            self.workspace_prompt = Some(WorkspacePrompt { scroll: 0 });
-            return;
-        }
-        let Some(session) = self.current() else {
-            self.new_conversation(true);
-            return;
-        };
-        let text = self.field.text().to_owned();
-        let mut prompt = text.clone();
-        for attachment in &self.attachments {
-            attachment.append_to(&mut prompt);
-        }
-        if !session.loaded {
-            return;
-        }
-        let attachments = self.attachments.clone();
-        let images = self.images.clone();
-        let pngs: Vec<_> = images.iter().map(|image| image.png.clone()).collect();
-        let steer = session.running.is_some();
-        let command = if let Some(turn) = session.running.clone() {
-            Command::Steer {
-                turn,
-                text: prompt,
-                images: pngs,
-            }
-        } else {
-            Command::Send {
+        session
+            .commands
+            .iter()
+            .any(|command| command.name.eq_ignore_ascii_case("compact"))
+            .then(|| Command::Send {
                 session: session.session.id.clone(),
-                text: prompt,
-                images: pngs,
-                model: self.model().map(|model| model.id.clone()),
-                effort: self.effort().map(str::to_owned),
+                text: "/compact".into(),
+                images: Vec::new(),
+                model: None,
+                effort: None,
                 permissions: self.permissions,
-                plan_mode: self.capabilities.plan_mode && self.plan_mode(),
-            }
+                plan_mode: false,
+            })
+    }
+
+    fn submit_message(
+        &mut self,
+        session_id: &str,
+        command: Command,
+        mut submission: Submission,
+    ) -> Result<(), Submission> {
+        let Some(id) = self.submit(command) else {
+            return Err(submission);
         };
-        if let Some(id) = self.submit(command) {
-            let session = self.current_mut().expect("selected session");
+        submission.id = id;
+        let session = self
+            .conversations
+            .get_mut(session_id)
+            .expect("sending session");
+        if !submission.queued {
             session.flush_stream();
             session.transcript.reset_follow_state();
-            if !steer {
+            if !submission.steer {
                 session.timing = None;
             }
-            session.send_request = Some(Submission {
-                queued: false,
-                id,
-                steer,
-                text,
-                attachments,
-                images,
-            });
+        }
+        let show_chat = !submission.queued && self.selected.as_deref() == Some(session_id);
+        session.send_request = Some(submission);
+        if show_chat {
             self.show_tab(Tab::Chat);
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish_auto_compaction(&mut self, turn: &TurnKey, status: TurnStatus) {
+        let Some(session) = self.conversations.get_mut(&turn.session) else {
+            return;
+        };
+        if !session
+            .auto_compaction
+            .as_ref()
+            .is_some_and(|pending| pending.turn.as_ref() == Some(turn))
+        {
+            return;
+        }
+        session.compact_request = None;
+        if status != TurnStatus::Completed {
+            session.fail_auto_compaction();
+            self.error = Some(t!("agent-auto-compact-failed").into());
+            return;
+        }
+        let AutoCompaction {
+            command,
+            submission,
+            usage_before,
+            queue_index,
+            ..
+        } = session.auto_compaction.take().expect("matching compaction");
+        if session.tokens == usage_before {
+            session.tokens = (0, 0, None);
+        }
+        if let Err(submission) = self.submit_message(&turn.session, command, submission) {
+            let session = self
+                .conversations
+                .get_mut(&turn.session)
+                .expect("compacted session");
+            if let Some(index) = queue_index {
+                session.restore_queued_submission(index, submission);
+            }
+            session.status = Some(TurnStatus::Failed);
         }
     }
 
@@ -1360,6 +1476,7 @@ impl Panel {
         };
         let conversation = self.conversations.get(&turn.session)?;
         if conversation.running.as_ref() != Some(turn)
+            || conversation.auto_compaction.is_some()
             || (pane_focused
                 && self.shown
                 && self.tab == Tab::Chat
@@ -1419,6 +1536,7 @@ pub(crate) fn failure(backend: Backend, error: Failure) -> String {
             Backend::Codex => t!("agent-no-executable").into(),
             Backend::Claude => t!("agent-no-claude").into(),
             Backend::Antigravity => t!("agent-no-antigravity").into(),
+            Backend::OpenCode => t!("agent-no-opencode").into(),
         },
         Failure::Workspace => t!("agent-no-workspace", name = backend.name()).into(),
         Failure::Start | Failure::Exited => t!("agent-disconnected", name = backend.name()).into(),

@@ -4,13 +4,14 @@
 
 ## 选择后端
 
-打开 Agent 侧边栏，点击顶部带下拉箭头的后端名称，选择 Codex、Claude 或 Antigravity。默认使用 Codex。每个分屏面板单独选择，切回时保留会话、草稿和队列。有正在运行的回合或待审批请求时，请先结束当前任务再切换。
+打开 Agent 侧边栏，点击顶部带下拉箭头的后端名称，选择 Codex、Claude、Antigravity 或 OpenCode。默认使用 Codex。每个分屏面板单独选择，切回时保留会话、草稿和队列。有正在运行的回合或待审批请求时，请先结束当前任务再切换。
 
 | 后端 | Winc 启动的命令 | 本机准备 |
 | --- | --- | --- |
 | Codex | `codex app-server` | 安装 Codex CLI 并登录。可用 `agent.executable` 指定路径。 |
 | Claude | `claude-agent-acp` | 安装 `npm install -g @agentclientprotocol/claude-agent-acp`，在本机配置 Claude 登录或凭据，确保命令在 PATH 中。 |
 | Antigravity | `agy acp` | 安装 Antigravity CLI，确认 `agy acp --help` 可用，运行 `agy acp --login` 登录，将 agy 加入 PATH。 |
+| OpenCode | `opencode acp` | 安装 OpenCode CLI，将 `opencode` 加入 PATH，并用 `opencode auth login` 配置模型提供方凭据。 |
 
 ### 多 Agent 通信实现
 

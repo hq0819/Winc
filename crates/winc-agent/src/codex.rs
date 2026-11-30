@@ -225,6 +225,7 @@ fn supervise(
         Backend::Codex => (codex_path(executable)?, &["app-server"]),
         Backend::Antigravity => (acp_path("agy")?, &["acp"]),
         Backend::Claude => (acp_path("claude-agent-acp")?, &[]),
+        Backend::OpenCode => (acp_path("opencode")?, &["acp"]),
     };
     let root = if standalone {
         standalone_directory(root)?
@@ -416,6 +417,10 @@ fn acp_path(name: &str) -> Result<PathBuf, Failure> {
     let locations = std::env::split_paths(&path).filter(|path| path.is_absolute());
     #[cfg(target_os = "macos")]
     let locations = locations.chain(MACOS_BIN_DIRS.map(PathBuf::from));
+    let user_bin = std::env::home_dir()
+        .filter(|home| name == "opencode" && home.is_absolute())
+        .map(|home| home.join(".opencode").join("bin"));
+    let locations = locations.chain(user_bin);
     let extensions: &[&str] = if cfg!(windows) {
         &[".exe", ".cmd"]
     } else {

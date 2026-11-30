@@ -1187,6 +1187,11 @@ impl WireClient for AcpClient<'_> {
                     ));
                 }
                 events.push(Event::TurnEnded(turn.key, status));
+                if error == Some(ACP_AUTH_REQUIRED) {
+                    events.push(Event::Ready {
+                        login_required: true,
+                    });
+                }
             }
         }
         Ok(())

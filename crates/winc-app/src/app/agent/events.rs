@@ -67,6 +67,7 @@ impl Panel {
                     session.loaded = false;
                     session.older_request = None;
                     session.compact_request = None;
+                    session.fail_auto_compaction();
                     if session.running.take().is_some() || session.send_request.take().is_some() {
                         session.status = Some(TurnStatus::Failed);
                     }
@@ -104,6 +105,15 @@ impl Panel {
                 if let Some(session) = self.conversations.get_mut(&turn.session) {
                     if session.finished.as_ref() == Some(&turn) {
                         return;
+                    }
+                    if let Some(pending) = &mut session.auto_compaction
+                        && pending.turn.is_none()
+                        && match request {
+                            Some(request) => session.compact_request == Some(request),
+                            None => self.capabilities.compact,
+                        }
+                    {
+                        pending.turn = Some(turn.clone());
                     }
                     if session.change_turn.as_ref() != Some(&turn) {
                         session.change_turn = Some(turn.clone());
@@ -169,14 +179,26 @@ impl Panel {
                         session.finished.as_ref(),
                     );
                 }
+                self.finish_auto_compaction(&turn, status);
             }
             Event::Item(turn, mut item, done) => {
-                if item.kind == ItemKind::User {
+                if item.kind == ItemKind::User
+                    && !self
+                        .conversations
+                        .get(&turn.session)
+                        .is_some_and(|session| {
+                            session
+                                .auto_compaction
+                                .as_ref()
+                                .is_some_and(|pending| pending.turn.as_ref() == Some(&turn))
+                        })
+                {
                     self.seed_title(&turn.session, &item.text);
                 }
                 if item.kind == ItemKind::Compaction
                     && done
                     && let Some(session) = self.conversations.get_mut(&turn.session)
+                    && session.auto_compaction.is_none()
                 {
                     session.compact_request = None;
                 }
@@ -411,7 +433,7 @@ impl Panel {
                     if session.pending_restore.model_request == Some(id) {
                         session.pending_restore.model_request = None;
                     }
-                    if session.compact_request == Some(id) {
+                    if session.compact_request == Some(id) && session.auto_compaction.is_none() {
                         session.compact_request = None;
                     }
                     if session.pending_restore.effort_request == Some(id) {

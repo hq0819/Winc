@@ -15,21 +15,24 @@ pub(super) fn draw_session_usage(
         return top + SIDEBAR_GAP;
     }
     let p = &*app.palette;
+    let fraction = summary.as_ref().and_then(|(_, fraction)| *fraction);
+    let usage_alert = fraction.and_then(|fraction| {
+        if fraction > 0.90 {
+            Some(p.error)
+        } else if fraction > 0.70 {
+            Some(p.warning)
+        } else {
+            None
+        }
+    });
     let detail_line_height = (app.fonts.ui_small * 1.6).ceil().max(24.0);
-    let detail_top = if let Some((_, fraction)) = &summary {
+    let detail_top = if summary.is_some() {
         let track = Rect::new(body.x, top, body.w, 2.0);
         frame.rect_clipped_compat(track, p.switch_off, 1.0, track);
         if let Some(fraction) = fraction {
-            let color = if *fraction >= 0.90 {
-                p.error
-            } else if *fraction >= 0.75 {
-                p.warning
-            } else {
-                p.accent
-            };
             frame.rect_clipped_compat(
                 Rect::new(track.x, track.y, track.w * fraction, track.h),
-                color,
+                usage_alert.unwrap_or(p.accent),
                 1.0,
                 track,
             );
@@ -40,7 +43,8 @@ pub(super) fn draw_session_usage(
     };
     let can_compact = panel.can_compact();
     let compacting = panel.compacting();
-    let show_compact = summary.is_some() && (can_compact || compacting);
+    let show_compact =
+        compacting || (panel.supports_compact() && fraction.is_some_and(|used| used > 0.30));
     let compact_label = if compacting {
         t!("agent-compacting")
     } else {
@@ -61,18 +65,28 @@ pub(super) fn draw_session_usage(
         let btn_h = detail_line_height.min(BUTTON_SMALL);
         let btn_y = detail_top + (detail_line_height - btn_h) * 0.5;
         let compact_rect = Rect::new(body.right() - compact_w, btn_y, compact_w, btn_h);
-        Actions {
+        let mut actions = Actions {
             app,
             frame,
             hits: &mut panel.hits,
+        };
+        if let Some(color) = usage_alert {
+            actions.alert_button(
+                compact_rect,
+                compact_label,
+                Hit::Compact,
+                can_compact,
+                color,
+            );
+        } else {
+            actions.button(
+                compact_rect,
+                compact_label,
+                Hit::Compact,
+                false,
+                can_compact,
+            );
         }
-        .button(
-            compact_rect,
-            compact_label,
-            Hit::Compact,
-            false,
-            can_compact,
-        );
     }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
