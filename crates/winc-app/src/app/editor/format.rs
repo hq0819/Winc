@@ -564,10 +564,13 @@ impl App {
 
     /// 在项目设置中的命令或项目自带的程序首次运行前弹出提示框，询问是否允许运行。
     ///
+    /// 只在窗口处于前台时弹出。窗口不在前台（最小化、别的应用在前面）时挂上的 sheet 要等
+    /// 窗口重新激活才显示，看起来像是点击完成通知之类操作之后才弹出来的；此时按无法弹出处理。
+    ///
     /// # Errors
     ///
-    /// 没有窗口（测试中）、非 macOS 平台，或窗口上已有其他提示框、面板而无法弹出时，
-    /// 返回 [`FormatError::Failed`]，本次不格式化。
+    /// 没有窗口（测试中）、非 macOS 平台、窗口不在前台，或窗口上已有其他提示框、面板而无法
+    /// 弹出时，返回 [`FormatError::Failed`]，本次不格式化。
     fn ask_approval(
         &mut self,
         task: Task,
@@ -576,7 +579,8 @@ impl App {
         range: Option<FormatRange>,
         approval: Approval,
     ) -> Result<(), FormatError> {
-        if self.window.handle.is_some() {
+        // 窗口不在前台时不挂系统提示框，见上一条注释。
+        if self.window.handle.is_some() && self.window.focused {
             use crate::app::AlertButton;
 
             let message = if approval.on_save {
