@@ -246,6 +246,9 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
             }
             laid_min = laid_min.min(index);
             laid_max = laid_max.max(index + 1);
+            // The footer (time + copy) is only painted once the message text has
+            // fully streamed in, so it does not drift while lines are revealed.
+            let streaming = chat.card_streaming(index);
             let card = &mut chat.cards[index];
             layout_card(frame, app, card, width);
             let card_display_height = card.display_height();
@@ -311,7 +314,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     frame,
                     hits: &mut hits,
                 };
-                if matches!(card.item.kind, ItemKind::Message | ItemKind::User) {
+                if matches!(card.item.kind, ItemKind::Message | ItemKind::User) && !streaming {
                     if let Some((hour, minute)) = card.message_time {
                         let (x, mouse_y) = app.mouse();
                         let copy_w = 18.0;

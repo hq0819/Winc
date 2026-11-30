@@ -1,5 +1,8 @@
 use super::*;
 
+/// 流式尾巴渐变在最后一次出字后继续保留的时间，之后完全展开。
+const STREAM_FADE_LINGER: Duration = Duration::from_millis(320);
+
 #[derive(Clone, Copy)]
 pub(crate) struct ProcessSummary {
     pub(crate) tools: usize,
@@ -20,6 +23,8 @@ pub(crate) struct Card {
     pub(crate) process_expanded: Option<bool>,
     pub(crate) turn_finished: bool,
     pub(crate) turn_elapsed: Option<Duration>,
+    /// 流式末尾渐变的结束时刻；最后一次出字后留一小段时间让尾巴淡出，停笔就完全展开。
+    pub(crate) stream_fade_until: Option<Instant>,
     pub(crate) dirty: bool,
     pub(crate) layout: Option<crate::view::agent::CardLayout>,
 }
@@ -40,9 +45,16 @@ impl Card {
             process_expanded: None,
             turn_finished: false,
             turn_elapsed: None,
+            stream_fade_until: None,
             dirty: true,
             layout: None,
         }
+    }
+
+    /// 流式末尾残留的渐变强度：最后一次出字后随 [`STREAM_FADE_LINGER`] 线性衰减到 0。
+    pub(crate) fn stream_fade_strength(&self, now: Instant) -> Option<f32> {
+        let remaining = self.stream_fade_until?.checked_duration_since(now)?;
+        Some((remaining.as_secs_f32() / STREAM_FADE_LINGER.as_secs_f32()).clamp(0.0, 1.0))
     }
 
     pub(crate) fn is_process(&self) -> bool {
@@ -217,6 +229,8 @@ pub(crate) struct Transcript {
     pub(crate) stream_bytes: usize,
     pub(crate) stream_last_tick: Option<Instant>,
     pub(crate) stream_last_emit: Option<Instant>,
+    /// 所有卡片中最近一次流式渐变的结束时刻，用来在淡出期间继续出帧。
+    pub(crate) stream_fade_until: Option<Instant>,
     pub(crate) stream_budget: f32,
     pub(crate) stream_hold: Option<stream::HoldState>,
     pub(crate) stream_ctx: Option<StreamContextCache>,
@@ -245,6 +259,7 @@ impl Default for Transcript {
             stream_bytes: 0,
             stream_last_tick: None,
             stream_last_emit: None,
+            stream_fade_until: None,
             stream_budget: 0.0,
             stream_hold: None,
             stream_ctx: None,
@@ -391,6 +406,7 @@ impl Transcript {
         self.stream_bytes = 0;
         self.stream_last_tick = None;
         self.stream_last_emit = None;
+        self.stream_fade_until = None;
         self.stream_budget = 0.0;
         self.stream_hold = None;
         self.stream_ctx = None;
@@ -411,6 +427,24 @@ impl Transcript {
 
     pub(crate) fn has_stream_pending(&self) -> bool {
         !self.stream_queue.is_empty()
+    }
+
+    /// 是否还有卡片正在播放流式尾巴的淡出，用来在停笔后继续出帧直到完全展开。
+    pub(crate) fn fade_animating(&self, now: Instant) -> bool {
+        self.stream_fade_until.is_some_and(|until| until > now)
+    }
+
+    /// Whether buffered stream text for the card at `index` is still being revealed.
+    ///
+    /// The message footer (time and copy button) stays hidden until the text is
+    /// completely on screen, otherwise it slides down with every revealed line.
+    pub(crate) fn card_streaming(&self, index: usize) -> bool {
+        let Some(card) = self.cards.get(index) else {
+            return false;
+        };
+        self.stream_queue.iter().any(|entry| {
+            entry.turn == card.turn && entry.id == card.item.id && entry.remaining_len() > 0
+        })
     }
 
     pub(crate) fn has_buffered_message(&self, turn: &TurnKey) -> bool {
@@ -657,6 +691,13 @@ impl Transcript {
                     self.stream_bytes = self.stream_bytes.saturating_sub(bytes);
                     self.stream_budget -= cost;
                     self.apply_delta(turn.clone(), id.clone(), kind, &chunk, is_finished);
+                    let fade_until = now + STREAM_FADE_LINGER;
+                    if let Some(&ordinal) = self.indices.get(&(turn.clone(), id.clone()))
+                        && let Some(card) = self.cards.get_mut(ordinal.saturating_sub(self.first))
+                    {
+                        card.stream_fade_until = Some(fade_until);
+                    }
+                    self.stream_fade_until = Some(fade_until);
                     if markdown_kind {
                         let new_len = self
                             .indices

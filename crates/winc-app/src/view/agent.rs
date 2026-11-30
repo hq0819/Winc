@@ -51,10 +51,11 @@ const FOLLOW_CATCHUP_GAIN: f32 = 3.0;
 const FOLLOW_MAX_CARDS_GAP: usize = 16;
 const STREAM_FADE_CHARS: usize = 28;
 
-/// 流式文字末端的透明度渐变；只保存总字符数，不保存每个字符的时间或颜色。
+/// 流式文字末端的透明度渐变；只保存总字符数和当前强度，不保存每个字符的时间或颜色。
 #[derive(Clone, Copy)]
 pub(super) struct StreamFade {
     total_chars: usize,
+    strength: f32,
 }
 
 impl StreamFade {
@@ -66,13 +67,20 @@ impl StreamFade {
         let t = (index - start + 1) as f32 / STREAM_FADE_CHARS as f32;
         let t = t.clamp(0.0, 1.0);
         let eased = t * t * (3.0 - 2.0 * t);
-        1.0 - 0.65 * eased
+        1.0 - 0.65 * eased * self.strength
     }
 }
 
 fn stream_fade(app: &App, card: &Card, total_chars: usize) -> Option<StreamFade> {
-    (app.animations_on() && !card.done && card.item.kind != ItemKind::User)
-        .then_some(StreamFade { total_chars })
+    if !app.animations_on() || card.done || card.item.kind == ItemKind::User {
+        return None;
+    }
+    // 停笔后渐变随时间淡出，最后完全展开；出过字但已经定格的卡片不再压暗尾巴。
+    let strength = card.stream_fade_strength(std::time::Instant::now())?;
+    (strength > 0.0).then_some(StreamFade {
+        total_chars,
+        strength,
+    })
 }
 
 /// Returns the status-bar entry tooltip for the Agent sidebar button.

@@ -713,6 +713,7 @@ impl App {
                         && panel.elicitation().is_none()
                         && panel.current().is_some_and(|session| {
                             session.transcript.has_stream_pending()
+                                || session.transcript.fade_animating(now)
                                 || session.transcript.follow_animating
                                 || session.transcript.process_animating
                         })))

@@ -693,7 +693,24 @@ fn large_stream_burst_buffers_and_drains_smoothly_preserving_copy_and_reconcilia
         .item
         .text;
     assert_eq!(final_text, &burst);
-    assert!(!app.agent_animating());
+    // 文字已经全部到齐，只剩下尾巴的淡出还在走（模拟时钟下仍处于淡出窗口）。
+    let chat = app.agent.as_mut().unwrap().transcript().unwrap();
+    assert!(!chat.has_stream_pending());
+    assert!(chat.fade_animating(now));
+    assert!(
+        chat.cards
+            .front()
+            .unwrap()
+            .stream_fade_strength(now)
+            .is_some_and(|strength| strength > 0.9)
+    );
+    assert!(
+        chat.cards
+            .front()
+            .unwrap()
+            .stream_fade_strength(now + Duration::from_millis(400))
+            .is_none()
+    );
 }
 
 #[test]
@@ -1435,4 +1452,107 @@ fn plan_card_renders_structured_checklist_without_two_line_truncation() {
     });
     assert!(expanded_text.contains("Task 1\n"));
     assert!(expanded_text.contains("Task 14"));
+}
+
+/// 消息还在流式输出时不提前露出时间和复制按钮，避免按钮随文字逐行下移造成抖动。
+#[test]
+fn message_footer_appears_only_after_the_stream_finishes() {
+    let (mut app, turn) = test_panel(0);
+    app.config.ui_animations = Some(true);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    let burst = "流式输出中的消息，还在继续增长。\n".repeat(20);
+    panel.ingest_event(
+        Event::Delta(turn.clone(), "m1".into(), DeltaKind::Message, burst),
+        true,
+    );
+
+    let copy_hits = |app: &mut App| {
+        app.agent
+            .as_ref()
+            .unwrap()
+            .hits
+            .iter()
+            .filter(|(_, hit)| matches!(hit, Hit::CopyMessage(_)))
+            .count()
+    };
+
+    let mut now = Instant::now();
+    app.advance_agent_stream(now);
+    paint(&mut app);
+    assert!(
+        app.agent
+            .as_mut()
+            .unwrap()
+            .transcript()
+            .unwrap()
+            .card_streaming(0),
+        "the card should still be revealing buffered text"
+    );
+    assert_eq!(
+        copy_hits(&mut app),
+        0,
+        "footer stays hidden while the message streams"
+    );
+
+    app.agent
+        .as_mut()
+        .unwrap()
+        .ingest_event(Event::TurnEnded(turn, TurnStatus::Completed), true);
+    let mut ticks = 0;
+    while app
+        .agent
+        .as_mut()
+        .unwrap()
+        .transcript()
+        .unwrap()
+        .has_stream_pending()
+    {
+        now += Duration::from_millis(16);
+        app.advance_agent_stream(now);
+        ticks += 1;
+        assert!(ticks < 1200, "stream buffer should finish in bounded time");
+    }
+    paint(&mut app);
+    assert_eq!(
+        copy_hits(&mut app),
+        1,
+        "footer appears once the message is fully revealed"
+    );
+}
+
+/// 流式尾巴的渐变在停笔后淡出，最终完全展开，不能一直压暗最后一段文字。
+#[test]
+fn stream_fade_settles_after_the_message_stops_growing() {
+    let (mut app, turn) = test_panel(0);
+    app.config.ui_animations = Some(true);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    panel.ingest_event(
+        Event::Delta(turn, "m1".into(), DeltaKind::Message, "hello world".into()),
+        true,
+    );
+
+    let t0 = Instant::now();
+    app.advance_agent_stream(t0);
+    let later = t0 + Duration::from_millis(400);
+    let (fading, strength, settled_strength, settled_fading) = {
+        let chat = app.agent.as_mut().unwrap().transcript().unwrap();
+        let card = &chat.cards[0];
+        (
+            chat.fade_animating(t0),
+            card.stream_fade_strength(t0),
+            card.stream_fade_strength(later),
+            chat.fade_animating(later),
+        )
+    };
+    assert!(fading, "fade should still be animating while fresh");
+    assert!(
+        strength.is_some_and(|s| s > 0.9),
+        "fresh text should start at full fade strength"
+    );
+    // 停笔期间仍然安排动画帧，让尾巴继续淡出。
+    assert!(app.agent_animating());
+    assert_eq!(settled_strength, None, "fade must settle to fully revealed");
+    assert!(!settled_fading, "fade animation must stop once settled");
 }

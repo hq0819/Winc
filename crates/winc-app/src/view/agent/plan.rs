@@ -269,14 +269,28 @@ mod tests {
 
     #[test]
     fn stream_fade_only_dimensions_the_newest_tail() {
-        let fade = StreamFade { total_chars: 100 };
+        let fade = StreamFade {
+            total_chars: 100,
+            strength: 1.0,
+        };
         let start = 100 - STREAM_FADE_CHARS;
         assert_eq!(fade.alpha(0), 1.0);
         assert_eq!(fade.alpha(start - 1), 1.0);
         assert!(fade.alpha(start) < 1.0);
         assert!(fade.alpha(start + 12) < fade.alpha(start));
         assert!((fade.alpha(99) - 0.35).abs() < f32::EPSILON);
-        assert!(std::mem::size_of::<StreamFade>() <= std::mem::size_of::<usize>());
+        // 强度随停笔时间衰减，最终尾巴完全展开。
+        let settled = StreamFade {
+            total_chars: 100,
+            strength: 0.5,
+        };
+        assert!((settled.alpha(99) - 0.675).abs() < f32::EPSILON);
+        let solid = StreamFade {
+            total_chars: 100,
+            strength: 0.0,
+        };
+        assert_eq!(solid.alpha(99), 1.0);
+        assert!(std::mem::size_of::<StreamFade>() <= std::mem::size_of::<(usize, f32)>());
     }
 
     #[test]
