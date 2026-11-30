@@ -16,6 +16,7 @@
   <a href="https://github.com/DEEIX-AI/Winc"><img alt="Upstream" src="https://img.shields.io/badge/Upstream-DEEIX--AI%2FWinc-black" /></a>
   <a href="https://github.com/iwho/Winc/releases/latest"><img alt="Releases" src="https://img.shields.io/badge/Releases-agent--v0.4.0-blue" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue" /></a>
+  <a href="https://github.com/DEEIX-AI/cpui"><img alt="Built with CPUI" src="https://img.shields.io/badge/Built%20with-CPUI-6e40c9" /></a>
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-b7410e" />
   <img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-555" />
 </p>
@@ -139,7 +140,7 @@ Measured on macOS; results vary with hardware and system load.
 
 | Area | Capabilities |
 | --- | --- |
-| Editing | Multiple cursors, find and replace, split panes, native input methods, smooth scrolling in gigabyte-sized files, and Vim mode |
+| Editing | Multiple cursors, find and replace, split panes, native input methods, smooth scrolling in gigabyte-sized files, and a Vim mode that also works in previews, the file tree, and Git logs |
 | Syntax | Highlighting for common programming, markup, data, and configuration languages, with lightweight go-to-definition and find usages that need no language server |
 | Formatting | Whole-file formatting through rustfmt, Prettier, Black, Ruff, gofmt, and other external tools |
 | Preview | Markdown with math and Mermaid diagrams, images, SVG, PDF and LaTeX (macOS and Windows), Word documents, and spreadsheets, with the source one click away |
@@ -147,7 +148,7 @@ Measured on macOS; results vary with hardware and system load.
 | Project | A file tree, quick open, and project search that follows `.gitignore`, in the sidebar or a dialog, with results as a list or a tree |
 | Terminal | An integrated terminal with split panes and tab groups that loads project Python environments automatically; save run configurations in `.winc/run.json`, or run the current Python or shell script in the terminal |
 | Remote | Experimental SSH remote: edit, search, format, use Git, and open terminals in folders on Linux, macOS and Windows hosts; on Windows, open folders in WSL distributions |
-| Interface | Sixteen built-in light and dark themes (plus live-reloaded custom user themes), and a complete interface in English and Simplified Chinese |
+| Interface | Sixteen built-in light and dark themes, your own themes from JSON files, and a complete interface in English and Simplified Chinese |
 | Modules | Git, the terminal, and SSH remote can each be turned off; the start page sets up appearance, theme, language, and modules on first launch |
 | Updates | Official `winc.si` auto-updates are disabled in fork builds; download new versions from this repository's Releases |
 
@@ -193,7 +194,7 @@ The interface is written in Rust. Windows come from `winit`, and rendering is do
 | --- | --- |
 | `winc-agent` | **(Fork addition)** UI-independent coding agent client: Codex App Server and ACP v1 protocols, sessions, approvals, and events |
 | `winc-core` | Text, editing, undo, and diffing, independent of the interface |
-| `winc-syntax` | Lexers for syntax highlighting |
+| `winc-syntax` | Syntax highlighting: language definitions compiled ahead of time into DFA tables |
 | `winc-editor` | Editor logic: documents, file tree, search, Git, and formatting |
 | `winc-vim` | Vim mode without the interface: key notation, the command table, parsing, and evaluation |
 | `winc-backend` | File system access for local paths and for paths on remote hosts |

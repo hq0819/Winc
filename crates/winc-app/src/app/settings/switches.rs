@@ -23,6 +23,7 @@ impl App {
             Setting::AlignColumns => self.config.align_columns != Some(false),
             Setting::WholeLines => self.config.whole_lines == Some(true),
             Setting::Minimap => self.config.minimap == Some(true),
+            Setting::UnsavedChanges => self.marks_unsaved_changes(),
             Setting::RenderLineEndings => self.config.render_line_endings == Some(true),
             Setting::CursorBlinking => self.config.cursor_blinking != Some(false),
             Setting::EditorLigatures => self.config.editor_font_ligatures == Some(true),
@@ -69,6 +70,7 @@ impl App {
             Setting::TerminalModule => self.terminal_enabled(),
             Setting::AgentExpandProcess => self.config.agent_expand_process.unwrap_or(true),
             Setting::RemoteModule => self.remote_enabled(),
+            Setting::RemoteRememberPasswords => self.config.remote_remember_passwords == Some(true),
             Setting::ExplorerMenu => self.settings.integration.menu,
             Setting::FileAssociations => self.settings.integration.types,
             Setting::TerminalCursorBlinking => self.terminal_cursor_blinks(),
@@ -124,6 +126,7 @@ impl App {
             }
             Setting::WholeLines => self.config.whole_lines = Some(on),
             Setting::Minimap => self.config.minimap = Some(on),
+            Setting::UnsavedChanges => self.config.mark_unsaved_changes = Some(on),
             Setting::RenderLineEndings => self.config.render_line_endings = Some(on),
             Setting::CursorBlinking => self.config.cursor_blinking = Some(on),
             Setting::EditorLigatures => self.config.editor_font_ligatures = Some(on),
@@ -181,6 +184,12 @@ impl App {
             Setting::TerminalModule => self.config.terminal_enabled = Some(on),
             Setting::AgentExpandProcess => self.config.agent_expand_process = Some(on),
             Setting::RemoteModule => self.config.remote_enabled = Some(on),
+            Setting::RemoteRememberPasswords => {
+                self.config.remote_remember_passwords = Some(on);
+                if !on {
+                    crate::app::remote::passwords::forget_all();
+                }
+            }
             Setting::ExplorerMenu => {
                 crate::shell_integration::show_menu(on);
                 self.settings.integration = crate::shell_integration::read();
