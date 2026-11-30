@@ -1,6 +1,71 @@
 use super::*;
 
 #[test]
+fn backend_failures_use_the_active_agent_name() {
+    for backend in [Backend::Codex, Backend::Claude, Backend::Antigravity] {
+        for error in [
+            Failure::Workspace,
+            Failure::Start,
+            Failure::Exited,
+            Failure::Protocol,
+            Failure::Timeout,
+            Failure::Rejected(7),
+        ] {
+            let message = failure(backend, error);
+            assert!(
+                message.contains(backend.name()),
+                "{message:?} should name {}",
+                backend.name()
+            );
+        }
+    }
+
+    let (mut app, _) = test_panel(0);
+    let panel = app.agent.as_mut().unwrap();
+    panel.backend = Backend::Claude;
+    panel.connection = Connection::Ready;
+    panel.current_mut().unwrap().status = Some(TurnStatus::Failed);
+    assert_eq!(
+        panel.status(),
+        t!("agent-failed", name = Backend::Claude.name())
+    );
+}
+
+#[test]
+fn completion_notification_resumes_a_task_missing_from_the_panel() {
+    let (mut app, _) = test_panel(0);
+    let (provider, commands, _) = RecordingProvider::new();
+    let workspace = app.agent.as_ref().unwrap().root.clone().unwrap();
+    let panel = app.agent.as_mut().unwrap();
+    panel.backend = Backend::Claude;
+    panel.connection = Connection::Ready;
+    panel.provider = Some(Box::new(provider));
+    panel.conversations.clear();
+    panel.selected = None;
+
+    app.focus_agent_notification(&AgentNotification {
+        body: "Finished".into(),
+        workspace,
+        session: "finished".into(),
+        backend: Backend::Claude,
+    });
+
+    assert!(
+        commands
+            .borrow()
+            .iter()
+            .any(|(_, command)| matches!(command, Command::Resume(id) if id == "finished"))
+    );
+    assert!(
+        app.agent
+            .as_ref()
+            .unwrap()
+            .opening
+            .is_some_and(|opening| !opening.is_new)
+    );
+}
+
+#[test]
 fn reconnect_resume_failure_falls_back_to_a_new_session() {
     let mut app = blank_app(false);
     app.toggle_agent();

@@ -24,6 +24,30 @@ fn two_windows(
 }
 
 #[test]
+fn agent_notifications_prefer_their_source_window_and_fall_back_by_workspace() {
+    let (mut winc, a, b, dir) = two_windows("windows-agent-notification");
+    let workspace = winc.app(a).editor.root().unwrap().to_path_buf();
+    assert_eq!(
+        winc.agent_notification_window_for_test(Some(b), &workspace),
+        Some(a)
+    );
+
+    winc.app(b)
+        .worktree_agents
+        .insert(workspace.clone(), Default::default());
+    assert_eq!(
+        winc.agent_notification_window_for_test(Some(b), &workspace),
+        Some(b)
+    );
+    winc.app(b).worktree_agents.clear();
+    assert_eq!(
+        winc.agent_notification_window_for_test(Some(b), &workspace),
+        Some(a)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn closing_one_of_two_windows_drops_it_and_the_last_one_stays_hidden() {
     let (mut winc, a, b, dir) = two_windows("windows-close");
     winc.app(b).request_close_window();

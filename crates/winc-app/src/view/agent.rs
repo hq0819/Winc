@@ -342,8 +342,8 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
     let top = header.bottom() + SIDEBAR_LIST_GAP;
     let mut top = draw_session_usage(app, frame, panel, body, top);
     if panel.workspace_parallel {
-        let warning = t!("agent-parallel");
-        let lines = wrap_text(warning, body.w, |text| {
+        let warning = t!("agent-parallel", name = panel.backend.name());
+        let lines = wrap_text(&warning, body.w, |text| {
             frame.measure_compat(AgentFont::Ui, app.fonts.ui, text)
         });
         for text in lines {
@@ -539,11 +539,7 @@ fn draw_empty_chat(app: &App, frame: &mut Frame<'_>, area: Rect, backend: Backen
     if backend == Backend::Codex {
         icons::codex(frame, (center, top + BUTTON / 2.0), p.text_muted, area);
     }
-    let label = if backend == Backend::Codex {
-        std::borrow::Cow::Borrowed(t!("agent-empty-chat"))
-    } else {
-        std::borrow::Cow::Owned(t!("agent-empty-backend", name = backend.name()))
-    };
+    let label = t!("agent-empty-chat", name = backend.name());
     let width = frame.measure_compat(AgentFont::Ui, app.fonts.ui, &label);
     let row = Rect::new(area.x, top + BUTTON + SIDEBAR_LIST_GAP, area.w, TREE_ROW);
     ui_text(
@@ -609,11 +605,10 @@ fn draw_catalog(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect)
     }
     if rows.is_empty() {
         let label = match panel.tab {
-            Tab::History if panel.backend != Backend::Codex => std::borrow::Cow::Owned(t!(
+            Tab::History => std::borrow::Cow::Owned(t!(
                 "agent-backend-history-empty",
                 name = panel.backend.name()
             )),
-            Tab::History => std::borrow::Cow::Borrowed(t!("agent-history-empty")),
             _ => std::borrow::Cow::Borrowed(t!("agent-models-empty")),
         };
         let row = Rect::new(area.x, area.y, area.w, ROW);

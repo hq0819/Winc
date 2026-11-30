@@ -110,7 +110,7 @@ impl App {
             return;
         };
         if winc_backend::is_remote(&root) {
-            self.flash(t!("agent-remote"));
+            self.flash(t!("agent-remote", name = panel.backend.name()));
             return;
         }
         let valid: Vec<PathBuf> = paths

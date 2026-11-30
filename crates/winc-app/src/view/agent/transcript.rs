@@ -378,7 +378,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                             match card.item.status.as_str() {
                                 "inProgress" => t!("agent-running-tool"),
                                 "completed" => t!("agent-done-tool"),
-                                "failed" => t!("agent-failed"),
+                                "failed" => t!("agent-tool-failed"),
                                 "declined" => t!("agent-deny"),
                                 "interrupted" | "cancelled" => t!("agent-interrupted"),
                                 status => status,

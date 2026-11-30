@@ -32,9 +32,10 @@ pub struct CodexProvider(Transport);
 
 struct Transport {
     commands: SyncSender<Job>,
-    events: Receiver<Vec<Event>>,
+    events: Option<Receiver<Vec<Event>>>,
     wake_pending: Arc<AtomicBool>,
     shutdown: Arc<Shutdown>,
+    supervisor: Option<thread::JoinHandle<()>>,
     next_id: u64,
 }
 
@@ -91,7 +92,7 @@ impl Transport {
         let wake_flag = Arc::clone(&wake_pending);
         let shutdown = Arc::new(Shutdown::default());
         let process_shutdown = Arc::clone(&shutdown);
-        thread::Builder::new()
+        let supervisor = thread::Builder::new()
             .name("winc-codex".into())
             .spawn(move || {
                 let publish = |events: Vec<Event>| {
@@ -126,17 +127,39 @@ impl Transport {
             })?;
         Ok(Self {
             commands,
-            events,
+            events: Some(events),
             wake_pending,
             shutdown,
+            supervisor: Some(supervisor),
             next_id: 2,
         })
+    }
+
+    #[cfg(test)]
+    fn with_supervisor(supervisor: thread::JoinHandle<()>) -> Self {
+        let (commands, _jobs) = mpsc::sync_channel(1);
+        let (_events, events) = mpsc::sync_channel(1);
+        Self {
+            commands,
+            events: Some(events),
+            wake_pending: Arc::new(AtomicBool::new(false)),
+            shutdown: Arc::new(Shutdown::default()),
+            supervisor: Some(supervisor),
+            next_id: 2,
+        }
     }
 }
 
 impl Drop for Transport {
     fn drop(&mut self) {
         self.shutdown.stop();
+        // Closing the event receiver first lets a supervisor blocked on a full
+        // publish queue observe disconnection and finish. Waiting for the
+        // supervisor also waits for the process guard and pipe workers.
+        drop(self.events.take());
+        if let Some(supervisor) = self.supervisor.take() {
+            let _ = supervisor.join();
+        }
     }
 }
 
@@ -169,7 +192,13 @@ impl AgentProvider for Transport {
 
     fn drain(&mut self) -> Vec<Event> {
         self.wake_pending.store(false, Ordering::Release);
-        self.events.try_iter().take(4).flatten().collect()
+        self.events
+            .as_ref()
+            .into_iter()
+            .flat_map(|events| events.try_iter())
+            .take(4)
+            .flatten()
+            .collect()
     }
 }
 
@@ -700,6 +729,32 @@ mod tests {
             read_frame(&mut &oversized[..], &mut scratch),
             Err(Failure::Protocol)
         );
+    }
+
+    #[test]
+    fn dropping_transport_waits_for_its_supervisor() {
+        let (release, released) = mpsc::channel();
+        let finished = Arc::new(AtomicBool::new(false));
+        let worker_finished = Arc::clone(&finished);
+        let supervisor = thread::spawn(move || {
+            let _ = released.recv();
+            worker_finished.store(true, Ordering::Release);
+        });
+        let transport = Transport::with_supervisor(supervisor);
+        let (dropped, is_dropped) = mpsc::channel();
+        let dropping = thread::spawn(move || {
+            drop(transport);
+            let _ = dropped.send(());
+        });
+
+        assert!(
+            is_dropped.recv_timeout(Duration::from_millis(50)).is_err(),
+            "drop returned before the supervisor finished"
+        );
+        release.send(()).unwrap();
+        is_dropped.recv_timeout(Duration::from_secs(1)).unwrap();
+        dropping.join().unwrap();
+        assert!(finished.load(Ordering::Acquire));
     }
 
     #[test]

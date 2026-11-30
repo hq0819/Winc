@@ -7,12 +7,11 @@ fn completion_notice_requires_a_running_turn_outside_the_focused_chat() {
     panel.event(Event::TurnStarted(None, turn.clone()));
     let completed = Event::TurnEnded(turn.clone(), TurnStatus::Completed);
     assert!(panel.completion_notice(&completed, true).is_none());
-    assert!(
-        panel
-            .completion_notice(&completed, false)
-            .unwrap()
-            .contains(panel.session_title().unwrap())
-    );
+    let notice = panel.completion_notice(&completed, false).unwrap();
+    assert!(notice.body.contains(panel.session_title().unwrap()));
+    assert_eq!(notice.workspace, panel.root.clone().unwrap());
+    assert_eq!(notice.session, turn.session);
+    assert_eq!(notice.backend, panel.backend);
     panel.show_tab(Tab::History);
     assert!(panel.completion_notice(&completed, true).is_some());
     assert!(

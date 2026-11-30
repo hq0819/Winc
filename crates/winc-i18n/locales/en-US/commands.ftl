@@ -386,5 +386,5 @@ cmd-group-tree = File Tree
 cmd-group-view = View
 
 cmd-toggle-agent = Show or Hide Agent Panel
-cmd-agent-attach-file = Codex: Attach Current File
-cmd-agent-attach-selection = Codex: Attach Selection
+cmd-agent-attach-file = Agent: Attach Current File
+cmd-agent-attach-selection = Agent: Attach Selection

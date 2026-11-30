@@ -377,7 +377,11 @@ impl App {
             .as_ref()
             .is_some_and(|panel| panel.root.as_deref() == Some(root.as_path()));
         if !matches_agent && self.editor.workspace.as_ref().map(|ws| &ws.root) != Some(&root) {
-            self.flash(t!("agent-project-changed"));
+            let name = self
+                .agent
+                .as_ref()
+                .map_or(t!("agent-title"), |panel| panel.backend.name());
+            self.flash(t!("agent-project-changed", name = name));
             return;
         }
         let Some(path) = real.filter(|p| project_path(&root, p).is_some()) else {

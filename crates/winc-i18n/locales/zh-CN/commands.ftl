@@ -386,5 +386,5 @@ cmd-group-tree = 文件树
 cmd-group-view = 视图
 
 cmd-toggle-agent = 显示或隐藏 Agent 面板
-cmd-agent-attach-file = Codex：附加当前文件
-cmd-agent-attach-selection = Codex：附加选区
+cmd-agent-attach-file = Agent：附加当前文件
+cmd-agent-attach-selection = Agent：附加选区

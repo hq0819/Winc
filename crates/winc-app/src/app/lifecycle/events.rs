@@ -613,6 +613,7 @@ impl App {
                 let _ = answer.send(false);
             }
             UserEvent::Opened(_)
+            | UserEvent::AgentNotification(_)
             | UserEvent::UpdateFound(_)
             | UserEvent::UpdateTick
             | UserEvent::UpdateState(_)

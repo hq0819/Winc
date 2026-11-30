@@ -17,7 +17,7 @@ pub(super) fn draw_session_usage(
     let p = &*app.palette;
     let detail_line_height = (app.fonts.ui_small * 1.6).ceil().max(24.0);
     let detail_top = if let Some((_, fraction)) = &summary {
-        let track = Rect::new(body.x, top + 4.0, body.w, 2.0);
+        let track = Rect::new(body.x, top, body.w, 2.0);
         frame.rect_clipped_compat(track, p.switch_off, 1.0, track);
         if let Some(fraction) = fraction {
             let color = if *fraction >= 0.90 {
@@ -204,7 +204,7 @@ pub(super) fn draw_status(
         || panel.elicitation().is_some();
     let status_color = if warning { p.warning } else { p.text_muted };
     let status = if !project_matches && panel.root.is_some() {
-        t!("agent-project-changed")
+        t!("agent-project-changed", name = panel.backend.name()).into()
     } else {
         panel.status()
     };
@@ -241,7 +241,7 @@ pub(super) fn draw_status(
             0.0
         };
     let status_w = (status_end - SIDEBAR_GAP - status_x).max(0.0);
-    let rows = wrap_text(status, status_w.max(4.0), |text| {
+    let rows = wrap_text(&status, status_w.max(4.0), |text| {
         frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, text)
     });
     let top = area.bottom() - BUTTON_SMALL * rows.len().clamp(1, max_rows) as f32;

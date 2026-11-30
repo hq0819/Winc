@@ -39,6 +39,68 @@ fn parking_worktrees_keeps_idle_agent_processes_during_the_grace_period() {
 }
 
 #[test]
+fn completion_notification_restores_its_worktree_backend_and_session() {
+    let base = test_temp_dir("agent-notification-focus");
+    let workspace = base.with_file_name(format!(
+        "agent-notification-focus-feat-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&workspace).unwrap();
+
+    let mut app = app_in_dir(&base);
+    let root = app.editor.root().unwrap().to_path_buf();
+
+    let (provider, ..) = RecordingProvider::new();
+    let mut claude = Box::new(Panel::new());
+    claude.shown = false;
+    claude.backend = Backend::Claude;
+    claude.root = Some(workspace.clone());
+    claude.workspace_root = Some(root.clone());
+    claude.connection = Connection::Ready;
+    let (claude_provider, ..) = RecordingProvider::new();
+    claude.provider = Some(Box::new(claude_provider));
+    let mut conversation = Conversation::new(Session {
+        id: "finished".into(),
+        cwd: workspace.clone(),
+        title: "Finished task".into(),
+        model: None,
+        effort: None,
+    });
+    conversation.loaded = true;
+    claude.conversations.insert("finished".into(), conversation);
+
+    let mut panel = Box::new(Panel::new());
+    panel.shown = false;
+    panel.backend = Backend::Codex;
+    panel.root = Some(workspace.clone());
+    panel.workspace_root = Some(root);
+    panel.connection = Connection::Ready;
+    panel.provider = Some(Box::new(provider));
+    panel.parked_backends.insert(Backend::Claude, claude);
+    app.worktree_agents
+        .insert(workspace.clone(), WorktreeAgentContext::new(Some(panel)));
+
+    app.focus_agent_notification(&AgentNotification {
+        body: "Finished task completed".into(),
+        workspace: workspace.clone(),
+        session: "finished".into(),
+        backend: Backend::Claude,
+    });
+
+    assert_eq!(app.editor.root(), Some(workspace.as_path()));
+    assert!(app.owns_agent_workspace(&workspace));
+    assert_eq!(app.focus, Focus::Agent);
+    let panel = app.agent.as_ref().unwrap();
+    assert!(panel.shown);
+    assert_eq!(panel.backend, Backend::Claude);
+    assert_eq!(panel.selected.as_deref(), Some("finished"));
+    assert!(matches!(panel.tab, Tab::Chat));
+
+    let _ = std::fs::remove_dir_all(&base);
+    let _ = std::fs::remove_dir_all(&workspace);
+}
+
+#[test]
 fn worktree_selector_hidden_without_git_and_shown_in_the_top_tabs_with_git() {
     // Standalone panel has no git selector.
     let (mut standalone_app, _) = test_panel(0);

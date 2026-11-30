@@ -139,10 +139,16 @@ impl App {
             self.focus = Focus::Tree;
             return;
         }
-        if !self
-            .worktree_items()
-            .iter()
-            .any(|item| winc_editor::same_folder(&item.path, target))
+        let retained = self
+            .worktree_contexts
+            .keys()
+            .chain(self.worktree_agents.keys())
+            .any(|root| winc_editor::same_folder(root, target));
+        if !retained
+            && !self
+                .worktree_items()
+                .iter()
+                .any(|item| winc_editor::same_folder(&item.path, target))
         {
             return;
         }

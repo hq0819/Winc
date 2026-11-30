@@ -394,11 +394,7 @@ pub(super) fn draw_composer(
         field,
         &mut panel.field,
         wrap,
-        if native_controls {
-            t!("agent-placeholder")
-        } else {
-            t!("agent-backend-placeholder")
-        },
+        &t!("agent-placeholder", name = panel.backend.name()),
         focused,
     );
     if focused {

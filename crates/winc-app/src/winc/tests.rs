@@ -47,4 +47,13 @@ impl Winc {
     pub(crate) fn remember_windows_for_test(&mut self) {
         self.remember_windows();
     }
+
+    /// 测试用：查找应接收某个 Agent 通知的窗口。
+    pub(crate) fn agent_notification_window_for_test(
+        &self,
+        source: Option<WindowKey>,
+        workspace: &Path,
+    ) -> Option<WindowKey> {
+        self.agent_notification_window(source, workspace)
+    }
 }

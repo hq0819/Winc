@@ -303,9 +303,9 @@ pub(super) fn draw_changes_tab(app: &App, frame: &mut Frame<'_>, panel: &mut Pan
 
         let row = Rect::new(list_area.x + 5.0, y + ROW, list_area.w - 5.0, ROW);
         let tag = if change.reported {
-            t!("agent-change-reported")
+            t!("agent-change-reported", name = panel.backend.name())
         } else {
-            t!("agent-change-observed")
+            t!("agent-change-observed").to_owned()
         };
         let tag = change.stat.map_or_else(
             || tag.to_owned(),
@@ -432,13 +432,11 @@ pub(super) fn draw_history_tab(
     if sessions.is_empty() && !has_more {
         let label: std::borrow::Cow<'static, str> = if has_filter_text {
             std::borrow::Cow::Borrowed(t!("agent-history-no-match"))
-        } else if panel.backend != Backend::Codex {
+        } else {
             std::borrow::Cow::Owned(t!(
                 "agent-backend-history-empty",
                 name = panel.backend.name()
             ))
-        } else {
-            std::borrow::Cow::Borrowed(t!("agent-history-empty"))
         };
         let row = Rect::new(list_area.x, list_area.y, list_area.w, ROW);
         ui_text(frame, app, row.x, row, &label, p.text_muted, list_area);

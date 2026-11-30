@@ -983,6 +983,60 @@ impl Winc {
             .map(|slot| slot.key)
     }
 
+    /// The source window when it retains the task workspace; otherwise any window that does.
+    fn agent_notification_window(
+        &self,
+        source: Option<WindowKey>,
+        workspace: &Path,
+    ) -> Option<WindowKey> {
+        source
+            .filter(|key| {
+                self.windows
+                    .iter()
+                    .any(|slot| slot.key == *key && slot.app.owns_agent_workspace(workspace))
+            })
+            .or_else(|| {
+                self.windows
+                    .iter()
+                    .find(|slot| slot.app.owns_agent_workspace(workspace))
+                    .map(|slot| slot.key)
+            })
+    }
+
+    /// Brings the workspace and Agent conversation referenced by a notification to the front.
+    fn open_agent_notification(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        to: Recipient,
+        notification: crate::app::agent::AgentNotification,
+    ) {
+        if self.quitting.is_some() {
+            return;
+        }
+        let source = match to {
+            Recipient::Window(key) => Some(key),
+            Recipient::Active => self.active_key(),
+        };
+        let mut key = self.agent_notification_window(source, &notification.workspace);
+        if key.is_none() {
+            self.new_window(
+                event_loop,
+                Some(notification.workspace.clone()),
+                None,
+                false,
+            );
+            key = self.agent_notification_window(None, &notification.workspace);
+        }
+        let Some(key) = key else {
+            return;
+        };
+        if let Some(app) = self.by_key(key) {
+            app.focus_agent_notification(&notification);
+            app.raise();
+        }
+        self.activate(key);
+    }
+
     /// 新建一个窗口；带 `folder` 时在里面打开它。
     ///
     /// 目录已经开在某个窗口里时切到那个窗口；关着的窗口（macOS 上关掉了最后一个窗口）先拿来用。
@@ -1130,9 +1184,13 @@ impl ApplicationHandler<Envelope> for Winc {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, envelope: Envelope) {
+        let to = envelope.to;
         match envelope.event {
             UserEvent::Launched(launch, answer) => self.launched(event_loop, launch, answer),
             UserEvent::Opened(targets) => self.opened(event_loop, &targets),
+            UserEvent::AgentNotification(notification) => {
+                self.open_agent_notification(event_loop, to, notification);
+            }
             UserEvent::UpdateFound(version) => {
                 *self.shared.update.borrow_mut() = version;
                 for slot in &mut self.windows {

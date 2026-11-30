@@ -1,4 +1,4 @@
-//! Signal a running App Server on window teardown without waiting for pipe threads.
+//! Signal a running App Server before its supervisor thread is joined.
 
 use std::io;
 use std::process::Child;

@@ -1,4 +1,4 @@
-﻿use super::*;
+use super::*;
 
 pub(crate) enum TurnTiming {
     Running(Instant),
@@ -996,38 +996,29 @@ impl Panel {
             .find(|approval| Some(&approval.turn.session) == self.selected.as_ref())
     }
 
-    pub(crate) fn status(&self) -> &str {
+    pub(crate) fn status(&self) -> std::borrow::Cow<'_, str> {
         if let Some(error) = self.error.as_deref() {
-            return error;
+            return std::borrow::Cow::Borrowed(error);
         }
         match self.connection {
-            Connection::Connecting if self.backend != Backend::Codex => {
-                t!("agent-backend-connecting")
-            }
-            Connection::Connecting => t!("agent-connecting"),
+            Connection::Connecting => t!("agent-connecting", name = self.backend.name()).into(),
             Connection::Login => match self.backend {
-                Backend::Codex => t!("agent-login"),
-                Backend::Antigravity => t!("agent-antigravity-login"),
-                Backend::Claude => t!("agent-backend-login"),
+                Backend::Codex => t!("agent-login").into(),
+                Backend::Antigravity => t!("agent-antigravity-login").into(),
+                Backend::Claude => t!("agent-backend-login", name = self.backend.name()).into(),
             },
-            Connection::Unavailable if self.backend != Backend::Codex => {
-                t!("agent-backend-unavailable")
-            }
-            Connection::Unavailable => t!("agent-unavailable"),
-            Connection::Ready if self.approval().is_some() => t!("agent-awaiting"),
-            Connection::Ready if self.elicitation().is_some() => t!("agent-awaiting-input"),
-            Connection::Ready if self.opening.is_some() => t!("agent-opening"),
-            Connection::Ready if self.compacting() => t!("agent-compact-started"),
-            Connection::Ready if self.busy() => t!("agent-running"),
+            Connection::Unavailable => t!("agent-unavailable", name = self.backend.name()).into(),
+            Connection::Ready if self.approval().is_some() => t!("agent-awaiting").into(),
+            Connection::Ready if self.elicitation().is_some() => t!("agent-awaiting-input").into(),
+            Connection::Ready if self.opening.is_some() => t!("agent-opening").into(),
+            Connection::Ready if self.compacting() => t!("agent-compact-started").into(),
+            Connection::Ready if self.busy() => t!("agent-running").into(),
             Connection::Ready => match self.current().and_then(|s| s.status) {
-                Some(TurnStatus::Interrupted) => t!("agent-interrupted"),
-                Some(TurnStatus::Completed) => t!("agent-completed"),
-                Some(TurnStatus::Failed) if self.backend != Backend::Codex => {
-                    t!("agent-backend-failed")
-                }
-                Some(TurnStatus::Failed) => t!("agent-failed"),
-                Some(TurnStatus::Running) => t!("agent-running"),
-                None => t!("agent-ready"),
+                Some(TurnStatus::Interrupted) => t!("agent-interrupted").into(),
+                Some(TurnStatus::Completed) => t!("agent-completed").into(),
+                Some(TurnStatus::Failed) => t!("agent-failed", name = self.backend.name()).into(),
+                Some(TurnStatus::Running) => t!("agent-running").into(),
+                None => t!("agent-ready").into(),
             },
         }
     }
@@ -1037,6 +1028,7 @@ impl Panel {
     }
 
     pub(crate) fn submit(&mut self, command: Command) -> Option<u64> {
+        let backend = self.backend;
         let Some(provider) = &mut self.provider else {
             return None;
         };
@@ -1048,9 +1040,11 @@ impl Panel {
             Err(error) => {
                 self.error = Some(
                     match error {
-                        SubmitError::Busy => t!("agent-queue-full"),
-                        SubmitError::Disconnected => t!("agent-disconnected"),
-                        SubmitError::PromptTooLarge => t!("agent-prompt-too-large"),
+                        SubmitError::Busy => t!("agent-queue-full", name = backend.name()),
+                        SubmitError::Disconnected => {
+                            t!("agent-disconnected", name = backend.name())
+                        }
+                        SubmitError::PromptTooLarge => t!("agent-prompt-too-large").into(),
                     }
                     .into(),
                 );
@@ -1356,7 +1350,11 @@ impl Panel {
         self.ingest_event(event, false);
     }
 
-    pub(crate) fn completion_notice(&self, event: &Event, pane_focused: bool) -> Option<String> {
+    pub(crate) fn completion_notice(
+        &self,
+        event: &Event,
+        pane_focused: bool,
+    ) -> Option<AgentNotification> {
         let Event::TurnEnded(turn, TurnStatus::Completed) = event else {
             return None;
         };
@@ -1375,7 +1373,12 @@ impl Panel {
         } else {
             winc_agent::prefix(title, 160)
         };
-        Some(t!("agent-notification-completed-body", session = title))
+        Some(AgentNotification {
+            body: t!("agent-notification-completed-body", session = title),
+            workspace: self.root.clone()?,
+            session: turn.session.clone(),
+            backend: self.backend,
+        })
     }
 }
 
@@ -1417,11 +1420,11 @@ pub(crate) fn failure(backend: Backend, error: Failure) -> String {
             Backend::Claude => t!("agent-no-claude").into(),
             Backend::Antigravity => t!("agent-no-antigravity").into(),
         },
-        Failure::Workspace => t!("agent-no-workspace").into(),
-        Failure::Start | Failure::Exited => t!("agent-disconnected").into(),
-        Failure::Protocol => t!("agent-protocol").into(),
-        Failure::Timeout => t!("agent-timeout").into(),
-        Failure::Rejected(code) => t!("agent-rejected", code = code),
+        Failure::Workspace => t!("agent-no-workspace", name = backend.name()).into(),
+        Failure::Start | Failure::Exited => t!("agent-disconnected", name = backend.name()).into(),
+        Failure::Protocol => t!("agent-protocol", name = backend.name()).into(),
+        Failure::Timeout => t!("agent-timeout", name = backend.name()).into(),
+        Failure::Rejected(code) => t!("agent-rejected", name = backend.name(), code = code),
     }
 }
 

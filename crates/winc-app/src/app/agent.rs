@@ -70,6 +70,15 @@ pub(crate) enum AgentEvent {
     Checkpoint(PathBuf, TurnKey, TurnCheckpoint),
 }
 
+/// A completed Agent task that can be reopened from its system notification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgentNotification {
+    pub(crate) body: String,
+    pub(crate) workspace: PathBuf,
+    pub(crate) session: String,
+    pub(crate) backend: Backend,
+}
+
 /// 一个工作树停放期间保留的 Agent 界面。
 ///
 /// 面板中的会话、草稿和审批保持原样；非活动且空闲一段时间后的 provider 会被释放，正在执行的
@@ -254,10 +263,58 @@ impl App {
             .map_or(WorktreeAgentState::Idle, |(_, context)| context.state())
     }
 
+    /// Whether this window retains the editor or Agent state for `target`.
+    pub(crate) fn owns_agent_workspace(&self, target: &Path) -> bool {
+        self.editor
+            .root()
+            .is_some_and(|root| winc_editor::same_folder(root, target))
+            || self
+                .worktree_contexts
+                .keys()
+                .any(|root| winc_editor::same_folder(root, target))
+            || self
+                .worktree_agents
+                .keys()
+                .any(|root| winc_editor::same_folder(root, target))
+    }
+
+    /// Restores the workspace and Agent conversation referenced by a completion notification.
+    pub(crate) fn focus_agent_notification(&mut self, notification: &AgentNotification) {
+        if !self
+            .editor
+            .root()
+            .is_some_and(|root| winc_editor::same_folder(root, &notification.workspace))
+        {
+            self.switch_worktree(&notification.workspace);
+        }
+        if self.agent.is_none() {
+            self.toggle_agent();
+        }
+        if self
+            .agent
+            .as_ref()
+            .is_some_and(|panel| panel.backend != notification.backend)
+        {
+            self.choose_agent_backend(notification.backend);
+        }
+        if !self.agent.as_ref().is_some_and(|panel| panel.shown) {
+            self.toggle_agent();
+        }
+        if let Some(panel) = &mut self.agent {
+            let known = panel.conversations.contains_key(&notification.session);
+            panel.select(notification.session.clone());
+            if !known && panel.connection == Connection::Ready {
+                panel.choose(notification.session.clone());
+            }
+        }
+        self.focus = Focus::Agent;
+        self.request_redraw();
+    }
+
     /// 收取停放中的运行任务的结果；任务结束并经过空闲宽限期后释放对应 provider。
     fn poll_parked_agents(&mut self) {
         let mut notices = Vec::new();
-        let mut hidden_approval = false;
+        let mut hidden_approval = None;
         let mut checkpoints = Vec::new();
         for context in self.worktree_agents.values_mut() {
             for panel in context.primary.iter_mut() {
@@ -266,7 +323,9 @@ impl App {
                 };
                 for event in provider.drain() {
                     notices.extend(panel.completion_notice(&event, false));
-                    hidden_approval |= matches!(event, Event::Approval(_) | Event::Elicitation(_));
+                    if matches!(event, Event::Approval(_) | Event::Elicitation(_)) {
+                        hidden_approval = Some(panel.backend.name());
+                    }
                     if let Event::TurnStarted(_, turn) = &event
                         && !panel.standalone
                         && let Some(root) = panel.root.as_ref()
@@ -285,24 +344,53 @@ impl App {
             context.release_expired_idle_provider(Instant::now());
         }
         if !notices.is_empty() {
-            let title = t!("agent-notification-completed").to_owned();
-            let _ = std::thread::Builder::new()
-                .name("agent-notifications".into())
-                .spawn(move || {
-                    for body in notices {
-                        let _ = notify_rust::Notification::new()
-                            .appname("Winc")
-                            .summary(&title)
-                            .body(&body)
-                            .show();
-                    }
-                });
+            self.publish_agent_notifications(notices);
         }
-        if hidden_approval {
-            self.flash(t!("agent-hidden-approval"));
+        if let Some(name) = hidden_approval {
+            self.flash(t!("agent-hidden-approval", name = name));
         }
         for (root, turn) in checkpoints {
             self.capture_agent_checkpoint(root, turn);
+        }
+    }
+
+    fn publish_agent_notifications(&self, notices: Vec<AgentNotification>) {
+        let Some(proxy) = self.link.proxy.clone() else {
+            return;
+        };
+        let title = t!("agent-notification-completed").to_owned();
+        let open = t!("agent-notification-open").to_owned();
+        for notice in notices {
+            let proxy = proxy.clone();
+            let title = title.clone();
+            let open = open.clone();
+            let body = notice.body.clone();
+            let _ = std::thread::Builder::new()
+                .name("agent-notification".into())
+                .spawn(move || {
+                    let Ok(handle) = notify_rust::Notification::new()
+                        .appname("Winc")
+                        .summary(&title)
+                        .body(&body)
+                        .action("default", &open)
+                        .show()
+                    else {
+                        return;
+                    };
+                    let _ =
+                        handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
+                            let open = match response {
+                                notify_rust::NotificationResponse::Default => true,
+                                notify_rust::NotificationResponse::Action(action) => {
+                                    action == "default"
+                                }
+                                _ => false,
+                            };
+                            if open {
+                                let _ = proxy.send_event(UserEvent::AgentNotification(notice));
+                            }
+                        });
+                });
         }
     }
 
@@ -355,6 +443,7 @@ impl App {
             self.flash(t!("agent-disabled"));
             return;
         }
+        let mut continues = None;
         if let Some(panel) = &mut self.agent
             && panel.shown
         {
@@ -369,7 +458,7 @@ impl App {
                 self.ime.field_preedit.clear();
             }
             if panel.any_active() {
-                self.flash(t!("agent-continues"));
+                continues = Some(t!("agent-continues", name = panel.backend.name()));
             } else if panel.backend == Backend::Codex {
                 panel.provider = None;
             }
@@ -383,6 +472,9 @@ impl App {
             }
             self.focus = Focus::Agent;
             self.reset_blink();
+        }
+        if let Some(message) = continues {
+            self.flash(message);
         }
         self.relayout();
         self.request_redraw();
@@ -420,7 +512,7 @@ impl App {
                 panel.git_repo = None;
                 panel.selected_worktree = None;
                 panel.worktrees.clear();
-                panel.error = Some(t!("agent-remote").into());
+                panel.error = Some(t!("agent-remote", name = panel.backend.name()).into());
                 return;
             }
             if panel.workspace_root.as_ref() != Some(ws_root) {
@@ -459,7 +551,7 @@ impl App {
             .or_else(|| winc_config::config_path().map(|path| path.with_file_name(standalone_dir)));
         let Some(root) = target_root else {
             panel.root = None;
-            panel.error = Some(t!("agent-no-workspace").into());
+            panel.error = Some(t!("agent-no-workspace", name = panel.backend.name()).into());
             return;
         };
         if panel.root.as_ref() != Some(&root) || panel.standalone != standalone {
@@ -647,14 +739,15 @@ impl App {
             && panel.tab == Tab::Chat
             && panel.approval().is_none()
             && panel.elicitation().is_none();
-        let mut hidden_approval = false;
+        let mut hidden_approval = None;
         let mut touched = Vec::new();
         let mut notices = Vec::new();
         let mut checkpoints = Vec::new();
         for event in events {
             notices.extend(panel.completion_notice(&event, focused));
-            hidden_approval |=
-                !panel.shown && matches!(event, Event::Approval(_) | Event::Elicitation(_));
+            if !panel.shown && matches!(event, Event::Approval(_) | Event::Elicitation(_)) {
+                hidden_approval = Some(panel.backend.name());
+            }
             if let Event::TurnStarted(_, turn) = &event
                 && !panel.standalone
                 && let Some(root) = panel.root.as_ref()
@@ -672,20 +765,6 @@ impl App {
                 touched.extend(editor::reported_files(panel.root.as_deref(), &item.files));
             }
             panel.ingest_event(event, smooth);
-        }
-        if !notices.is_empty() {
-            let title = t!("agent-notification-completed").to_owned();
-            let _ = std::thread::Builder::new()
-                .name("agent-notifications".into())
-                .spawn(move || {
-                    for body in notices {
-                        let _ = notify_rust::Notification::new()
-                            .appname("Winc")
-                            .summary(&title)
-                            .body(&body)
-                            .show();
-                    }
-                });
         }
         let queued_sessions: Vec<_> = panel
             .conversations
@@ -716,8 +795,11 @@ impl App {
         }
         if shown {
             self.request_redraw();
-        } else if hidden_approval {
-            self.flash(t!("agent-hidden-approval"));
+        } else if let Some(name) = hidden_approval {
+            self.flash(t!("agent-hidden-approval", name = name));
+        }
+        if !notices.is_empty() {
+            self.publish_agent_notifications(notices);
         }
     }
 
@@ -888,7 +970,11 @@ impl App {
             .as_ref()
             .is_some_and(|panel| self.agent_matches_workspace(panel));
         if !matches {
-            self.flash(t!("agent-project-changed"));
+            let name = self
+                .agent
+                .as_ref()
+                .map_or(t!("agent-title"), |panel| panel.backend.name());
+            self.flash(t!("agent-project-changed", name = name));
         }
         matches
     }

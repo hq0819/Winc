@@ -146,6 +146,10 @@ type OrderedTask = Box<dyn FnOnce() + Send>;
 pub enum UserEvent {
     /// Background events for the Agent sidebar.
     Agent(agent::AgentEvent),
+    /// The user activated a completed Agent task notification.
+    ///
+    /// The application layer routes it to the window that owns the workspace.
+    AgentNotification(agent::AgentNotification),
     /// 弹出打开或另存为面板：提示框中选了需要选择路径的按钮。
     Pick(Pick),
     /// 打开或另存为面板已关闭；取消时路径为 `None`。

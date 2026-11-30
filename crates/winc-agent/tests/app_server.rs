@@ -291,6 +291,55 @@ fn an_exiting_server_reports_disconnect_and_can_be_replaced() {
     fs::remove_dir_all(root).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn dropping_a_live_provider_finishes_before_an_immediate_replacement() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = std::env::temp_dir().join(format!("winc-agent-replace-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let script = root.join("codex");
+    let mock = include_str!("mock-app-server.sh")
+        .strip_prefix("#!/bin/sh\n")
+        .unwrap();
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nset -eu\n\
+             if ! mkdir provider.lock 2>/dev/null; then exit 1; fi\n\
+             trap 'rmdir provider.lock 2>/dev/null || true' EXIT\n\
+             {mock}"
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let timeout = Duration::from_secs(5);
+
+    let mut first = CodexProvider::connect(root.clone(), Some(script.clone()), || {}).unwrap();
+    wait(&mut first, timeout, |event| {
+        matches!(
+            event,
+            Event::Ready {
+                login_required: false
+            }
+        )
+    });
+    drop(first);
+
+    let mut replacement = CodexProvider::connect(root.clone(), Some(script), || {}).unwrap();
+    wait(&mut replacement, timeout, |event| {
+        matches!(
+            event,
+            Event::Ready {
+                login_required: false
+            }
+        )
+    });
+    drop(replacement);
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 #[ignore = "uses the locally signed-in Antigravity CLI"]
 fn live_antigravity_history() {
