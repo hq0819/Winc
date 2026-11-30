@@ -1556,3 +1556,86 @@ fn stream_fade_settles_after_the_message_stops_growing() {
     assert_eq!(settled_strength, None, "fade must settle to fully revealed");
     assert!(!settled_fading, "fade animation must stop once settled");
 }
+
+/// 复制按钮点完后短暂显示 ✓：消息、代码块、审批三处都进入这个状态，过期后恢复。
+#[test]
+fn copy_buttons_show_a_check_mark_after_copying() {
+    let (mut app, turn) = test_panel(0);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    panel.event(Event::Delta(
+        turn.clone(),
+        "m1".into(),
+        DeltaKind::Message,
+        "例子：\n\n```rust\nfn main() {}\n```".into(),
+    ));
+    paint(&mut app);
+
+    click_hit(&mut app, |hit| matches!(hit, Hit::CopyMessage(_)));
+    assert!(matches!(
+        app.agent.as_ref().unwrap().copied_target(Instant::now()),
+        Some(CopiedTarget::Message(_))
+    ));
+    assert!(
+        app.agent_animating(),
+        "the check mark needs frames to expire"
+    );
+    assert!(
+        app.clipboard
+            .copied
+            .as_deref()
+            .is_some_and(|text| text.contains("fn main() {}")),
+        "the whole message should be on the clipboard"
+    );
+
+    paint(&mut app);
+    click_hit(&mut app, |hit| matches!(hit, Hit::CopyCode(_)));
+    assert!(matches!(
+        app.agent.as_ref().unwrap().copied_target(Instant::now()),
+        Some(CopiedTarget::Code(_))
+    ));
+    assert!(
+        app.clipboard
+            .copied
+            .as_deref()
+            .is_some_and(|text| text.contains("fn main() {}")),
+        "the code block should be on the clipboard"
+    );
+
+    // 审批卡片上的复制按钮同样换成 ✓。
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::Approval(Approval {
+        id: 7,
+        turn,
+        item: "command".into(),
+        kind: winc_agent::ApprovalKind::Command,
+        details: "echo hi".into(),
+        reviewable: true,
+        decisions: vec![ApprovalDecision::Accept, ApprovalDecision::Decline],
+    }));
+    paint(&mut app);
+    click_hit(&mut app, |hit| matches!(hit, Hit::CopyApproval));
+    assert!(matches!(
+        app.agent.as_ref().unwrap().copied_target(Instant::now()),
+        Some(CopiedTarget::Approval)
+    ));
+
+    // 1.5 秒后恢复原样，也不再因为这条反馈出帧。
+    let now = Instant::now();
+    let panel = app.agent.as_ref().unwrap();
+    assert!(panel.copied_target(now + Duration::from_secs(2)).is_none());
+
+    // 剪贴板不可用时不要显示 ✓。
+    let panel = app.agent.as_mut().unwrap();
+    panel.copied = None;
+    app.clipboard.unavailable = true;
+    paint(&mut app);
+    click_hit(&mut app, |hit| matches!(hit, Hit::CopyApproval));
+    assert!(
+        app.agent
+            .as_ref()
+            .unwrap()
+            .copied_target(Instant::now())
+            .is_none()
+    );
+}

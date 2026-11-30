@@ -52,6 +52,7 @@ agent-deny = Deny
 agent-user = You
 agent-copy = Copy
 agent-copy-code = Copy code
+agent-copied = Copied
 agent-command = Command
 agent-files = File changes
 agent-tool = Tool

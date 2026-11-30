@@ -471,6 +471,9 @@ impl App {
         settle(&mut self.preview.markdown.motion, |m| m.clock);
         settle(&mut self.http.finished, |f| f.clock);
         self.status.motion.settle();
+        if let Some(panel) = self.agent.as_mut() {
+            panel.settle_copied(Instant::now());
+        }
     }
 
     /// 一帧绘制完成后，如果仍有动画在进行，则安排下一帧。

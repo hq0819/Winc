@@ -484,9 +484,16 @@ impl App {
     ///
     /// `whole_line` 为 `true` 表示复制的是整行，粘贴到编辑区时插入当前行上方。
     pub(in crate::app) fn set_clipboard(&mut self, text: String, whole_line: bool) {
-        if self.clipboard.set_text(text, whole_line) {
+        self.set_clipboard_checked(text, whole_line);
+    }
+
+    /// 同 [`Self::set_clipboard`]，返回是否确实写入了剪贴板，供需要提示复制结果的按钮使用。
+    pub(in crate::app) fn set_clipboard_checked(&mut self, text: String, whole_line: bool) -> bool {
+        let written = self.clipboard.set_text(text, whole_line);
+        if written {
             self.forget_remote_copy();
         }
+        written
     }
 
     /// 返回剪贴板中的文本；没有时返回 `None`。

@@ -43,6 +43,8 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
     };
     let scrollbar_opacity = panel.scrollbar_opacity(app.animations_on());
     let mut hide_scrollbar = false;
+    // 复制成功后的 ✓ 状态只在面板上保留一小段时间，读取一次供各个按钮使用。
+    let copied = panel.copied_target(std::time::Instant::now()).cloned();
     if let Some(chat) = panel.transcript().filter(|chat| !chat.cards.is_empty()) {
         chat.layout_processes(
             app.config.agent_expand_process.unwrap_or(true),
@@ -333,7 +335,13 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                             app.cursor_inside() && hit.contains(x, mouse_y),
                             false,
                         );
-                        markdown::draw_copy_icon(actions.frame, center(copy), p.text_muted, hit);
+                        // 刚复制过这条消息时把复制图标换成对勾。
+                        if matches!(copied, Some(CopiedTarget::Message(copied)) if copied == ordinal)
+                        {
+                            icons::done(actions.frame, center(copy), p.git_added, hit);
+                        } else {
+                            markdown::draw_copy_icon(actions.frame, center(copy), p.text_muted, hit);
+                        }
                         if hit.w > 0.0 && hit.h > 0.0 {
                             actions.hits.push((hit, Hit::CopyMessage(ordinal)));
                         }
@@ -492,6 +500,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                                 &mut text,
                                 shown,
                                 fade,
+                                copied.as_ref(),
                             );
                             shown += 1;
                         }

@@ -342,6 +342,26 @@ impl ElicitationDraft {
     }
 }
 
+/// 复制成功后短暂显示 ✓ 的对象；按钮据此把图标换成对勾。
+#[derive(Clone)]
+pub(crate) enum CopiedTarget {
+    /// 消息底部的时间/复制行里的复制按钮，参数是卡片的序号。
+    Message(usize),
+    /// 代码块头栏的复制按钮，参数是被复制的代码。
+    Code(std::sync::Arc<str>),
+    /// 审批卡片上的复制按钮。
+    Approval,
+}
+
+/// 复制成功后在按钮上显示 ✓ 的状态。
+pub(crate) struct CopiedFeedback {
+    pub(crate) target: CopiedTarget,
+    pub(crate) until: Instant,
+}
+
+/// 复制成功后 ✓ 在按钮上停留的时间。
+const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
+
 #[derive(Clone)]
 pub(crate) enum Hit {
     ChooseBackend(Backend),
@@ -510,6 +530,8 @@ pub(crate) struct Panel {
     pub(crate) elicitations: Vec<ElicitationDraft>,
     pub(crate) scrollbar: scrollbar::ScrollbarReveal,
     pub(crate) timer_wake: Option<Instant>,
+    /// 复制成功后哪个按钮正在短暂显示 ✓。
+    pub(crate) copied: Option<CopiedFeedback>,
 }
 
 impl Panel {
@@ -573,7 +595,35 @@ impl Panel {
             elicitations: Vec::new(),
             scrollbar: scrollbar::ScrollbarReveal::default(),
             timer_wake: None,
+            copied: None,
             access_seq: 0,
+        }
+    }
+
+    /// 复制成功后，让对应的按钮短暂显示 ✓。
+    pub(crate) fn note_copied(&mut self, target: CopiedTarget) {
+        self.copied = Some(CopiedFeedback {
+            target,
+            until: Instant::now() + COPY_FEEDBACK,
+        });
+    }
+
+    /// 返回仍在显示 ✓ 的复制目标；已经过期时返回 `None`。
+    pub(crate) fn copied_target(&self, now: Instant) -> Option<&CopiedTarget> {
+        self.copied
+            .as_ref()
+            .filter(|feedback| feedback.until > now)
+            .map(|feedback| &feedback.target)
+    }
+
+    /// 清除已经过期的复制反馈。
+    pub(crate) fn settle_copied(&mut self, now: Instant) {
+        if self
+            .copied
+            .as_ref()
+            .is_some_and(|feedback| feedback.until <= now)
+        {
+            self.copied = None;
         }
     }
 

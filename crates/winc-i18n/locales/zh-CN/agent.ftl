@@ -49,6 +49,7 @@ agent-deny = 拒绝
 agent-user = 你
 agent-copy = 复制
 agent-copy-code = 复制代码
+agent-copied = 已复制
 agent-command = 命令
 agent-files = 文件修改
 agent-tool = 工具

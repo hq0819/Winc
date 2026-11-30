@@ -7,13 +7,17 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
         return;
     };
     let (id, kind, reviewable) = (approval.id, approval.kind, approval.reviewable);
+    // 刚点过复制时，复制按钮短暂显示「✓ 已复制」，按钮相应加宽一点。
+    let copied = panel
+        .copied_target(std::time::Instant::now())
+        .is_some_and(|target| matches!(target, CopiedTarget::Approval));
     let head = Rect::new(area.x, area.y, area.w, TAB_HEIGHT);
     let decisions = approval.decisions.clone();
     let decision_row = Rect::new(area.x, head.bottom(), area.w, BUTTON_SMALL);
     let copy = Rect::new(
         area.x,
         decision_row.bottom() + BUTTON_GAP,
-        65.0,
+        if copied { 78.0 } else { 65.0 },
         BUTTON_SMALL,
     );
     let top = copy.bottom() + SIDEBAR_LIST_GAP;
@@ -59,7 +63,12 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
                 !grant || reviewable,
             );
         }
-        actions.button(copy, t!("agent-copy"), Hit::CopyApproval, false, true);
+        let label = if copied {
+            format!("✓  {}", t!("agent-copied"))
+        } else {
+            t!("agent-copy").to_owned()
+        };
+        actions.button(copy, &label, Hit::CopyApproval, copied, true);
     }
     ui_text(frame, app, head.x, head, title, app.palette.warning, head);
     panel.viewport = viewport;

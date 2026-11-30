@@ -134,6 +134,7 @@ pub(super) fn draw(
     selection: &mut SelectionPaint,
     section: usize,
     fade: Option<StreamFade>,
+    copied: Option<&CopiedTarget>,
 ) {
     let block = &rich.laid;
     block.visible(clip.y - top, clip.bottom() - top, visible);
@@ -326,7 +327,14 @@ pub(super) fn draw(
             continue;
         }
         if matches!(hit, Hit::CopyCode(_)) {
-            draw_code_copy_button(actions, rect, clip, hit);
+            // 刚复制的代码块把复制图标和文字换成对勾与「已复制」。
+            let copied = match (&hit, copied) {
+                (Hit::CopyCode(text), Some(CopiedTarget::Code(code))) => {
+                    code.as_ref() == text.as_ref()
+                }
+                _ => false,
+            };
+            draw_code_copy_button(actions, rect, clip, hit, copied);
         } else {
             actions.hits.push((clipped, hit));
         }
@@ -334,7 +342,13 @@ pub(super) fn draw(
 }
 
 /// 在代码块头栏右侧绘制紧凑的「复制」按钮（带复制图标，不破坏头栏高度）。
-fn draw_code_copy_button(actions: &mut Actions<'_, '_, '_>, rect: Rect, clip: Rect, hit: Hit) {
+fn draw_code_copy_button(
+    actions: &mut Actions<'_, '_, '_>,
+    rect: Rect,
+    clip: Rect,
+    hit: Hit,
+    copied: bool,
+) {
     let p = actions.app.palette.clone();
     let hit_rect = rect.intersect(clip);
     if hit_rect.w <= 0.0 || hit_rect.h <= 0.0 {
@@ -347,15 +361,27 @@ fn draw_code_copy_button(actions: &mut Actions<'_, '_, '_>, rect: Rect, clip: Re
             .frame
             .rect_clipped_compat(rect, p.hover, RADIUS_ROW, clip);
     }
-    let color = if hovered { p.text } else { p.text_muted };
+    let color = if hovered || copied {
+        p.text
+    } else {
+        p.text_muted
+    };
     let cy = center(rect).1;
     let icon_x = rect.x + 8.5;
-    draw_copy_icon(actions.frame, (icon_x, cy), color, hit_rect);
+    if copied {
+        icons::done(actions.frame, (icon_x, cy), p.git_added, hit_rect);
+    } else {
+        draw_copy_icon(actions.frame, (icon_x, cy), color, hit_rect);
+    }
     let label_area = Rect::new(rect.x + 18.0, rect.y, (rect.w - 22.0).max(0.0), rect.h);
     if label_area.w > 4.0 {
         let label = ellipsize(
             actions.frame,
-            t!("agent-copy-code"),
+            if copied {
+                t!("agent-copied")
+            } else {
+                t!("agent-copy-code")
+            },
             actions.app.fonts.ui_small,
             label_area.w,
         );

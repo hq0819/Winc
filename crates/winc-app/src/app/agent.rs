@@ -707,7 +707,8 @@ impl App {
         let now = Instant::now();
         let active = |panel: &Panel| {
             panel.shown
-                && (panel.scrollbar_animating(now)
+                && (panel.copied.is_some()
+                    || panel.scrollbar_animating(now)
                     || (panel.tab == Tab::Chat
                         && panel.approval().is_none()
                         && panel.elicitation().is_none()
@@ -1063,6 +1064,13 @@ impl App {
         }
     }
 
+    /// 复制成功后让 Agent 面板上的按钮短暂显示 ✓。
+    fn note_agent_copied(&mut self, target: CopiedTarget) {
+        if let Some(panel) = self.agent.as_mut() {
+            panel.note_copied(target);
+        }
+    }
+
     pub(in crate::app) fn agent_click(&mut self, x: f32, y: f32) -> bool {
         let rects = self.agent_rects();
         if rects.divider.contains(x, y) {
@@ -1222,15 +1230,22 @@ impl App {
                     }
                 }
                 Hit::CopyMessage(index) => {
-                    if let Some(chat) = panel.transcript()
-                        && let Some(local) = index.checked_sub(chat.first)
-                        && let Some(card) = chat.cards.get(local)
+                    let text = panel.transcript().and_then(|chat| {
+                        let local = index.checked_sub(chat.first)?;
+                        chat.cards.get(local).map(|card| chat.full_card_text(card))
+                    });
+                    if let Some(text) = text
+                        && self.set_clipboard_checked(text, false)
                     {
-                        let text = chat.full_card_text(card);
-                        self.set_clipboard(text, false);
+                        self.note_agent_copied(CopiedTarget::Message(index));
                     }
                 }
-                Hit::CopyCode(text) => self.set_clipboard(text.to_string(), false),
+                Hit::CopyCode(text) => {
+                    let target = CopiedTarget::Code(text.clone());
+                    if self.set_clipboard_checked(text.to_string(), false) {
+                        self.note_agent_copied(target);
+                    }
+                }
                 Hit::Follow => {
                     if let Some(session) = panel.current_mut() {
                         session.flush_stream();
@@ -1238,9 +1253,11 @@ impl App {
                     }
                 }
                 Hit::CopyApproval => {
-                    if let Some(approval) = panel.approval() {
-                        let text = approval.details.clone();
-                        self.set_clipboard(text, false);
+                    let text = panel.approval().map(|approval| approval.details.clone());
+                    if let Some(text) = text
+                        && self.set_clipboard_checked(text, false)
+                    {
+                        self.note_agent_copied(CopiedTarget::Approval);
                     }
                 }
                 Hit::Expand(index) => {

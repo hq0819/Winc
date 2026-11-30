@@ -29,7 +29,7 @@ use winc_agent::{
 
 use crate::app::Focus;
 use crate::app::agent::{
-    Card, Connection, Hit, Link, Panel, Tab, TextHit, TextPoint, TextSelection,
+    Card, Connection, CopiedTarget, Hit, Link, Panel, Tab, TextHit, TextPoint, TextSelection,
 };
 use crate::layout::wrap_text;
 
