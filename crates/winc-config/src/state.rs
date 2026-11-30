@@ -26,6 +26,9 @@ pub const BADGE_COLORS: usize = 10;
 /// 记住的提交信息的条数上限，与输入框的输入历史相同。
 pub const MAX_COMMIT_MESSAGES: usize = 50;
 
+/// 各 Agent 会话 token 用量的条数上限（个）：超出后丢掉最久没更新的会话。
+pub const MAX_AGENT_USAGE: usize = 64;
+
 impl State {
     /// 把提交过的信息 `message` 记为最新的一条：相同的旧条目移到最前，超过上限时丢掉最旧的。
     pub fn remember_commit_message(&mut self, message: &str) {
@@ -35,6 +38,31 @@ impl State {
         self.commit_messages.retain(|m| m != message);
         self.commit_messages.insert(0, message.to_owned());
         self.commit_messages.truncate(MAX_COMMIT_MESSAGES);
+    }
+
+    /// 记下一个 Agent 会话上次报告的 token 用量；没有内容时删掉这一项。
+    ///
+    /// 超过 [`MAX_AGENT_USAGE`] 条时丢掉最久没有更新的会话。
+    pub fn remember_agent_usage(&mut self, session: String, usage: AgentUsage) {
+        if session.is_empty() {
+            return;
+        }
+        if usage.is_empty() {
+            self.agent_usage.remove(&session);
+            return;
+        }
+        self.agent_usage.insert(session, usage);
+        while self.agent_usage.len() > MAX_AGENT_USAGE {
+            let oldest = self
+                .agent_usage
+                .iter()
+                .min_by_key(|(_, usage)| usage.updated)
+                .map(|(session, _)| session.clone());
+            let Some(oldest) = oldest else {
+                break;
+            };
+            self.agent_usage.remove(&oldest);
+        }
     }
 
     /// 语言菜单开头列出的最近使用的语言数（种）：菜单开头的一小组，不必滚动即可看到。
@@ -55,6 +83,8 @@ pub struct State {
     pub agent_permissions: PermissionMode,
     /// 各 Agent 上次选择的授权方式、模型和推理强度，键为 Agent 标识（如 `antigravity`、`claude`）。
     pub agent_preferences: BTreeMap<String, AgentPreferences>,
+    /// 各 Agent 会话上次的 token 用量和费用，键为 `{Agent 标识}:{会话 ID}`。
+    pub agent_usage: BTreeMap<String, AgentUsage>,
     /// 自定义的 Agent 工作区标签名，按工作区根目录保存。
     pub workspace_tab_names: BTreeMap<PathBuf, String>,
     /// 最近打开的目录，最新的在前，不重复。
@@ -655,6 +685,7 @@ impl State {
             .unwrap_or(false);
         state.agent_permissions = read_agent_permissions(root);
         state.agent_preferences = read_agent_preferences(root);
+        state.agent_usage = read_agent_usage(root);
         if let Some(names) = root.get("workspaceTabNames").and_then(Json::as_object) {
             state.workspace_tab_names = names
                 .iter()
@@ -835,6 +866,7 @@ impl State {
             fields.push(("pdfThumbnailsHidden", Json::Bool(true)));
         }
         write_agent_fields(self.agent_permissions, &self.agent_preferences, &mut fields);
+        write_agent_usage(&self.agent_usage, &mut fields);
         if !self.workspace_tab_names.is_empty() {
             let names = self.workspace_tab_names.iter().map(|(root, name)| {
                 (
@@ -1415,8 +1447,11 @@ fn window_frame(json: &std::collections::BTreeMap<String, Json>) -> Option<Windo
 }
 
 mod agent;
-pub use agent::{AgentPreferences, PermissionMode};
-use agent::{read_agent_permissions, read_agent_preferences, write_agent_fields};
+pub use agent::{AgentPreferences, AgentUsage, PermissionMode};
+use agent::{
+    read_agent_permissions, read_agent_preferences, read_agent_usage, write_agent_fields,
+    write_agent_usage,
+};
 mod chosen;
 mod places;
 mod rename;

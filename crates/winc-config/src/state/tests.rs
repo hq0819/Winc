@@ -221,6 +221,17 @@ fn sample() -> State {
             ),
         ]
         .into(),
+        agent_usage: [(
+            "opencode:ses_1".into(),
+            AgentUsage {
+                total: 31_709,
+                last: 31_709,
+                window: Some(1_048_576),
+                cost: Some((0.42, "USD".into())),
+                updated: 1_700_000_000,
+            },
+        )]
+        .into(),
         recent_languages: vec!["markdown".to_owned(), "json".to_owned()],
         vim_marks: vec![('A', PathBuf::from("/a/项目/x.rs"), 12, 3)],
         vim_commands: vec!["%s/a/b/g".into(), "w".into()],

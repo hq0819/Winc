@@ -760,6 +760,14 @@ impl App {
     }
 
     fn poll_agent_pane(&mut self, focused: bool) {
+        if self
+            .agent
+            .as_ref()
+            .is_none_or(|panel| panel.provider.is_none())
+        {
+            self.restore_agent_usage();
+            return;
+        }
         let animations_on = self.animations_on();
         let Some(panel) = &mut self.agent else { return };
         let Some(events) = panel.provider.as_mut().map(|provider| provider.drain()) else {
@@ -774,7 +782,11 @@ impl App {
         let mut touched = Vec::new();
         let mut notices = Vec::new();
         let mut checkpoints = Vec::new();
+        let mut ended = Vec::new();
         for event in events {
+            if let Event::TurnEnded(turn, _) = &event {
+                ended.push(turn.session.clone());
+            }
             notices.extend(panel.completion_notice(&event, focused));
             if !panel.shown && matches!(event, Event::Approval(_) | Event::Elicitation(_)) {
                 hidden_approval = Some(panel.backend.name());
@@ -818,6 +830,10 @@ impl App {
             panel.provider = None;
         }
         self.persist_agent_preferences();
+        for session in ended {
+            self.remember_agent_usage(&session);
+        }
+        self.restore_agent_usage();
         if !touched.is_empty() {
             self.sync_documents(|path| touched.iter().any(|changed| changed == path));
         }
@@ -831,6 +847,66 @@ impl App {
         }
         if !notices.is_empty() {
             self.publish_agent_notifications(notices);
+        }
+    }
+
+    /// 记下一个会话这一轮结束时的 token 用量和费用，供重新打开会话时恢复状态栏。
+    ///
+    /// ACP 后端（如 OpenCode）在恢复历史会话时不会重发 `usage_update`，只能由 Winc 自己记住。
+    fn remember_agent_usage(&mut self, session: &str) {
+        let Some(panel) = &self.agent else {
+            return;
+        };
+        let key = agent_usage_key(panel.backend, session);
+        let Some(conversation) = panel.conversations.get(session) else {
+            return;
+        };
+        let report = winc_config::AgentUsage {
+            total: conversation.tokens.0,
+            last: conversation.tokens.1,
+            window: conversation.tokens.2,
+            cost: conversation.cost.clone(),
+            updated: 0,
+        };
+        if report.is_empty()
+            || self
+                .state
+                .agent_usage
+                .get(&key)
+                .is_some_and(|known| known.same_report(&report))
+        {
+            return;
+        }
+        let usage = winc_config::AgentUsage {
+            updated: unix_now(),
+            ..report
+        };
+        self.update_state(move |state| state.remember_agent_usage(key, usage));
+    }
+
+    /// 当前会话还没有 token 数据时，用上次记下的数值恢复状态栏。
+    ///
+    /// 只在会话没有任何用量时填入，避免覆盖这一轮刚刚收到的新数值。
+    fn restore_agent_usage(&mut self) {
+        let Some(panel) = &self.agent else {
+            return;
+        };
+        let Some(session) = panel.selected.clone() else {
+            return;
+        };
+        let key = agent_usage_key(panel.backend, &session);
+        let Some(usage) = self.state.agent_usage.get(&key).cloned() else {
+            return;
+        };
+        let Some(panel) = &mut self.agent else {
+            return;
+        };
+        let Some(conversation) = panel.conversations.get_mut(&session) else {
+            return;
+        };
+        if conversation.tokens == (0, 0, None) && conversation.cost.is_none() {
+            conversation.tokens = (usage.total, usage.last, usage.window);
+            conversation.cost = usage.cost;
         }
     }
 
@@ -1809,4 +1885,16 @@ impl App {
         }
         self.request_redraw();
     }
+}
+
+/// `state.json` 里一个 Agent 会话的键：Agent 标识加会话 ID，避免不同后端撞号。
+fn agent_usage_key(backend: Backend, session: &str) -> String {
+    format!("{}:{session}", backend.key())
+}
+
+/// 当前时间的 Unix 秒数，用于判断 token 用量条目的新旧。
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
 }

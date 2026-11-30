@@ -53,6 +53,9 @@ winc
 Agent 的工作区标签优先使用按根目录保存的自定义名称（`winc-config::State` 的
 `workspace_tab_names`）。留空重命名输入可恢复工作区的默认显示名。
 
+Agent 会话的 token 用量和费用按 `{后端}:{会话}` 保存在 `State::agent_usage`，
+用于恢复历史会话后的状态栏（ACP 后端恢复时不会重发 `usage_update`）。
+
 ## 先用定位器
 
 ```text

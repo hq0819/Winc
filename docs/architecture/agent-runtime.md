@@ -46,6 +46,10 @@ token 都产生一次界面更新。
 `thread/tokenUsage/updated` 映射为 `Event::Tokens`。界面显示最新一次请求的
 Token 数，并和模型上下文窗口比较；累计 Token 不用于进度条。
 
+ACP 后端（例如 OpenCode）恢复历史会话时不会重发 `usage_update`。每轮结束时
+`winc-app` 把 `{后端}:{会话}` 的用量与费用写进 `state.json` 的
+`State::agent_usage`，打开会话时再恢复，避免重新打开后状态栏空白。
+
 ## 不变量
 
 - 后端特定字段不能泄漏到 `winc-app` 的公共状态。
