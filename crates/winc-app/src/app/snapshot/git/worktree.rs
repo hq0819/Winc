@@ -429,10 +429,8 @@ fn a_single_repository_lists_its_worktrees_flat() {
     let rows = app.overlays.picker.location_rows.clone().unwrap();
     assert_eq!(rows.len(), 2);
     assert!(rows.iter().all(|place| place.depth == 0));
-    // 位置行的写法不受影响。
+    // 工作树切换只放在 Agent 顶部“工作区”，状态栏不再显示位置标签。
     app.close_picker();
-    let main = winc_i18n::t!("git-location-main-worktree").to_owned();
-    assert_eq!(app.git_location_label(), (main, None));
     let _ = std::fs::remove_dir_all(&linked);
     let _ = std::fs::remove_dir_all(&root);
 }
