@@ -98,6 +98,41 @@ fn a_single_project_is_still_listed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 「已打开项目」的标题行与大纲一样可以展开、收起：收起时只留标题行，文件树占回这一块；
+/// 收起时滚轮也不再滚动列表。
+#[test]
+fn the_project_windows_header_collapses_the_list() {
+    let (mut winc, first, _second, from, into) = two_folders("windows-project-toggle");
+    let app = winc.app(first);
+    paint(app);
+    let row = crate::app::workspace::project_windows::PROJECT_ROW;
+    let header = crate::app::workspace::project_windows::PROJECT_HEADER;
+    let open = app.layout.project_windows.h;
+    let tree = app.layout.tree.h;
+    assert!(open > header + row);
+
+    let band = app.project_windows_header_band();
+    let at = (band.x + band.w / 2.0, band.y + band.h / 2.0);
+    click(app, at);
+    assert_eq!(app.pointer.hover, Hover::ProjectWindowsHeader);
+    paint(app);
+    assert!(!app.panels.sidebar.project_open);
+    assert_eq!(app.layout.project_windows.h, header);
+    assert_eq!(app.project_window_list().h, 0.0);
+    assert_eq!(app.layout.tree.h, tree + open - header);
+
+    app.scroll_project_windows(row);
+    assert_eq!(app.panels.sidebar.project_scroll, 0.0);
+
+    let band = app.project_windows_header_band();
+    click(app, (band.x + band.w / 2.0, band.y + band.h / 2.0));
+    paint(app);
+    assert!(app.panels.sidebar.project_open);
+    assert_eq!(app.layout.project_windows.h, open);
+    let _ = std::fs::remove_dir_all(&from);
+    let _ = std::fs::remove_dir_all(&into);
+}
+
 #[test]
 fn agent_notifications_prefer_their_source_window_and_fall_back_by_workspace() {
     let (mut winc, a, b, dir) = two_windows("windows-agent-notification");

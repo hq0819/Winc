@@ -178,7 +178,11 @@ impl App {
             return;
         }
         let (x, y) = self.pointer.mouse;
-        if self.layout.project_windows.contains(x, y) && !self.covered_by_overlay(x, y) {
+        if self.layout.project_windows.contains(x, y)
+            && self.panels.sidebar.project_open
+            && self.project_window_list().h > 0.0
+            && !self.covered_by_overlay(x, y)
+        {
             self.scroll_project_windows(-dy);
             self.refresh_pointer_hover();
             self.request_redraw();

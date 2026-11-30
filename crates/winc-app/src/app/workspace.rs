@@ -51,6 +51,10 @@ pub struct Sidebar {
     /// 切换侧栏视图时，视图切换器中选中的一段从上一个视图滑入：记录上一个视图和动画时钟。
     pub(crate) view_slide: Option<(SidebarView, crate::app::animation::Clock)>,
     pub(crate) project_scroll: f32,
+    /// 已打开项目列表是否展开。
+    pub(crate) project_open: bool,
+    /// 已打开项目列表展开、收起的过渡：起点的列表高度与时钟；不在过渡中时为 `None`。
+    pub(crate) project_motion: Option<(f32, crate::app::animation::Clock)>,
 }
 
 impl Default for Sidebar {
@@ -62,6 +66,8 @@ impl Default for Sidebar {
             view: SidebarView::Files,
             view_slide: None,
             project_scroll: 0.0,
+            project_open: true,
+            project_motion: None,
         }
     }
 }

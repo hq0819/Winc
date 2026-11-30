@@ -580,6 +580,8 @@ pub enum Hover {
     PickerPart(PickerPart),
     ProjectName,
     ProjectWindow(crate::winc::WindowKey),
+    /// 已打开项目列表的标题行：展开或收起列表。
+    ProjectWindowsHeader,
     SidebarButton,
     NewTab,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」，用于列出全部标签。

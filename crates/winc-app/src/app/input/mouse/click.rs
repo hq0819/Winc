@@ -278,6 +278,7 @@ impl App {
             Target::TreeMore => self.open_tree_tools_menu(),
             Target::ProjectName => self.open_project_menu(),
             Target::ProjectWindow(key) => self.focus_project_window(key),
+            Target::ProjectWindowsHeader => self.toggle_project_windows(),
             Target::SidebarButton => self.toggle_sidebar(),
             Target::NewTab => self.press_new_tab(),
             Target::TabList => self.open_tab_list_menu(),

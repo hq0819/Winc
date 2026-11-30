@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
 use super::*;
+use crate::app::animation::TREE_ANIMATION;
 use crate::winc::{ProjectWindow, Request, WindowKey};
 
 pub(crate) const PROJECT_HEADER: f32 = 24.0;
@@ -39,19 +40,58 @@ impl App {
             return;
         }
         let tree = &mut self.layout.tree;
+        if tree.w <= 0.0 || tree.h <= PROJECT_HEADER {
+            return;
+        }
         let rows = (((tree.h - PROJECT_HEADER) / (2.0 * PROJECT_ROW))
             .floor()
             .max(0.0) as usize)
             .min(count)
             .min(PROJECT_SHORTCUTS);
-        if rows == 0 || tree.w <= 0.0 {
-            return;
-        }
-        let height = PROJECT_HEADER + rows as f32 * PROJECT_ROW;
+        let target = if self.panels.sidebar.project_open {
+            rows as f32 * PROJECT_ROW
+        } else {
+            0.0
+        };
+        let room = (tree.h - PROJECT_HEADER).max(0.0);
+        let body = self
+            .panels
+            .sidebar
+            .project_motion
+            .map_or(target, |(from, clock)| clock.between(from, target))
+            .clamp(0.0, room);
+        let height = PROJECT_HEADER + body;
         tree.h -= height;
         self.layout.project_windows = Rect::new(tree.x, tree.bottom(), tree.w, height);
-        let max = (count - rows) as f32 * PROJECT_ROW;
+        let list = (height - PROJECT_HEADER).max(0.0);
+        let max = (count as f32 * PROJECT_ROW - list).max(0.0);
         self.panels.sidebar.project_scroll = self.panels.sidebar.project_scroll.min(max);
+    }
+
+    /// 已打开项目列表的标题行。
+    pub(crate) fn project_windows_header(&self) -> Rect {
+        let area = self.layout.project_windows;
+        Rect::new(area.x, area.y, area.w, PROJECT_HEADER.min(area.h))
+    }
+
+    /// 标题行上可以点击展开、收起的一条，绘制悬停底色时也用这个矩形。
+    pub(crate) fn project_windows_header_band(&self) -> Rect {
+        let header = self.project_windows_header();
+        Rect::new(
+            header.x + 4.0,
+            header.y + 2.0,
+            (header.w - 8.0).max(0.0),
+            (header.h - 4.0).max(0.0),
+        )
+    }
+
+    /// 展开或收起已打开项目列表，从现在的高度过渡过去，与大纲的标题行相同。
+    pub(in crate::app) fn toggle_project_windows(&mut self) {
+        let from = self.project_window_list().h;
+        self.panels.sidebar.project_open = !self.panels.sidebar.project_open;
+        self.panels.sidebar.project_motion = self.clock(TREE_ANIMATION).map(|clock| (from, clock));
+        self.relayout();
+        self.request_redraw();
     }
 
     pub(crate) fn project_window_list(&self) -> Rect {
@@ -83,8 +123,12 @@ impl App {
     }
 
     pub(in crate::app) fn scroll_project_windows(&mut self, delta: f32) {
+        let list = self.project_window_list();
+        if !self.panels.sidebar.project_open || list.h <= 0.0 {
+            return;
+        }
         let count = self.link.shared.projects.borrow().len();
-        let max = (count as f32 * PROJECT_ROW - self.project_window_list().h).max(0.0);
+        let max = (count as f32 * PROJECT_ROW - list.h).max(0.0);
         let scroll = &mut self.panels.sidebar.project_scroll;
         *scroll = (*scroll + delta).clamp(0.0, max);
     }

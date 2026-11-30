@@ -59,9 +59,7 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
 }
 
 fn draw_project_windows(app: &App, frame: &mut Frame<'_>) {
-    use crate::app::workspace::project_windows::{
-        PROJECT_HEADER, PROJECT_ROW, PROJECT_SHORTCUTS, project_label,
-    };
+    use crate::app::workspace::project_windows::{PROJECT_ROW, PROJECT_SHORTCUTS, project_label};
 
     let section = app.layout.project_windows;
     if section.h <= 0.0 {
@@ -76,11 +74,37 @@ fn draw_project_windows(app: &App, frame: &mut Frame<'_>) {
         p.separator,
         clip,
     );
-    let header = Rect::new(section.x, section.y, section.w, PROJECT_HEADER);
+    let header = app.project_windows_header();
+    let band = app.project_windows_header_band();
+    if app.pointer.hover == Hover::ProjectWindowsHeader {
+        frame.rect_clipped(band, RADIUS_ROW, p.hover, clip);
+    }
+    // 箭头随展开的进度从朝右转到朝下，与大标题行相同。
+    let open = f32::from(u8::from(app.panels.sidebar.project_open));
+    let share = app
+        .panels
+        .sidebar
+        .project_motion
+        .map_or(open, |(_, clock)| {
+            if app.panels.sidebar.project_open {
+                clock.progress()
+            } else {
+                1.0 - clock.progress()
+            }
+        });
+    let cy = header.y + header.h / 2.0;
+    icons::chevron_turned(
+        frame,
+        (section.x + 12.0, cy),
+        6.0,
+        share * FRAC_PI_2,
+        p.text_dim,
+        clip,
+    );
     ui_text_small(
         frame,
         app,
-        header.x + 12.0,
+        section.x + 24.0,
         header,
         t!("workspace-open-projects"),
         p.text_muted,

@@ -294,6 +294,7 @@ impl App {
             Target::TreeTool(tool) => Hover::TreeTool(tool),
             Target::ProjectName => Hover::ProjectName,
             Target::ProjectWindow(key) => Hover::ProjectWindow(key),
+            Target::ProjectWindowsHeader => Hover::ProjectWindowsHeader,
             Target::SidebarButton => Hover::SidebarButton,
             Target::NewTab => Hover::NewTab,
             Target::TabList => Hover::TabList,
@@ -503,6 +504,9 @@ impl App {
             return Target::Splitter;
         }
         if l.project_windows.contains(x, y) {
+            if self.project_windows_header_band().contains(x, y) {
+                return Target::ProjectWindowsHeader;
+            }
             return self
                 .project_window_at(x, y)
                 .map_or(Target::Blocked, Target::ProjectWindow);
@@ -1331,6 +1335,8 @@ pub(super) enum Target {
     TreeTool(crate::layout::TreeTool),
     ProjectName,
     ProjectWindow(crate::winc::WindowKey),
+    /// 已打开项目列表的标题行。
+    ProjectWindowsHeader,
     SidebarButton,
     NewTab,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。
