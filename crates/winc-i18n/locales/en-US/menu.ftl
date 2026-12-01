@@ -9,7 +9,7 @@ menu-window-enter-full-screen = Enter Full Screen
 menu-window-minimize = Minimize
 menu-window-zoom = Zoom
 menu-window-bring-all-to-front = Bring All to Front
-menu-window-cycle-project = Cycle Project Windows
+menu-window-cycle-project = Switch to Previous Project Window
 
 ## Status bar menus
 

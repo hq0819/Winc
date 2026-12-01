@@ -368,8 +368,6 @@ pub struct Winc {
     active: Option<WindowKey>,
     /// 窗口成为当前窗口的次数，用作 [`Slot::active_at`] 的序号。
     activations: u64,
-    /// 连续切换时固定首次按键看到的访问顺序。
-    project_cycle: Vec<WindowKey>,
     /// 下一个窗口的编号（[`WindowKey`] 的序号，从 0 起递增）。
     next_key: u32,
     /// 各窗口共用的状态，每个 [`App`] 都持有同一个副本的引用。
@@ -403,7 +401,6 @@ impl Winc {
             windows: Vec::new(),
             active: None,
             activations: 0,
-            project_cycle: Vec::new(),
             next_key: 0,
             shared: Rc::default(),
             template,
@@ -525,9 +522,6 @@ impl Winc {
 
     /// 把 `key` 设为当前窗口，并记下这次成为当前窗口的序号。
     fn activate(&mut self, key: WindowKey) {
-        if self.active != Some(key) {
-            self.project_cycle.clear();
-        }
         self.active = Some(key);
         self.activations += 1;
         if let Some(slot) = self.windows.iter_mut().find(|slot| slot.key == key) {
@@ -536,30 +530,21 @@ impl Winc {
     }
 
     fn cycle_project_windows(&mut self) {
-        let mut cycle = std::mem::take(&mut self.project_cycle);
-        if cycle.is_empty() {
+        let active = self.active_key();
+        let previous = {
             let projects = self.shared.projects.borrow();
-            let mut slots: Vec<_> = self
-                .windows
+            self.windows
                 .iter()
+                .filter(|slot| Some(slot.key) != active)
                 .filter(|slot| projects.iter().any(|project| project.key == slot.key))
-                .collect();
-            slots.sort_by_key(|slot| std::cmp::Reverse(slot.active_at));
-            cycle.extend(slots.into_iter().map(|slot| slot.key));
-        }
-        if !cycle.is_empty() {
-            let next = self
-                .active_key()
-                .and_then(|active| cycle.iter().position(|&key| key == active))
-                .map_or(0, |index| (index + 1) % cycle.len());
-            let key = cycle[next];
-            if Some(key) != self.active_key()
-                && let Some(app) = self.by_key(key)
-            {
-                app.raise();
-                self.activate(key);
-            }
-            self.project_cycle = cycle;
+                .max_by_key(|slot| (slot.active_at, std::cmp::Reverse(slot.key.0)))
+                .map(|slot| slot.key)
+        };
+        if let Some(key) = previous
+            && let Some(app) = self.by_key(key)
+        {
+            app.raise();
+            self.activate(key);
         }
     }
 
@@ -843,7 +828,6 @@ impl Winc {
                     root: root.to_path_buf(),
                 })
                 .collect();
-            self.project_cycle.clear();
             for slot in &mut self.windows {
                 slot.app.relayout();
                 slot.app.request_redraw();
@@ -876,7 +860,6 @@ impl Winc {
                         if let Some(app) = self.by_key(key) {
                             app.raise();
                             self.activate(key);
-                            self.project_cycle.clear();
                         }
                     }
                     Request::CycleProjectWindows => self.cycle_project_windows(),
