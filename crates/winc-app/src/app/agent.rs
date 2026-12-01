@@ -172,27 +172,43 @@ impl App {
     pub(in crate::app) fn sync_agent_guard(&mut self) {
         let visible = self.agent_enabled() && self.agent_rects().body.w > 0.0;
         let locked = self.config.agent_read_only_while_open.unwrap_or(true) && visible;
+        let Some(panel) = &mut self.agent else {
+            return;
+        };
         if locked {
-            if let Some(panel) = &mut self.agent
-                && panel.review_guard_previous_all_locked.is_none()
-            {
+            if panel.review_guard_previous_all_locked.is_none() {
                 panel.review_guard_previous_all_locked = Some(self.editor.all_locked());
                 self.editor.set_all_locked(true);
+                self.reset_blink();
             }
-        } else if let Some(previous) = self
-            .agent
-            .as_mut()
-            .and_then(|panel| panel.review_guard_previous_all_locked.take())
-        {
+        } else if let Some(previous) = panel.review_guard_previous_all_locked.take() {
+            panel.review_guard_unlocked = false;
             self.editor.set_all_locked(previous);
+            self.reset_blink();
         }
     }
 
     /// Agent 临时审阅锁是否正在阻止手动修改工作区。
     pub(in crate::app) fn agent_guard_active(&self) -> bool {
-        self.agent
-            .as_ref()
-            .is_some_and(|panel| panel.review_guard_previous_all_locked.is_some())
+        self.agent.as_ref().is_some_and(|panel| {
+            panel.review_guard_previous_all_locked.is_some() && !panel.review_guard_unlocked
+        })
+    }
+
+    /// 在状态栏中显式切换本次 Agent 审阅的工作区锁。
+    pub(in crate::app) fn set_agent_review_lock(&mut self, locked: bool) -> bool {
+        let Some(panel) = self
+            .agent
+            .as_mut()
+            .filter(|panel| panel.review_guard_previous_all_locked.is_some())
+        else {
+            return false;
+        };
+        panel.review_guard_unlocked = !locked;
+        self.editor.set_all_locked(locked);
+        self.reset_blink();
+        self.request_redraw();
+        true
     }
 
     /// 当前 Agent 审阅锁是否阻止手动修改工作区；阻止时给出可操作提示。
@@ -463,6 +479,7 @@ impl App {
             .and_then(|panel| panel.review_guard_previous_all_locked.take())
         {
             self.editor.set_all_locked(previous);
+            self.reset_blink();
         }
         self.agent.take();
         if self.focus == Focus::Agent {
@@ -1414,8 +1431,14 @@ impl App {
                     }
                 }
                 Hit::Expand(index) => {
-                    if let Some(card) = panel.transcript().and_then(|chat| chat.card_mut(index)) {
+                    panel.selection = None;
+                    if let Some(chat) = panel.transcript()
+                        && let Some(card) = chat.card_mut(index)
+                    {
                         card.expanded = !card.expanded;
+                        if card.item.kind == ItemKind::User {
+                            chat.anchor = Some((index, 0.0));
+                        }
                     }
                 }
                 Hit::ToggleProcess(index) => {

@@ -485,6 +485,7 @@ pub(crate) struct Panel {
     pub(crate) shown: bool,
     /// 进入审阅模式前窗口的全局只读状态；仅在临时审阅锁生效时有值。
     pub(crate) review_guard_previous_all_locked: Option<bool>,
+    pub(super) review_guard_unlocked: bool,
     pub(crate) maximized: bool,
     pub(crate) rects: PanelRects,
     pub(crate) width: f32,
@@ -553,6 +554,7 @@ impl Panel {
         Self {
             shown: true,
             review_guard_previous_all_locked: None,
+            review_guard_unlocked: false,
             rate_limits: Vec::new(),
             account_tier: None,
             rate_limits_request: None,

@@ -455,6 +455,26 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                 .intersect(area);
                 match &layout.body {
                     Body::Lines(lines) => {
+                        if layout.user_overflow {
+                            let label = if card.expanded {
+                                t!("agent-collapse-user-message")
+                            } else {
+                                t!("agent-expand-user-message")
+                            };
+                            let row = Rect::new(
+                                block.x + SIDEBAR_LIST_GAP,
+                                row_top + lines.len() as f32 * ROW,
+                                (block.w - 2.0 * SIDEBAR_LIST_GAP).max(0.0),
+                                ROW,
+                            );
+                            actions.button(
+                                row.intersect(area),
+                                label,
+                                Hit::Expand(ordinal),
+                                false,
+                                true,
+                            );
+                        }
                         let x = block.x + card_pad_x(card.item.kind);
                         let first = ((clip.y - row_top) / ROW).floor().max(0.0) as usize;
                         let total_chars: usize =

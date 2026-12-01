@@ -435,16 +435,18 @@ impl App {
             return;
         };
         doc.set_locked(on);
+        self.reset_blink();
         self.remember_session();
         self.request_redraw();
     }
 
     /// 把窗口里的全部标签设为只读（`on`）或恢复，并记入会话。
     pub(in crate::app) fn set_read_only_all(&mut self, on: bool) {
-        if self.agent_guard_blocks() {
+        if self.agent_guard_blocks() || self.set_agent_review_lock(on) {
             return;
         }
         self.editor.set_all_locked(on);
+        self.reset_blink();
         self.remember_session();
         self.request_redraw();
     }
@@ -862,11 +864,13 @@ impl App {
     /// 修改的文档在最后一次修改 [`AUTO_SAVE_DELAY`] 之后保存。返回下一次需要调用的时刻。
     pub(in crate::app) fn auto_save_tick(&mut self, now: Instant) -> Option<Instant> {
         // 查找条和跳转条在编辑区之内，不算离开。
-        let left = self.auto_save_watch.focus == Some(Focus::Editor)
-            && !matches!(
-                self.focus,
+        let in_editor = |focus| {
+            matches!(
+                focus,
                 Focus::Editor | Focus::Search | Focus::Replace | Focus::Prompt
-            );
+            )
+        };
+        let left = self.auto_save_watch.focus.is_some_and(in_editor) && !in_editor(self.focus);
         self.auto_save_watch.focus = Some(self.focus);
         if left {
             self.auto_save_active();
@@ -905,9 +909,23 @@ impl App {
 
     /// 开启「自动保存」时，在切换离开之前保存当前文档。
     fn auto_save_active(&mut self) {
-        if let Some(id) = self.editor.active().map(|d| d.id) {
+        if let Some(id) = self.active_save_document() {
             self.auto_save(&[id]);
         }
+    }
+
+    pub(in crate::app) fn active_save_document(&self) -> Option<DocumentId> {
+        let active = self.editor.active()?;
+        let diff = self.active_diff_view();
+        let Some(diff) = diff else {
+            return Some(active.id);
+        };
+        let path = diff.new.path.as_deref()?;
+        self.editor
+            .documents
+            .iter()
+            .find(|doc| doc.path.as_deref() == Some(path) && doc.title.is_none())
+            .map(|doc| doc.id)
     }
 
     /// 开启「自动保存」时，保存 `ids` 中有修改的文档。
@@ -917,9 +935,6 @@ impl App {
     /// 窗口上有提示框时也不保存，提示框会使窗口失去焦点，用户随后点「不保存」就不再有效。保存成功
     /// 时不提示，失败时仍然提示。
     pub(in crate::app) fn auto_save(&mut self, ids: &[DocumentId]) {
-        if self.agent_guard_active() {
-            return;
-        }
         if self.config.auto_save.unwrap_or_default() == AutoSave::Off {
             return;
         }

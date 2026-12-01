@@ -330,9 +330,14 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
     assert_eq!(app.settings.selected, Setting::KeySearch);
     assert_eq!(app.settings_layout().page, SettingsPage::Keys);
     assert_eq!(app.focus, Focus::KeySearch);
-    // 向回走一步，回到模块页最后的 Agent 开关，焦点回到浮层；再往回经过远程、终端和 Git
+    // 向回走一步，回到模块页的用户消息预览行数，焦点回到浮层；再往回经过远程、终端和 Git
     // 开关；再走一步是 AI 页的最后一项，走过该页的五项后是终端页的最后一项（macOS 上是
     // 「Meta 键」，其他平台是「终端应用优先」）。
+    app.settings_move(false);
+    assert_eq!(app.settings.selected, Setting::AgentUserMessagePreviewLines);
+    assert_eq!(app.config.agent_user_message_preview_lines(), 5);
+    app.settings_step(true);
+    assert_eq!(app.config.agent_user_message_preview_lines(), 6);
     app.settings_move(false);
     assert_eq!(app.settings.selected, Setting::AgentExpandProcess);
     assert_eq!(app.focus, Focus::Settings);

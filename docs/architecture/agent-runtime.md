@@ -50,6 +50,9 @@ ACP 后端（例如 OpenCode）恢复历史会话时不会重发 `usage_update`�
 `winc-app` 把 `{后端}:{会话}` 的用量与费用写进 `state.json` 的
 `State::agent_usage`，打开会话时再恢复，避免重新打开后状态栏空白。
 
+已发送的用户消息按排版后的行数折叠。上限由 `agent.userMessagePreviewLines` 控制，
+默认 5 行。折叠只影响卡片布局，复制仍使用完整转录。
+
 ## 差异追问
 
 差异选区的「问 Agent」使用编辑区浮动输入条。提交时记录文件、行号和选中文本，

@@ -45,18 +45,29 @@ pub(in crate::view) fn draw_agent_mark(
     );
 }
 
-fn speech_outline((cx, cy): (f32, f32)) -> [Stroke; 8] {
+fn speech_outline((cx, cy): (f32, f32)) -> [Stroke; 9] {
     let (left, right) = (cx - 6.5, cx + 6.5);
     let (top, bottom) = (cy - 5.75, cy + 3.75);
     let radius = 1.8;
+    let tail_radius = 1.15;
+    let tail_angle = 10.0_f32.atan2(2.5);
+    let (sin, cos) = tail_angle.sin_cos();
+    let tail_x = left + tail_radius;
+    let tail_y = bottom + 2.5 - tail_radius * (1.0 + cos) / sin;
     [
         Stroke::Line(left + radius, top, right - radius, top),
         Stroke::Arc(right - radius, top + radius, radius, -FRAC_PI_2, 0.0),
         Stroke::Line(right, top + radius, right, bottom - radius),
         Stroke::Arc(right - radius, bottom - radius, radius, 0.0, FRAC_PI_2),
         Stroke::Line(right - radius, bottom, cx + 3.5, bottom),
-        Stroke::Line(cx + 3.5, bottom, left, bottom + 2.5),
-        Stroke::Line(left, bottom + 2.5, left, top + radius),
+        Stroke::Line(
+            cx + 3.5,
+            bottom,
+            tail_x + tail_radius * cos,
+            tail_y + tail_radius * sin,
+        ),
+        Stroke::Arc(tail_x, tail_y, tail_radius, tail_angle, PI),
+        Stroke::Line(left, tail_y, left, top + radius),
         Stroke::Arc(left + radius, top + radius, radius, -PI, -FRAC_PI_2),
     ]
 }

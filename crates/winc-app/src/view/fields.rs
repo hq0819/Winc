@@ -60,8 +60,29 @@ fn field_runs<'a>(
         (to, &text[to..]),
     ]
     .into_iter()
-    .filter(move |(_, run)| !run.is_empty())
-    .map(move |(offset, run)| (start + offset, run))
+    .filter(|(_, run)| !run.is_empty())
+    .flat_map(move |(offset, run)| {
+        // ASCII digits use the same glyph path when IME composition adds or removes Latin letters.
+        // Preserve bidirectional shaping, and keep keycap emoji with their combining marks.
+        let split_digits = run.bytes().any(|b| b.is_ascii_digit())
+            && !run.chars().any(|ch| {
+                !ch.is_ascii() && cpui_render::Direction::of(ch.encode_utf8(&mut [0; 4])).is_rtl()
+            });
+        let is_digit = |g: &str| g.len() == 1 && g.as_bytes()[0].is_ascii_digit();
+        let mut graphemes = run.grapheme_indices(true).peekable();
+        std::iter::from_fn(move || {
+            let (from, first) = graphemes.next()?;
+            let digit = is_digit(first);
+            while graphemes
+                .peek()
+                .is_some_and(|&(_, next)| !split_digits || is_digit(next) == digit)
+            {
+                graphemes.next();
+            }
+            let to = graphemes.peek().map_or(run.len(), |&(pos, _)| pos);
+            Some((start + offset + from, &run[from..to]))
+        })
+    })
 }
 
 /// 把多行输入框 `field` 的文字按 `width` 折行，换行符开始新的一行；记下每个字素边界在哪一行、

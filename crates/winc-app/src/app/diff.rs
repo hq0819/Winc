@@ -1095,6 +1095,21 @@ impl App {
         self.in_diff_source(f)
     }
 
+    /// 当前差异，包含合并差异标签中的焦点段。
+    pub(in crate::app) fn active_diff_view(&self) -> Option<&DiffView> {
+        if let Some(diff) = self.editor.active()?.diff.as_deref() {
+            return Some(diff);
+        }
+        if !self.combined_active() {
+            return None;
+        }
+        let tab = self.combined_tab()?;
+        match &tab.sections.get(tab.current?)?.body {
+            crate::app::git::combined::Body::Ready(view) => Some(view),
+            _ => None,
+        }
+    }
+
     /// 当前标签是否为差异。
     pub(super) fn diff_active(&self) -> bool {
         self.editor.active().is_some_and(|d| d.diff.is_some())

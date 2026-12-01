@@ -834,7 +834,21 @@ impl App {
         let blinks = if self.focus == Focus::Terminal {
             (self.terminal.tab()).is_none_or(|tab| self.terminal_cursor(tab.cursor).1)
         } else {
-            self.config.cursor_blinking != Some(false)
+            let read_only = self.focus == Focus::Editor
+                && match self.active_diff_view() {
+                    Some(diff) => {
+                        !diff.editing
+                            || self
+                                .active_save_document()
+                                .and_then(|id| self.editor.document(id))
+                                .is_none_or(|doc| doc.readonly_reason().is_some())
+                    }
+                    None => self
+                        .editor
+                        .active()
+                        .is_some_and(|doc| doc.readonly_reason().is_some()),
+                };
+            self.config.cursor_blinking != Some(false) && !read_only
         };
         let blinking = blinks && now.duration_since(self.blink.epoch) < BLINK_STOP;
 

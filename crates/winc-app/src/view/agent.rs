@@ -650,6 +650,8 @@ pub(crate) struct CardLayout {
     size: f32,
     palette: std::sync::Arc<crate::theme::Palette>,
     expanded: bool,
+    user_overflow: bool,
+    user_preview_rows: usize,
     body: Body,
 }
 
@@ -791,10 +793,16 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
     } else {
         width
     };
+    let user_preview_rows = if card.item.kind == ItemKind::User {
+        app.config.agent_user_message_preview_lines()
+    } else {
+        0
+    };
     let layout = card.layout.as_ref();
     let same_geometry = layout.is_some_and(|layout| {
         layout.width == width
             && layout.size == app.fonts.ui
+            && layout.user_preview_rows == user_preview_rows
             && std::sync::Arc::ptr_eq(&layout.palette, &app.palette)
     });
     if same_geometry && !card.dirty && layout.is_some_and(|layout| layout.expanded == card.expanded)
@@ -803,6 +811,7 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
     }
     let content_width = (width - 2.0 * pad_x).max(4.0);
     let compact = compact_tool_card(card);
+    let mut user_overflow = false;
     let body = if compact {
         Body::Lines(Vec::new())
     } else if matches!(card.item.kind, ItemKind::Message | ItemKind::Commentary) {
@@ -842,7 +851,12 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
             AgentFont::Mono
         };
         let mut lines = wrap_lines(frame, app, text, content_width, font);
-        if card.item.kind != ItemKind::User && !card.expanded {
+        if card.item.kind == ItemKind::User {
+            user_overflow = lines.len() > user_preview_rows;
+            if !card.expanded {
+                lines.truncate(user_preview_rows);
+            }
+        } else if !card.expanded {
             lines.truncate(if card.item.kind == ItemKind::Plan {
                 plan::COLLAPSED_MAX_STEPS
             } else {
@@ -877,6 +891,7 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
     };
     card.height = card_header_height(card.item.kind)
         + footer
+        + if user_overflow { ROW } else { 0.0 }
         + if compact {
             BUTTON_GAP
         } else if card.item.kind == ItemKind::User {
@@ -895,6 +910,8 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
         size: app.fonts.ui,
         palette: app.palette.clone(),
         expanded: card.expanded,
+        user_overflow,
+        user_preview_rows,
         body,
     });
 }

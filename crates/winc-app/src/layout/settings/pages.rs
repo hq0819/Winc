@@ -356,7 +356,10 @@ impl SettingsPage {
                     t!("settings-page-modules"),
                     vec![S::GitModule, S::TerminalModule, S::RemoteModule],
                 ),
-                group(t!("agent-title"), vec![S::AgentExpandProcess]),
+                group(
+                    t!("agent-title"),
+                    vec![S::AgentExpandProcess, S::AgentUserMessagePreviewLines],
+                ),
             ],
             SettingsPage::Format => {
                 let tools = |ids: &[&'static str], make: fn(&'static str) -> Setting, add| {
@@ -494,9 +497,11 @@ impl Setting {
             }
             S::ExplorerMenu | S::FileAssociations => SettingsPage::General,
             S::ExportSettings | S::ImportSettings => SettingsPage::General,
-            S::GitModule | S::TerminalModule | S::RemoteModule | S::AgentExpandProcess => {
-                SettingsPage::Modules
-            }
+            S::GitModule
+            | S::TerminalModule
+            | S::RemoteModule
+            | S::AgentExpandProcess
+            | S::AgentUserMessagePreviewLines => SettingsPage::Modules,
             S::RemoteRememberPasswords => SettingsPage::Remote,
             S::Version | S::Updates | S::ReleaseNotes | S::Website | S::Repository => {
                 SettingsPage::About

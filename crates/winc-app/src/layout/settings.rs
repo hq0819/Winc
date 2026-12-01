@@ -293,6 +293,7 @@ pub enum Setting {
     /// 终端模块的开关。
     TerminalModule,
     AgentExpandProcess,
+    AgentUserMessagePreviewLines,
     /// 远程模块的开关。
     RemoteModule,
     /// 允许记住远程连接的 SSH 登录密码（`remote.rememberPasswords`）。
@@ -464,6 +465,7 @@ impl Setting {
             S::AiTimeout => "ai.timeout",
             S::TerminalModule => "terminal.enabled",
             S::AgentExpandProcess => "agent.expandProcess",
+            S::AgentUserMessagePreviewLines => "agent.userMessagePreviewLines",
             S::RemoteModule => "remote.enabled",
             S::RemoteRememberPasswords => "remote.rememberPasswords",
             S::GitTree | S::FormatCommand(_) | S::FixCommand(_) | S::AddLanguage => return None,
@@ -604,6 +606,9 @@ impl Setting {
             Setting::LatexPath => t!("settings-latex-path"),
             Setting::TerminalModule => t!("settings-terminal-module"),
             Setting::AgentExpandProcess => t!("settings-agent-expand-process"),
+            Setting::AgentUserMessagePreviewLines => {
+                t!("settings-agent-user-message-preview-lines")
+            }
             Setting::RemoteModule => t!("settings-remote-module"),
             Setting::RemoteRememberPasswords => t!("settings-remote-remember-passwords"),
             Setting::ExplorerMenu => t!("settings-explorer-menu"),
@@ -640,6 +645,9 @@ impl Setting {
         }
         let text = match self {
             Setting::AgentExpandProcess => Some(t!("settings-agent-expand-process-desc")),
+            Setting::AgentUserMessagePreviewLines => {
+                Some(t!("settings-agent-user-message-preview-lines-desc"))
+            }
             Setting::SystemTitleBar => Some(t!("settings-system-title-bar-desc")),
             Setting::Zoom => Some(t!("settings-ui-zoom-desc")),
             Setting::AutoSave => Some(t!("settings-auto-save-desc")),
@@ -772,6 +780,7 @@ impl Setting {
             | Setting::MarkdownSize
             | Setting::TabWidth
             | Setting::GitScanDepth
+            | Setting::AgentUserMessagePreviewLines
             | Setting::AiTimeout => SettingControl::Stepper,
             Setting::Theme => SettingControl::Themes,
             Setting::LightTheme | Setting::DarkTheme => SettingControl::ThemeList,

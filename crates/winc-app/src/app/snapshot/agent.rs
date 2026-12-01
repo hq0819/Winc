@@ -491,10 +491,10 @@ fn agent_header_panel_controls_show_state_aware_tooltips() {
 }
 
 #[test]
-fn agent_chinese_spacing_stays_stable_during_pinyin_preedit() {
+fn agent_chinese_spacing_and_digit_stay_stable_during_ime_input() {
     let mut app = blank_app(false);
     app.toggle_agent();
-    app.edit_field(|field| field.insert("那这个问答 在工作区切换以后"));
+    app.edit_field(|field| field.insert("那这个问答 在工作区切换以后5"));
     app.blink.visible = false;
     paint(&mut app);
 
@@ -528,4 +528,67 @@ fn agent_chinese_spacing_stays_stable_during_pinyin_preedit() {
             "committed text moved during {preedit:?}"
         );
     }
+
+    // Latin text committed next to the digit used to change the surrounding shaping run.
+    app.on_ime(Ime::Preedit("hang".into(), Some((4, 4))));
+    app.on_ime(Ime::Commit("hang".into()));
+    paint(&mut app);
+    let field_view = &app.agent.as_ref().unwrap().field.view;
+    assert_eq!(&field_view.stops[..stops.len()], &stops);
+    assert!(
+        crop_prefix(&app) == before,
+        "the digit changed after IME commit"
+    );
+}
+
+#[test]
+fn status_lock_can_pause_agent_review_and_dirty_files_save_on_focus_loss() {
+    use crate::app::input::context_menu::MenuCommand;
+    use std::time::Instant;
+    use winc_config::AutoSave;
+
+    let dir = sample_folder("agent-review-unlock");
+    let path = dir.join("a.txt");
+    let mut app = app_with(&path, false);
+    app.config.auto_save = Some(AutoSave::OnFocusChange);
+    let now = Instant::now();
+    app.run(Command::Insert("x".into()));
+    app.auto_save_tick(now);
+    app.toggle_agent();
+    assert!(app.agent_guard_active());
+    assert_eq!(app.auto_save_tick(now), None);
+    assert!(std::fs::read_to_string(&path).unwrap().starts_with('x'));
+
+    paint(&mut app);
+    app.open_status_menu(StatusItem::ReadOnly);
+    assert!(menu_commands(&app).contains(&(MenuCommand::ReadOnlyAll(false), true)));
+    app.run_menu_command(MenuCommand::ReadOnlyAll(false));
+    app.relayout();
+    assert!(!app.agent_guard_active());
+    assert!(app.agent.as_ref().unwrap().shown);
+    assert!(app.editor.active().unwrap().readonly_reason().is_none());
+
+    app.focus = Focus::Editor;
+    app.run(Command::Insert("y".into()));
+    app.auto_save_tick(now);
+    app.focus = Focus::Search;
+    app.auto_save_tick(now);
+    assert!(!std::fs::read_to_string(&path).unwrap().starts_with("xy"));
+    app.focus = Focus::Agent;
+    assert_eq!(app.auto_save_tick(now), None);
+    assert!(std::fs::read_to_string(&path).unwrap().starts_with("xy"));
+
+    paint(&mut app);
+    app.open_status_menu(StatusItem::ReadOnly);
+    app.run_menu_command(MenuCommand::ReadOnlyAll(true));
+    assert!(app.agent_guard_active());
+    assert!(app.editor.active().unwrap().readonly_reason().is_some());
+
+    app.open_status_menu(StatusItem::ReadOnly);
+    app.run_menu_command(MenuCommand::ReadOnlyAll(false));
+    app.toggle_agent();
+    assert!(!app.editor.all_locked());
+    app.toggle_agent();
+    assert!(app.agent_guard_active());
+    let _ = std::fs::remove_dir_all(&dir);
 }

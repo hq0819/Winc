@@ -248,6 +248,8 @@ pub struct Config {
     pub agent_read_only_while_open: Option<bool>,
     /// Whether to expand the execution process while a turn is running.
     pub agent_expand_process: Option<bool>,
+    /// 已发送的用户消息默认展示的最大行数。
+    pub agent_user_message_preview_lines: Option<usize>,
     /// Explicit path to the Codex executable, from user settings only.
     pub agent_executable: Option<String>,
     /// 终端的等宽字体，写法同 [`Config::editor_font`]；未设置时与编辑区相同。
@@ -781,6 +783,18 @@ pub enum ThemeChoice {
 }
 
 impl Config {
+    /// 未设置时显示的用户消息行数。
+    pub const AGENT_USER_MESSAGE_PREVIEW_LINES: usize = 5;
+
+    /// 用户消息预览行数的配置范围。
+    pub const AGENT_USER_MESSAGE_PREVIEW_LINES_RANGE: std::ops::RangeInclusive<f32> = 1.0..=100.0;
+
+    /// 当前的用户消息预览行数。
+    pub fn agent_user_message_preview_lines(&self) -> usize {
+        self.agent_user_message_preview_lines
+            .unwrap_or(Self::AGENT_USER_MESSAGE_PREVIEW_LINES)
+    }
+
     /// 编辑区字号的合法范围（点）。
     ///
     /// 超出范围的值在读入时忽略并报告；上下限取自调参。
