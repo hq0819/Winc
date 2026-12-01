@@ -377,6 +377,7 @@ pub(crate) enum Hit {
     Stop,
     Retry,
     CopyMessage(usize),
+    DraftFromFollowUp(usize),
     CopyCode(std::sync::Arc<str>),
     Follow,
     Complete(usize),

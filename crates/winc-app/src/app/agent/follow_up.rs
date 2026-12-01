@@ -201,9 +201,11 @@ impl Panel {
                 self.choose(previous);
             } else {
                 self.selected = None;
-                self.field = TextField::multiline();
-                self.attachments.clear();
-                self.images.clear();
+                if let Some(session) = self.conversations.get_mut(&id) {
+                    session.draft = std::mem::replace(&mut self.field, TextField::multiline());
+                    session.attachments = std::mem::take(&mut self.attachments);
+                    session.images = std::mem::take(&mut self.images);
+                }
                 self.show_tab(Tab::Chat);
             }
         } else {
@@ -211,6 +213,62 @@ impl Panel {
             self.select(id);
             self.poll_follow_up();
         }
+    }
+
+    pub(super) fn draft_from_follow_up(&mut self, ordinal: usize) -> bool {
+        if !self.in_follow_up() {
+            return false;
+        }
+        let Some(chat) = self.current().map(|session| &session.transcript) else {
+            return false;
+        };
+        let Some(index) = ordinal.checked_sub(chat.first) else {
+            return false;
+        };
+        let Some(question) = chat.follow_up_question(index) else {
+            return false;
+        };
+        let answer = &chat.cards[index];
+        let context = format!(
+            "Quoted context from a read-only follow-up. Use it as reference for the current request.\n\nFollow-up question and editor context:\n{}\n\nFollow-up answer:\n{}",
+            winc_agent::prefix(&question.item.text, winc_agent::MAX_PROMPT / 2),
+            winc_agent::prefix(&answer.item.text, winc_agent::MAX_PROMPT / 4),
+        );
+        let attachment = editor::Attachment::follow_up(&answer.turn, context);
+        let previous = self
+            .follow_up_return
+            .clone()
+            .filter(|id| self.conversations.contains_key(id));
+        if let Some(id) = &previous {
+            let target = &self.conversations[id];
+            if target.attachments.len() >= attachments::MAX_ATTACHMENTS
+                && !target
+                    .attachments
+                    .iter()
+                    .any(|item| item.key() == attachment.key())
+            {
+                self.error = Some(t!(
+                    "agent-attachments-limit",
+                    count = attachments::MAX_ATTACHMENTS
+                ));
+                return false;
+            }
+            self.select(id.clone());
+        } else {
+            self.toggle_follow_up();
+        }
+        if !self.push_attachment(attachment) {
+            return false;
+        }
+        if self.field.text().trim().is_empty() {
+            self.field.set_text(t!("agent-follow-up-draft-text"));
+        }
+        if let Some(id) = previous
+            && self.current().is_some_and(|session| !session.loaded)
+        {
+            self.choose(id);
+        }
+        true
     }
 
     pub(super) fn poll_follow_up(&mut self) {

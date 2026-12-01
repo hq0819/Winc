@@ -468,6 +468,18 @@ impl Transcript {
         })
     }
 
+    pub(crate) fn follow_up_question(&self, index: usize) -> Option<&Card> {
+        let answer = self.cards.get(index)?;
+        if answer.item.kind != ItemKind::Message || !answer.done {
+            return None;
+        }
+        self.cards
+            .iter()
+            .take(index)
+            .rev()
+            .find(|card| card.turn == answer.turn && card.item.kind == ItemKind::User)
+    }
+
     pub(crate) fn full_card_text(&self, card: &Card) -> String {
         let mut text = card.item.text.clone();
         for entry in &self.stream_queue {

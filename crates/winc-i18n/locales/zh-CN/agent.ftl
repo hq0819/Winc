@@ -202,3 +202,6 @@ agent-follow-up-queued = 已加入追问队列
 agent-follow-up-queue-full = 追问队列已满
 agent-follow-up-unavailable = 暂时无法启动只读追问
 agent-follow-up-return = 返回差异
+agent-follow-up-draft = 起草修改
+agent-follow-up-context = 追问上下文
+agent-follow-up-draft-text = 请按附件中讨论的方案进行修改。

@@ -205,3 +205,6 @@ agent-follow-up-queued = Question added to the follow-up queue
 agent-follow-up-queue-full = The follow-up queue is full
 agent-follow-up-unavailable = Read-only follow-up is unavailable
 agent-follow-up-return = Back to Diff
+agent-follow-up-draft = Draft a Fix
+agent-follow-up-context = Follow-up context
+agent-follow-up-draft-text = Make the change discussed in the attached follow-up.

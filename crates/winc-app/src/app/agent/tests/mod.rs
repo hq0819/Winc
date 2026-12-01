@@ -167,6 +167,20 @@ fn diff_questions_keep_editor_focus_and_run_in_an_independent_fifo() {
     };
     events.borrow_mut().extend([
         Event::TurnStarted(Some(2), key.clone()),
+        Event::Item(
+            key.clone(),
+            Item {
+                id: "question".into(),
+                kind: ItemKind::User,
+                text: "Why this change?\n\nSelected diff text (before), tracked.rs:2:\nold value"
+                    .into(),
+                output: String::new(),
+                status: String::new(),
+                files: Vec::new(),
+                file_stats: Vec::new(),
+            },
+            true,
+        ),
         Event::Delta(
             key.clone(),
             "reply".into(),
@@ -207,9 +221,27 @@ fn diff_questions_keep_editor_focus_and_run_in_an_independent_fifo() {
     click_hit(&mut app, |hit| matches!(hit, Hit::ReturnToFollowUpDiff));
     assert_eq!(app.editor.active().unwrap().id, doc);
     assert_eq!(app.focus, Focus::Editor);
-    click_hit(&mut app, |hit| matches!(hit, Hit::FollowUp));
+    click_hit(&mut app, |hit| matches!(hit, Hit::DraftFromFollowUp(_)));
     let panel = app.agent.as_ref().unwrap();
     assert_eq!(panel.selected.as_deref(), Some("main"));
     assert_eq!(panel.field.text(), "Keep this draft");
+    assert_eq!(app.focus, Focus::Agent);
+    assert_eq!(commands.borrow().len(), 3);
+    assert_eq!(panel.attachments.len(), 1);
+    let mut context = String::new();
+    panel.attachments[0].append_to(&mut context);
+    for included in ["Why this change?", "old value", "Answer one"] {
+        assert!(context.contains(included));
+    }
+    assert!(!context.contains("What calls it?"));
+    click_hit(&mut app, |hit| matches!(hit, Hit::Detach(0)));
+    let panel = app.agent.as_mut().unwrap();
+    assert!(panel.attachments.is_empty());
+    panel.field.set_text("");
+    click_hit(&mut app, |hit| matches!(hit, Hit::FollowUp));
+    click_hit(&mut app, |hit| matches!(hit, Hit::DraftFromFollowUp(_)));
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(panel.field.text(), t!("agent-follow-up-draft-text"));
+    assert_eq!(commands.borrow().len(), 3);
     let _ = std::fs::remove_dir_all(&dir);
 }

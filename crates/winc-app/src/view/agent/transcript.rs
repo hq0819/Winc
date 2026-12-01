@@ -34,6 +34,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
     let older = panel.older();
     let trimmed = panel.history_trimmed();
     let backend = panel.backend;
+    let follow_up = panel.in_follow_up();
     let mut hits = std::mem::take(&mut panel.hits);
     let mut text = SelectionPaint {
         hits: std::mem::take(&mut panel.text_hits),
@@ -253,6 +254,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
             // The footer (time + copy) is only painted once the message text has
             // fully streamed in, so it does not drift while lines are revealed.
             let streaming = chat.card_streaming(index);
+            let can_draft = follow_up && chat.follow_up_question(index).is_some();
             let card = &mut chat.cards[index];
             layout_card(frame, app, card, width);
             let card_display_height = card.display_height();
@@ -371,6 +373,19 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                             p.text_muted,
                             time.intersect(area),
                         );
+                        if can_draft {
+                            let label = t!("agent-follow-up-draft");
+                            let left = block.x + CARD_PAD;
+                            let room = (time.x - BUTTON_GAP - left).max(0.0);
+                            let width = button_width(app, actions.frame, label).min(room);
+                            actions.button(
+                                Rect::new(left, time.y, width, time.h).intersect(area),
+                                label,
+                                Hit::DraftFromFollowUp(ordinal),
+                                false,
+                                true,
+                            );
+                        }
                     }
                 } else if card.item.kind != ItemKind::Commentary {
                     let plan_header = match &layout.body {

@@ -1371,6 +1371,17 @@ impl App {
                         self.connect_agent();
                     }
                 }
+                Hit::DraftFromFollowUp(index) => {
+                    if self.agent_project_matches()
+                        && let Some(panel) = &mut self.agent
+                        && panel.draft_from_follow_up(index)
+                    {
+                        self.ime.field_preedit.clear();
+                        self.focus = Focus::Agent;
+                        self.reset_blink();
+                    }
+                    self.request_redraw();
+                }
                 Hit::CopyMessage(index) => {
                     let text = panel.transcript().and_then(|chat| {
                         let local = index.checked_sub(chat.first)?;
