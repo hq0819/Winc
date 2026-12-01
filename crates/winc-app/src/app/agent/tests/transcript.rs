@@ -1084,6 +1084,42 @@ fn multiline_markdown_structures_hold_across_deltas_before_reflowing() {
 }
 
 #[test]
+fn running_turn_eases_into_a_new_line_without_an_event_follow_request() {
+    let (mut app, turn) = test_panel(0);
+    app.config.ui_animations = Some(true);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    panel.event(Event::Delta(
+        turn.clone(),
+        "reply".into(),
+        DeltaKind::Message,
+        "Existing line  \n".repeat(40) + "Last line",
+    ));
+    paint(&mut app);
+
+    let panel = app.agent.as_mut().unwrap();
+    let initial = panel.transcript().unwrap().follow_pos.unwrap();
+    panel.event(Event::Delta(
+        turn,
+        "reply".into(),
+        DeltaKind::Message,
+        "  \nNew line".into(),
+    ));
+    panel.transcript().unwrap().follow_smooth = false;
+    paint(&mut app);
+
+    let panel = app.agent.as_mut().unwrap();
+    let viewport_height = panel.viewport.h;
+    let chat = panel.transcript().unwrap();
+    let actual = chat.follow_pos.unwrap();
+    let (row, bottom_offset) = chat.bottom(viewport_height);
+    assert_eq!(actual.0, initial.0);
+    assert_eq!(actual.0, chat.first + row);
+    assert!(actual.1 > initial.1 && actual.1 < bottom_offset);
+    assert!(chat.follow_animating);
+}
+
+#[test]
 fn smooth_follow_glides_toward_bottom_and_detaches_without_jump_on_scroll_up() {
     let (mut app, turn) = test_panel(0);
     app.config.ui_animations = Some(true);

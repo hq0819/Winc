@@ -318,6 +318,7 @@ settings-check-updates-desc = Check on launch and daily, and show new versions i
 settings-system-title-bar-desc = Let the desktop draw the title bar and window frame
 settings-version = Version
 settings-version-line = Version { $version }
+settings-build-time = Build time { $timestamp }
 settings-legal = © 2026 Chenyme and DEEIX AI · Licensed under { $license }, without warranty
 settings-website = Website
 settings-license = License

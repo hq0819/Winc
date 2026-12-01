@@ -28,7 +28,7 @@ fn forward_only_follow(
 pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect) {
     let width = (area.w - 9.0).max(4.0);
     panel.viewport = area;
-    let follow_forward_only = panel
+    let turn_running = panel
         .current()
         .is_some_and(|session| session.running.is_some());
     let older = panel.older();
@@ -112,7 +112,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
             let (first, offset) = if app.animations_on()
                 && !chat.process_animating
                 && same_layout
-                && (chat.follow_smooth || chat.follow_animating)
+                && (turn_running || chat.follow_smooth || chat.follow_animating)
                 && let Some((prev_ordinal, prev_offset)) = chat.follow_pos
                 && prev_ordinal >= chat.first
                 && prev_ordinal - chat.first < chat.cards.len()
@@ -127,7 +127,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     let (target, held) = forward_only_follow(
                         (prev_first, prev_offset),
                         (target_first, target_offset),
-                        follow_forward_only,
+                        turn_running,
                     );
                     let (target_first, target_offset) = target;
                     if !held {
@@ -151,10 +151,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     let prev_offset = if held {
                         prev_offset
                     } else {
-                        prev_offset.clamp(
-                            0.0,
-                            (chat.cards[prev_first].display_height() - 1.0).max(0.0),
-                        )
+                        prev_offset.min(chat.cards[prev_first].display_height())
                     };
                     let lag = follow_distance(
                         &chat.cards,
@@ -163,7 +160,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     );
                     if lag <= 0.5 {
                         chat.follow_animating = false;
-                        chat.follow_smooth = held || follow_forward_only;
+                        chat.follow_smooth = held || turn_running;
                         chat.follow_last_tick = None;
                         (target_first, target_offset)
                     } else {
@@ -173,21 +170,13 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                                 .as_secs_f32()
                                 .clamp(0.0, 0.05)
                         });
-                        let speed = (FOLLOW_MIN_SPEED + lag * FOLLOW_CATCHUP_GAIN)
-                            .clamp(FOLLOW_MIN_SPEED, FOLLOW_MAX_SPEED);
-                        let step = speed * dt;
-                        if lag <= step {
-                            chat.follow_animating = false;
-                            chat.follow_smooth = follow_forward_only;
-                            chat.follow_last_tick = None;
-                            (target_first, target_offset)
-                        } else {
-                            let next_pos =
-                                follow_advance(&chat.cards, (prev_first, prev_offset), step);
-                            chat.follow_animating = true;
-                            chat.follow_last_tick = Some(now);
-                            next_pos
-                        }
+                        // Ease into the bottom as the gap closes, including when wrapping
+                        // adds one whole line to the layout between frames.
+                        let fraction = -(-dt / FOLLOW_RESPONSE_SECS).exp_m1();
+                        let step = (lag * fraction).min(FOLLOW_MAX_SPEED * dt);
+                        chat.follow_animating = true;
+                        chat.follow_last_tick = Some(now);
+                        follow_advance(&chat.cards, (prev_first, prev_offset), step)
                     }
                 }
             } else {
