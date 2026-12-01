@@ -33,6 +33,7 @@ winc
 | 复制文件为提示词 | `crates/winc-editor/src/workspace/prompt.rs` | `crates/winc-app/src/app/workspace/copy_prompt.rs` |
 | Agent 会话与草稿 | `crates/winc-app/src/app/agent/panel.rs` | `crates/winc-app/src/app/agent/tests` |
 | 差异选区的 Agent 追问 | `crates/winc-app/src/app/agent/follow_up.rs` | `crates/winc-agent/src/protocol.rs` |
+| Agent 消息中的 Markdown 表格 | `crates/winc-app/src/view/agent/markdown/flow.rs` | `crates/winc-typeset/src/table.rs` |
 | Agent 事件处理 | `crates/winc-app/src/app/agent/events.rs` | `crates/winc-app/src/app/agent/tests` |
 | Agent 协议类型 | `crates/winc-agent/src/lib.rs` | `crates/winc-agent/src/protocol/tests.rs` |
 | Codex JSON-RPC | `crates/winc-agent/src/protocol.rs` | `crates/winc-agent/tests/app_server.rs` |

@@ -113,7 +113,7 @@ impl Cx<'_, '_> {
                 cell_x += w;
             }
             let row_h = row_h.max(base * 1.5) + pad_y * 2.0;
-            // 表头铺底色（上方两角与外框同为圆角），与正文各行区分；正文各行之间只有横线。
+            // 表头铺底色（上方两角与外框同为圆角），与正文各行区分。
             if head && r == 0 {
                 out.insert(
                     start,
@@ -123,12 +123,34 @@ impl Cx<'_, '_> {
                         radii: [TABLE_RADIUS, TABLE_RADIUS, 0.0, 0.0],
                     },
                 );
+            } else if let Some(color) = self.colors.table_stripe
+                && (r - usize::from(head)) % 2 == 1
+            {
+                let bottom = if r + 1 == rows.len() {
+                    TABLE_RADIUS
+                } else {
+                    0.0
+                };
+                out.insert(
+                    start,
+                    Item::Corners {
+                        rect: Rect::new(x, top, total, row_h),
+                        color,
+                        radii: [0.0, 0.0, bottom, bottom],
+                    },
+                );
             }
             top += row_h;
             lines.push(top);
         }
-        // 边框：圆角的外框，行之间一道横线；列之间不画竖线，按单元格的内边距区分各列。
-        for &line_y in &lines[1..lines.len() - 1] {
+        // 保留圆角外框。使用隔行底色时，只在表头下面画一道横线。
+        let separators = lines.get(1..lines.len() - 1).unwrap_or_default();
+        let count = if self.colors.table_stripe.is_some() {
+            usize::from(head)
+        } else {
+            separators.len()
+        };
+        for &line_y in separators.iter().take(count) {
             out.push(Item::Fill {
                 rect: Rect::new(x + 1.0, line_y, total - 2.0, 1.0),
                 color: self.colors.table_line,

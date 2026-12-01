@@ -15,12 +15,12 @@ fn lay(markdown: &str, width: f32) -> Vec<(Out, f32)> {
 
 /// 同 [`lay`]，图片按网址在 `images` 中查找。
 fn lay_with(markdown: &str, width: f32, images: &HashMap<PathBuf, ImageSlot>) -> Vec<(Out, f32)> {
-    lay_in(markdown, width, images, (0.0, 0.0))
+    lay_in(markdown, width, images, (0.0, 0.0), None)
 }
 
 /// 同 [`lay`]，比一栏宽的表格可以占用两侧的留白 `bleed`（见 [`Cx::bleed`]）。
 fn lay_bled(markdown: &str, width: f32, bleed: (f32, f32)) -> Vec<(Out, f32)> {
-    lay_in(markdown, width, &HashMap::new(), bleed)
+    lay_in(markdown, width, &HashMap::new(), bleed, None)
 }
 
 fn lay_in(
@@ -28,6 +28,7 @@ fn lay_in(
     width: f32,
     images: &HashMap<PathBuf, ImageSlot>,
     bleed: (f32, f32),
+    stripe: Option<Color>,
 ) -> Vec<(Out, f32)> {
     let parsed = winc_preview::markdown::parse(markdown);
     let mut renderer = Renderer::offscreen(800.0, 600.0, 1.0, Color::hex(0xffffff)).unwrap();
@@ -36,6 +37,8 @@ fn lay_in(
     let mut laid = Vec::new();
     renderer.draw(|frame| {
         let accent = Color::hex(0x3574f0);
+        let colors = Colors::new(TEXT, Color::hex(0x808080), accent, false);
+        let colors = stripe.map_or(colors, |stripe| colors.with_table_stripes(stripe));
         let mut cx = Cx {
             frame,
             base: 16.0,
@@ -43,7 +46,7 @@ fn lay_in(
             token: &|_| TOKEN,
             surface: Color::hex(0xffffff),
             accent,
-            colors: Colors::new(TEXT, Color::hex(0x808080), accent, false),
+            colors,
             dark: false,
             images,
             image_path: &|url| (!images.is_empty()).then(|| PathBuf::from(url)),
@@ -140,6 +143,45 @@ fn tables_report_their_columns_and_rows() {
     assert!(cols.iter().sum::<f32>() <= rect.w + 1.0);
     assert!(rect.w <= 600.0);
     assert!(laid[0].0.scrolls.is_empty());
+}
+
+#[test]
+fn striped_tables_shade_alternate_body_rows_and_only_separate_the_header() {
+    let stripe = Color::hex(0xececec);
+    let laid = lay_in(
+        "| Header |\n|---|\n| One |\n| Two |\n| Three |\n| Four |\n",
+        600.0,
+        &HashMap::new(),
+        (0.0, 0.0),
+        Some(stripe),
+    );
+    let items = &laid[0].0.items;
+    let stripes: Vec<_> = items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Corners { rect, color, radii } if *color == stripe => Some((*rect, *radii)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(stripes.len(), 2);
+    assert_eq!(stripes[0].1, [0.0; 4]);
+    assert_eq!(stripes[1].1, [0.0, 0.0, TABLE_RADIUS, TABLE_RADIUS]);
+    let (table, rows) = items
+        .iter()
+        .find_map(|item| match item {
+            Item::Table { rect, rows, .. } => Some((rect, rows)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(stripes[0].0.y, table.y + rows[0] + rows[1]);
+    assert_eq!(stripes[1].0.y, table.y + rows[..4].iter().sum::<f32>());
+    assert_eq!(
+        items
+            .iter()
+            .filter(|item| matches!(item, Item::Fill { .. }))
+            .count(),
+        1
+    );
 }
 
 #[test]
