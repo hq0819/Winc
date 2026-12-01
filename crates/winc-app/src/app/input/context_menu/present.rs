@@ -693,7 +693,14 @@ impl App {
                     return;
                 }
                 let blame = self.diff_blamable();
-                diff_menu(right, self.diff_caret_hunk().is_some(), blame)
+                let mut menu = diff_menu(right, self.diff_caret_hunk().is_some(), blame);
+                if self.diff_question_context().is_some() {
+                    menu.extend([
+                        MenuEntry::Separator,
+                        MenuEntry::Item(MenuCommand::AskAgent, true),
+                    ]);
+                }
+                menu
             }
             &MenuTarget::DiffGutter(id) => {
                 if self.editor.active().map(|d| d.id) != Some(id) || !self.diff_blamable() {
@@ -727,6 +734,15 @@ impl App {
                     path.is_some_and(|p| self.relative_path(p).is_some()),
                     docs.iter().any(|d| !d.is_dirty()),
                 );
+                if self.preview_index() == Some(index) {
+                    menu.splice(
+                        0..0,
+                        [
+                            MenuEntry::Item(MenuCommand::KeepTab, true),
+                            MenuEntry::Separator,
+                        ],
+                    );
+                }
                 let doc = &docs[index];
                 if path.is_some_and(|path| self.can_run_script(path)) {
                     menu.extend([

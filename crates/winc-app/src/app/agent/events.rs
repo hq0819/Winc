@@ -20,14 +20,16 @@ impl Panel {
                     self.auto_resume_request = None;
                     self.catalog_reset_pending();
                 } else {
-                    if let Some(selected) = self.selected.clone() {
-                        self.choose(selected);
-                        self.auto_resume_request = self
-                            .opening
-                            .filter(|opening| !opening.is_new)
-                            .map(|opening| opening.request);
-                    } else {
-                        self.new_conversation(false);
+                    if !self.in_follow_up() {
+                        if let Some(selected) = self.selected.clone() {
+                            self.choose(selected);
+                            self.auto_resume_request = self
+                                .opening
+                                .filter(|opening| !opening.is_new)
+                                .map(|opening| opening.request);
+                        } else {
+                            self.new_conversation(false);
+                        }
                     }
                     self.discover();
                     if self.backend == Backend::Codex {
@@ -51,6 +53,7 @@ impl Panel {
                 self.auto_resume_request = None;
                 self.provider = None;
                 self.connection = Connection::Unavailable;
+                self.follow_up_opening = None;
                 self.error = Some(failure(self.backend, error));
                 self.opening = None;
                 self.approvals.clear();
@@ -397,6 +400,13 @@ impl Panel {
             }
             event @ Event::SessionModels { .. } => self.handle_session_models(event),
             Event::Elicitation(elicit) => {
+                if self.follow_up.as_ref() == Some(&elicit.session) {
+                    self.submit(Command::AnswerElicitation {
+                        elicitation: elicit.id,
+                        response: winc_agent::ElicitationResponse::Decline,
+                    });
+                    return;
+                }
                 if let Some(known) = self
                     .elicitations
                     .iter_mut()

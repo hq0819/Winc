@@ -91,6 +91,7 @@ menu-run-in-terminal = 在终端中运行
 menu-close-tabs-right = 关闭右侧标签页
 menu-close-tabs-left = 关闭左侧标签页
 menu-close-saved-tabs = 关闭已保存的标签页
+menu-keep-tab = 保留标签
 menu-compare-selected = 比较所选文件
 menu-compare = 比较
 menu-compare-with-clipboard = 与剪贴板比较

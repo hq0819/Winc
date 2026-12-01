@@ -320,8 +320,10 @@ impl App {
             .iter()
             .filter_map(|path| project_path(root, path))
             .collect();
-        for session in panel.conversations.values_mut() {
-            if let Some(turn) = session.running.clone() {
+        for (id, session) in &mut panel.conversations {
+            if panel.follow_up.as_ref() != Some(id)
+                && let Some(turn) = session.running.clone()
+            {
                 for path in &paths {
                     if path
                         .strip_prefix(root)
@@ -391,7 +393,7 @@ impl App {
         if diff {
             self.fetch_changes(&path, super::super::git::Target::Open);
         } else {
-            self.open_path_then(&path, move |app| {
+            self.preview_path_then(&path, move |app| {
                 if let Some(line) = link.line {
                     app.go_to(line, link.column.unwrap_or(0), 0);
                 }

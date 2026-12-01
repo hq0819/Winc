@@ -6,6 +6,10 @@ impl Panel {
     pub(super) fn handle_session_opened(&mut self, event: Event) {
         match event {
             Event::SessionOpened(id, mut session, history, older_cursor) => {
+                if self.follow_up_opening == Some(id) {
+                    self.finish_follow_up_session(session);
+                    return;
+                }
                 let Some(opening) = self.opening.filter(|opening| opening.request == id) else {
                     return;
                 };

@@ -101,6 +101,7 @@ menu-run-in-terminal = Run in Terminal
 menu-close-tabs-right = Close Tabs to the Right
 menu-close-tabs-left = Close Tabs to the Left
 menu-close-saved-tabs = Close Saved Tabs
+menu-keep-tab = Keep Tab
 menu-compare-selected = Compare Selected Files
 menu-compare = Compare
 menu-compare-with-clipboard = Compare with Clipboard

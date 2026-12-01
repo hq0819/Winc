@@ -38,7 +38,7 @@ impl App {
             Setting::SmoothScrolling => self.smooth_scrolling(),
             Setting::CompactFolders => self.config.compact_folders != Some(false),
             Setting::AutoReveal => self.auto_reveal(),
-            Setting::PreviewOnClick => self.config.preview_on_click == Some(true),
+            Setting::PreviewOnClick => self.preview_on_click(),
             Setting::RemoteImages => self.config.markdown_remote_images != Some(false),
             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers != Some(false),
             Setting::MarkdownDrag => self.config.markdown_drag == Some(true),
@@ -141,7 +141,12 @@ impl App {
             Setting::SmoothScrolling => self.config.smooth_scrolling = Some(on),
             Setting::CompactFolders => self.config.compact_folders = Some(on),
             Setting::AutoReveal => self.config.tree_auto_reveal = Some(on),
-            Setting::PreviewOnClick => self.config.preview_on_click = Some(on),
+            Setting::PreviewOnClick => {
+                self.config.preview_on_click = Some(on);
+                if !on {
+                    self.preview_tab = None;
+                }
+            }
             Setting::RemoteImages => self.config.markdown_remote_images = Some(on),
             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers = Some(on),
             Setting::MarkdownDrag => {

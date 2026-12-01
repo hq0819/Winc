@@ -8,6 +8,7 @@ mod attachments;
 mod composer;
 mod editor;
 mod events;
+mod follow_up;
 mod heights;
 mod keyboard;
 mod management;
@@ -348,6 +349,7 @@ impl App {
                     }
                     if let Event::TurnStarted(_, turn) = &event
                         && !panel.standalone
+                        && panel.follow_up.as_ref() != Some(&turn.session)
                         && let Some(root) = panel.root.as_ref()
                         && !winc_backend::is_remote(root)
                         && panel
@@ -359,6 +361,7 @@ impl App {
                     }
                     panel.ingest_event(event, false);
                 }
+                panel.poll_follow_up();
                 panel.limit_transcripts();
             }
             context.release_expired_idle_provider(Instant::now());
@@ -489,7 +492,7 @@ impl App {
             }
             if panel.any_active() {
                 continues = Some(t!("agent-continues", name = panel.backend.name()));
-            } else if panel.backend == Backend::Codex {
+            } else if panel.backend == Backend::Codex && panel.follow_up.is_none() {
                 panel.provider = None;
             }
         } else {
@@ -533,6 +536,8 @@ impl App {
         panel.worktree_open = false;
         panel.provider = None;
         panel.auto_resume_request = None;
+        panel.follow_up_opening = None;
+        panel.follow_up_failed = false;
         panel.accepts_images = panel.backend == Backend::Codex;
         panel.capabilities = winc_agent::Capabilities::default();
         panel.connection = Connection::Unavailable;
@@ -588,6 +593,7 @@ impl App {
         if panel.root.as_ref() != Some(&root) || panel.standalone != standalone {
             panel.catalog = Catalog::default();
             panel.conversations.clear();
+            panel.clear_follow_up();
             panel.selected = None;
             panel.attachments.clear();
             panel.images.clear();
@@ -700,6 +706,7 @@ impl App {
         let advance = |panel: &mut Panel| {
             if !panel.shown || panel.tab != Tab::Chat || !smooth {
                 panel.flush_all_streams();
+                panel.poll_follow_up();
                 return;
             }
             let selected = panel.selected.as_deref().map(str::to_owned);
@@ -711,7 +718,8 @@ impl App {
                 } else {
                     session.flush_stream();
                 }
-                if had_pending
+                if panel.follow_up.as_ref() != Some(id)
+                    && had_pending
                     && !session.transcript.has_stream_pending()
                     && !session.queue.is_empty()
                     && session.editing.is_none()
@@ -724,6 +732,7 @@ impl App {
             for id in ready_to_dequeue {
                 panel.send_queued(&id, 0, false);
             }
+            panel.poll_follow_up();
         };
         if let Some(panel) = &mut self.agent {
             advance(panel);
@@ -786,7 +795,9 @@ impl App {
         let mut checkpoints = Vec::new();
         let mut ended = Vec::new();
         for event in events {
-            if let Event::TurnEnded(turn, _) = &event {
+            if let Event::TurnEnded(turn, _) = &event
+                && panel.follow_up.as_ref() != Some(&turn.session)
+            {
                 ended.push(turn.session.clone());
             }
             notices.extend(panel.completion_notice(&event, focused));
@@ -795,6 +806,7 @@ impl App {
             }
             if let Event::TurnStarted(_, turn) = &event
                 && !panel.standalone
+                && panel.follow_up.as_ref() != Some(&turn.session)
                 && let Some(root) = panel.root.as_ref()
                 && !winc_backend::is_remote(root)
                 && panel
@@ -811,11 +823,13 @@ impl App {
             }
             panel.ingest_event(event, smooth);
         }
+        panel.poll_follow_up();
         let queued_sessions: Vec<_> = panel
             .conversations
             .iter()
-            .filter(|(_, session)| {
-                !session.queue.is_empty()
+            .filter(|(id, session)| {
+                panel.follow_up.as_ref() != Some(*id)
+                    && !session.queue.is_empty()
                     && session.editing.is_none()
                     && session.running.is_none()
                     && !session.transcript.has_stream_pending()
@@ -828,7 +842,11 @@ impl App {
         }
         panel.limit_transcripts();
         let shown = panel.shown;
-        if !shown && !panel.any_active() && panel.backend == Backend::Codex {
+        if !shown
+            && !panel.any_active()
+            && panel.follow_up.is_none()
+            && panel.backend == Backend::Codex
+        {
             panel.provider = None;
         }
         self.persist_agent_preferences();
@@ -939,7 +957,12 @@ impl App {
             self.request_redraw();
             return;
         }
-        if self.try_dispatch_agent_slash() {
+        if self
+            .agent
+            .as_ref()
+            .is_some_and(|panel| !panel.in_follow_up())
+            && self.try_dispatch_agent_slash()
+        {
             self.request_redraw();
             return;
         }
@@ -1306,6 +1329,19 @@ impl App {
                     self.request_redraw();
                 }
                 Hit::Send => self.agent_send(),
+                Hit::FollowUp => {
+                    panel.toggle_follow_up();
+                    self.ime.field_preedit.clear();
+                    self.request_redraw();
+                }
+                Hit::ReturnToFollowUpDiff => {
+                    if let Some(index) = panel
+                        .follow_up_origin
+                        .and_then(|id| self.editor.index_of(id))
+                    {
+                        self.activate_tab(index);
+                    }
+                }
                 Hit::QueueDelete(index) => {
                     if let Some(session) = panel.current_mut() {
                         session.queue.remove(index);

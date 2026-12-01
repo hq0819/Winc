@@ -121,7 +121,8 @@ impl Panel {
 
     /// Returns whether `/review` is available for the active session.
     pub(crate) fn can_review(&self) -> bool {
-        self.connection == Connection::Ready
+        !self.in_follow_up()
+            && self.connection == Connection::Ready
             && self.current().is_some_and(|session| {
                 session.loaded && session.running.is_none() && session.compact_request.is_none()
             })

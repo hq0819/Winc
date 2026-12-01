@@ -293,11 +293,55 @@ fn agent_attaches_the_editor_selection_and_opens_local_references() {
     let panel = app.agent.as_ref().unwrap();
     assert_eq!(panel.attachments[0].path(), "short.rs");
 
-    let link = crate::app::agent::Link::parse("a.txt:2:5", true).unwrap();
-    app.finish_agent_link(root.clone(), Some(root.join("a.txt")), link, false);
-    let doc = app.editor.active().unwrap();
-    assert_eq!(doc.name(), "a.txt");
-    assert_eq!(doc.text().pos_to_line_col(doc.selection.head), (1, 4));
+    let follow = |app: &mut App, file: &str| {
+        let link = crate::app::agent::Link::parse(&format!("{file}:2:5"), true).unwrap();
+        app.finish_agent_link(root.clone(), Some(root.join(file)), link, false);
+        let doc = app.editor.active().unwrap();
+        assert_eq!(doc.name(), file);
+        assert_eq!(doc.text().pos_to_line_col(doc.selection.head), (1, 4));
+    };
+    let tab_count = app.editor.tab_count();
+    for file in ["a.txt", "Cargo.toml", "Dockerfile"] {
+        follow(&mut app, file);
+        assert_eq!(app.preview_index(), app.editor.active);
+        assert_eq!(app.editor.tab_count(), tab_count + 1);
+    }
+
+    paint(&mut app);
+    let preview = app.preview_index().unwrap();
+    let tab = app
+        .hits
+        .tabs
+        .iter()
+        .find(|h| h.index == preview)
+        .unwrap()
+        .tab;
+    let at = (tab.x + tab.w / 2.0, tab.y + tab.h / 2.0);
+    right_click(&mut app, at);
+    assert!(menu_commands(&app).contains(&(MenuCommand::KeepTab, true)));
+    app.run_menu_command(MenuCommand::KeepTab);
+    assert_eq!(app.preview_index(), None);
+    right_click(&mut app, at);
+    assert!(
+        !menu_commands(&app)
+            .iter()
+            .any(|&(cmd, _)| cmd == MenuCommand::KeepTab)
+    );
+
+    follow(&mut app, "a.txt");
+    assert_eq!(app.editor.tab_count(), tab_count + 2);
+    let preview = app.preview_index().unwrap();
+    follow(&mut app, "Dockerfile");
+    assert_eq!(app.preview_index(), Some(preview));
+    assert_eq!(app.editor.tab_count(), tab_count + 2);
+
+    let mut config = app.config.clone();
+    config.preview_on_click = Some(false);
+    app.adopt_config(config);
+    assert_eq!(app.preview_tab, None);
+    follow(&mut app, "Cargo.toml");
+    assert_eq!(app.preview_index(), None);
+    assert_eq!(app.editor.tab_count(), tab_count + 3);
 }
 
 #[test]
@@ -444,4 +488,44 @@ fn agent_header_panel_controls_show_state_aware_tooltips() {
         hover(&mut app, close),
         (close, winc_i18n::t!("agent-close-sidebar").to_owned())
     );
+}
+
+#[test]
+fn agent_chinese_spacing_stays_stable_during_pinyin_preedit() {
+    let mut app = blank_app(false);
+    app.toggle_agent();
+    app.edit_field(|field| field.insert("那这个问答 在工作区切换以后"));
+    app.blink.visible = false;
+    paint(&mut app);
+
+    let field_view = &app.agent.as_ref().unwrap().field.view;
+    let area = field_view.area;
+    let stops = field_view.stops.clone();
+    let crop_prefix = |app: &App| {
+        let frame = app.frame.renderer.as_ref().unwrap().snapshot().unwrap();
+        let x0 = (area.x * SCALE) as usize;
+        let x1 = ((area.x + stops.last().unwrap().1 - 2.0) * SCALE) as usize;
+        let y0 = (area.y * SCALE).ceil() as usize;
+        let y1 = (area.bottom() * SCALE).floor() as usize;
+        (y0..y1)
+            .flat_map(|y| {
+                let row = y * frame.width as usize;
+                frame.pixels[row + x0..row + x1].iter().copied()
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = crop_prefix(&app);
+    for preedit in ["ta", "tade", ""] {
+        app.on_ime(Ime::Preedit(
+            preedit.into(),
+            Some((preedit.len(), preedit.len())),
+        ));
+        paint(&mut app);
+        let field_view = &app.agent.as_ref().unwrap().field.view;
+        assert_eq!(field_view.stops, stops);
+        assert!(
+            crop_prefix(&app) == before,
+            "committed text moved during {preedit:?}"
+        );
+    }
 }

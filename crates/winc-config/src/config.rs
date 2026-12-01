@@ -202,7 +202,7 @@ pub struct Config {
     /// 文件树、Git 改动列表和历史提交的文件列表是否把连续的单子目录合并显示为一行；未设置时
     /// 合并。
     pub compact_folders: Option<bool>,
-    /// 在文件树中单击文件时是否在预览标签中打开；未设置时为否。
+    /// 浏览文件（如单击文件树、搜索结果或 Agent 文件链接）时是否使用预览标签；未设置时为是。
     pub preview_on_click: Option<bool>,
     /// 切换、打开文件时是否在文件树中展开并选中该文件；未设置时为是。
     pub tree_auto_reveal: Option<bool>,

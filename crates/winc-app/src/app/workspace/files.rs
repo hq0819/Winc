@@ -214,7 +214,7 @@ impl App {
 
     /// 设置中是否启用了预览标签（`tree.previewOnClick`）。
     pub(in crate::app) fn preview_on_click(&self) -> bool {
-        self.config.preview_on_click == Some(true)
+        self.config.preview_on_click.unwrap_or(true)
     }
 
     /// 返回预览标签的序号；未启用预览标签、预览标签已关闭或已修改时为 `None`。

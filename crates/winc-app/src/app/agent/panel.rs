@@ -369,6 +369,8 @@ pub(crate) enum Hit {
     New,
     Close,
     Send,
+    FollowUp,
+    ReturnToFollowUpDiff,
     QueueEdit(usize),
     QueueDelete(usize),
     QueueSend(usize),
@@ -530,6 +532,12 @@ pub(crate) struct Panel {
     pub(crate) conversations: HashMap<String, Conversation>,
     pub(crate) access_seq: u64,
     pub(crate) selected: Option<String>,
+    pub(crate) follow_up: Option<String>,
+    pub(crate) follow_up_origin: Option<DocumentId>,
+    pub(super) follow_up_return: Option<String>,
+    pub(super) follow_up_opening: Option<u64>,
+    pub(super) follow_up_pending: std::collections::VecDeque<QueuedMessage>,
+    pub(super) follow_up_failed: bool,
     pub(crate) opening: Option<Opening>,
     pub(crate) approvals: Vec<Approval>,
     pub(crate) elicitations: Vec<ElicitationDraft>,
@@ -596,6 +604,12 @@ impl Panel {
             accepts_images: true,
             conversations: HashMap::new(),
             selected: None,
+            follow_up: None,
+            follow_up_origin: None,
+            follow_up_return: None,
+            follow_up_opening: None,
+            follow_up_pending: Default::default(),
+            follow_up_failed: false,
             opening: None,
             approvals: Vec::new(),
             elicitations: Vec::new(),
@@ -1011,6 +1025,8 @@ impl Panel {
                 || s.compact_request.is_some()
                 || s.pending_restore.send_after_restore
         }) || self.opening.is_some_and(|opening| opening.send)
+            || self.follow_up_opening.is_some()
+            || (self.connection == Connection::Connecting && !self.follow_up_pending.is_empty())
             || !self.approvals.is_empty()
             || !self.elicitations.is_empty()
     }
@@ -1365,6 +1381,9 @@ impl Panel {
     }
 
     fn auto_compact_command(&self, session: &Conversation) -> Option<Command> {
+        if self.follow_up.as_ref() == Some(&session.session.id) {
+            return None;
+        }
         let (_, used, window) = session.tokens;
         if used <= 400_000
             && !window
@@ -1537,7 +1556,8 @@ impl Panel {
             return None;
         };
         let conversation = self.conversations.get(&turn.session)?;
-        if conversation.running.as_ref() != Some(turn)
+        if self.follow_up.as_ref() == Some(&turn.session)
+            || conversation.running.as_ref() != Some(turn)
             || conversation.auto_compaction.is_some()
             || (pane_focused
                 && self.shown

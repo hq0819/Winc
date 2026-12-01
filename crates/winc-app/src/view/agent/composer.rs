@@ -115,8 +115,9 @@ pub(super) fn draw_composer(
     };
     let send_w = button_width(app, frame, send_label).min(footer.w);
     let send = Rect::new(footer.right() - send_w, footer.y, send_w, footer.h);
-    let can_review =
-        !panel.standalone || panel.changes().is_some_and(|changes| !changes.is_empty());
+    let follow_up = panel.in_follow_up();
+    let can_review = !follow_up
+        && (!panel.standalone || panel.changes().is_some_and(|changes| !changes.is_empty()));
     let change_label = if panel.tab == Tab::Changes {
         t!("agent-chat")
     } else {
@@ -125,7 +126,9 @@ pub(super) fn draw_composer(
     let change_w =
         button_width(app, frame, change_label).min((send.x - footer.x - BUTTON_GAP).max(0.0));
     let changes = Rect::new(send.x - BUTTON_GAP - change_w, footer.y, change_w, footer.h);
-    let permission_label: std::borrow::Cow<'static, str> = if native_controls {
+    let permission_label: std::borrow::Cow<'static, str> = if follow_up {
+        t!("agent-follow-up-read-only").into()
+    } else if native_controls {
         std::borrow::Cow::Borrowed(permission_label(panel.permissions))
     } else {
         std::borrow::Cow::Owned(
@@ -134,8 +137,51 @@ pub(super) fn draw_composer(
                 .map_or_else(String::new, |mode| mode.name.clone()),
         )
     };
-    let permission_end = if can_review { changes.x } else { send.x };
-    let full_access = native_controls && panel.permissions == PermissionMode::FullAccess;
+    let follow_up_label = if follow_up {
+        t!("agent-chat")
+    } else {
+        t!("agent-follow-up")
+    };
+    let follow_up_end = if can_review { changes.x } else { send.x };
+    let bubble_gutter = 18.0;
+    let follow_up_w = if panel.has_follow_up() {
+        (button_width(app, frame, follow_up_label) + bubble_gutter)
+            .min((follow_up_end - footer.x - BUTTON_GAP).max(0.0))
+    } else {
+        0.0
+    };
+    let follow_up_button = Rect::new(
+        follow_up_end - BUTTON_GAP - follow_up_w,
+        footer.y,
+        follow_up_w,
+        footer.h,
+    );
+    let mut permission_end = if follow_up_w > 0.0 {
+        follow_up_button.x
+    } else {
+        follow_up_end
+    };
+    let return_label = t!("agent-follow-up-return");
+    let return_button = if follow_up
+        && panel
+            .follow_up_origin
+            .is_some_and(|id| app.editor.document(id).is_some())
+    {
+        let width = button_width(app, frame, return_label)
+            .min((permission_end - footer.x - BUTTON_GAP).max(0.0) * 0.5);
+        let rect = Rect::new(
+            permission_end - BUTTON_GAP - width,
+            footer.y,
+            width,
+            footer.h,
+        );
+        permission_end = rect.x;
+        Some(rect)
+    } else {
+        None
+    };
+    let full_access =
+        !follow_up && native_controls && panel.permissions == PermissionMode::FullAccess;
     let shield_gutter = 15.0;
     let permission_width = if has_permissions {
         button_width(app, frame, &permission_label) + if full_access { shield_gutter } else { 0.0 }
@@ -306,6 +352,44 @@ pub(super) fn draw_composer(
             hits: &mut panel.hits,
         };
         actions.button(send, send_label, Hit::Send, true, can_send);
+        if follow_up_w > 0.0 {
+            let (x, y) = app.mouse();
+            let area = follow_up_button;
+            draw_button(
+                actions.frame,
+                &p,
+                area,
+                area,
+                area.contains(x, y),
+                follow_up,
+            );
+            let content = area.inset(SIDEBAR_LIST_GAP, 0.0);
+            let label = ellipsize(
+                actions.frame,
+                follow_up_label,
+                app.fonts.ui_small,
+                (content.w - bubble_gutter).max(0.0),
+            );
+            let color = p.text;
+            let width = actions
+                .frame
+                .measure_compat(AgentFont::Ui, app.fonts.ui_small, &label);
+            let left = (center(area).0 - (bubble_gutter + width) / 2.0).max(content.x);
+            super::icon::draw_follow_up(actions.frame, (left + 6.5, center(area).1), color, area);
+            ui_text_small(
+                actions.frame,
+                app,
+                left + bubble_gutter,
+                area,
+                &label,
+                color,
+                content,
+            );
+            actions.hits.push((area, Hit::FollowUp));
+        }
+        if let Some(rect) = return_button {
+            actions.button(rect, return_label, Hit::ReturnToFollowUpDiff, false, true);
+        }
         if can_review {
             actions.button(
                 changes,
@@ -356,8 +440,8 @@ pub(super) fn draw_composer(
                 permission,
                 &permission_label,
                 Hit::TogglePermissions,
-                panel.permissions_open,
-                project_matches,
+                !follow_up && panel.permissions_open,
+                project_matches && !follow_up,
             );
         }
         if !has_attachment && panel.standalone && context.w >= 205.0 {

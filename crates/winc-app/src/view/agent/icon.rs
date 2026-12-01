@@ -45,17 +45,11 @@ pub(in crate::view) fn draw_agent_mark(
     );
 }
 
-/// Draws the Agent-only new-conversation mark: a speech outline with a plus.
-pub(super) fn draw_new_conversation(
-    frame: &mut Frame<'_>,
-    (cx, cy): (f32, f32),
-    color: Color,
-    clip: Rect,
-) {
+fn speech_outline((cx, cy): (f32, f32)) -> [Stroke; 8] {
     let (left, right) = (cx - 6.5, cx + 6.5);
     let (top, bottom) = (cy - 5.75, cy + 3.75);
     let radius = 1.8;
-    let outline = [
+    [
         Stroke::Line(left + radius, top, right - radius, top),
         Stroke::Arc(right - radius, top + radius, radius, -FRAC_PI_2, 0.0),
         Stroke::Line(right, top + radius, right, bottom - radius),
@@ -64,8 +58,24 @@ pub(super) fn draw_new_conversation(
         Stroke::Line(cx + 3.5, bottom, left, bottom + 2.5),
         Stroke::Line(left, bottom + 2.5, left, top + radius),
         Stroke::Arc(left + radius, top + radius, radius, -PI, -FRAC_PI_2),
+    ]
+}
+
+pub(super) fn draw_follow_up(frame: &mut Frame<'_>, at: (f32, f32), color: Color, clip: Rect) {
+    frame.stroke(&speech_outline(at), STROKE, color, clip);
+}
+
+/// Draws the new-conversation mark with a plus inside the speech outline.
+pub(super) fn draw_new_conversation(
+    frame: &mut Frame<'_>,
+    (cx, cy): (f32, f32),
+    color: Color,
+    clip: Rect,
+) {
+    draw_follow_up(frame, (cx, cy), color, clip);
+    let plus = [
         Stroke::Line(cx - 3.5, cy - 0.75, cx + 3.5, cy - 0.75),
         Stroke::Line(cx, cy - 4.25, cx, cy + 2.75),
     ];
-    frame.stroke(&outline, STROKE, color, clip);
+    frame.stroke(&plus, STROKE, color, clip);
 }

@@ -1,5 +1,7 @@
 //! 输入框的绘制：会换行的多行输入区、单行的输入条，以及插入点。
 
+use std::ops::Range;
+
 use super::*;
 
 /// 多行输入框的行高（逻辑像素）。
@@ -10,8 +12,8 @@ pub(super) const AREA_LINE: f32 = 20.0;
 pub(super) struct AreaWrap {
     /// 排版用的文字：输入法组字中的文字插在光标处。
     display: String,
-    /// 组字中的文字的字节数。
-    preedit: usize,
+    /// 组字在排版文字里的字节范围。
+    preedit: Range<usize>,
     /// 每个显示行的起点（`display` 里的字节偏移）。
     row_starts: Vec<usize>,
     /// 组字文字的起点和终点：（行，x）；没有组字时都是光标的位置。
@@ -38,6 +40,28 @@ struct Boundary {
     pos: usize,
     x: f32,
     row: u32,
+}
+
+/// 组字单独排版，避免拼音改变已提交的中文文字或空格的字距。
+fn field_runs<'a>(
+    text: &'a str,
+    start: usize,
+    preedit: &Range<usize>,
+) -> impl Iterator<Item = (usize, &'a str)> + use<'a> {
+    let split = |pos: usize| pos.saturating_sub(start).min(text.len());
+    let (from, to) = if preedit.is_empty() {
+        (text.len(), text.len())
+    } else {
+        (split(preedit.start), split(preedit.end))
+    };
+    [
+        (0, &text[..from]),
+        (from, &text[from..to]),
+        (to, &text[to..]),
+    ]
+    .into_iter()
+    .filter(move |(_, run)| !run.is_empty())
+    .map(move |(offset, run)| (start + offset, run))
 }
 
 /// 把多行输入框 `field` 的文字按 `width` 折行，换行符开始新的一行；记下每个字素边界在哪一行、
@@ -82,8 +106,14 @@ pub(crate) fn wrap_area_field(
     // 当前行中最近一个可折行的边界在 `all` 中的下标，以及上一个字素的最后一个字符。
     let mut opportunity: Option<usize> = None;
     let mut previous: Option<char> = None;
-    let widths = grapheme_widths(frame, app.fonts.ui, &display);
-    for ((start, grapheme), &w) in display.grapheme_indices(true).zip(&widths) {
+    let preedit_range = caret..caret + pl;
+    let graphemes = field_runs(&display, 0, &preedit_range).flat_map(|(offset, run)| {
+        let widths = grapheme_widths(frame, app.fonts.ui, run);
+        run.grapheme_indices(true)
+            .map(move |(start, grapheme)| (offset + start, grapheme))
+            .zip(widths)
+    });
+    for ((start, grapheme), w) in graphemes {
         let end = start + grapheme.len();
         if grapheme == "\n" {
             row += 1;
@@ -143,7 +173,7 @@ pub(crate) fn wrap_area_field(
     }
     AreaWrap {
         display,
-        preedit: pl,
+        preedit: preedit_range,
         row_starts,
         preedit_span: (pre_start, pre_end),
         caret: caret_at,
@@ -171,7 +201,7 @@ pub(crate) fn draw_area_field(
     let p = &*app.palette;
     let AreaWrap {
         display,
-        preedit: pl,
+        preedit,
         row_starts,
         preedit_span: (pre_start, pre_end),
         caret,
@@ -263,12 +293,15 @@ pub(crate) fn draw_area_field(
         let segment = display[start..end].trim_end_matches('\n');
         let line = band(r as u32);
         if line.bottom() > area.y && line.y < area.bottom() {
-            ui_text(frame, app, area.x, line, segment, color, area);
+            let mut x = area.x;
+            for (_, run) in field_runs(segment, start, &preedit) {
+                x = ui_text(frame, app, x, line, run, color, area);
+            }
         }
     }
 
     // 组字文字下面一道强调色的下划线（跨行时每行各绘制一段）。
-    if pl > 0 {
+    if !preedit.is_empty() {
         for r in pre_start.0..=pre_end.0 {
             let x0 = if r == pre_start.0 { pre_start.1 } else { 0.0 };
             let x1 = if r == pre_end.0 { pre_end.1 } else { area.w };

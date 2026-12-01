@@ -196,3 +196,12 @@ agent-history-window = Showing latest { $count } turns
 agent-plan-more = +{ $count } more tasks
 agent-quit-confirm = Quit Winc while Agent tasks are running?
 agent-quit-confirm-detail = Quitting will interrupt these tasks. Choose Cancel to let them continue.
+
+agent-ask-selection = Ask Agent
+agent-follow-up-placeholder = Ask about the selected diff and press Enter
+agent-follow-up = Follow-up
+agent-follow-up-read-only = Read-only
+agent-follow-up-queued = Question added to the follow-up queue
+agent-follow-up-queue-full = The follow-up queue is full
+agent-follow-up-unavailable = Read-only follow-up is unavailable
+agent-follow-up-return = Back to Diff

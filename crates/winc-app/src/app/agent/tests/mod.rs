@@ -76,3 +76,140 @@ mod worktrees;
 
 pub(super) use provider::RICH;
 pub(super) use worktrees::RecordingProvider;
+
+#[test]
+fn diff_questions_keep_editor_focus_and_run_in_an_independent_fifo() {
+    use crate::app::input::context_menu::{MenuCommand, MenuEntry, MenuTarget};
+    use winc_editor::diff_view::{DiffSide, DiffView, ReadSelection};
+
+    let dir = test_temp_dir("diff-follow-up");
+    let root = winc_config::files::canonicalize(&dir).unwrap();
+    let path = root.join("tracked.rs");
+    let old = "one\nold value\n";
+    let new = "one\nnew value\n";
+    let mut app = app_in_dir(&root);
+    let language = winc_syntax::detect("tracked.rs");
+    let mut diff = DiffView::new(
+        DiffSide::new("before", old, None, language),
+        DiffSide::new("after", new, Some(path), language),
+    );
+    let (provider, commands, events) = RecordingProvider::new();
+    let mut panel = Panel::new();
+    panel.shown = false;
+    panel.root = Some(root.clone());
+    panel.workspace_root = Some(root.clone());
+    panel.connection = Connection::Ready;
+    panel.provider = Some(Box::new(provider));
+    let session = |id: &str| Session {
+        id: id.into(),
+        cwd: root.clone(),
+        title: String::new(),
+        model: None,
+        effort: None,
+    };
+    let mut main = Conversation::new(session("main"));
+    main.loaded = true;
+    main.running = Some(TurnKey {
+        session: "main".into(),
+        turn: "main-turn".into(),
+    });
+    panel.conversations.insert("main".into(), main);
+    panel.select("main".into());
+    panel.field.set_text("Keep this draft");
+    app.agent = Some(Box::new(panel));
+
+    diff.read_selection = Some(ReadSelection {
+        side: 0,
+        range: (4, 13),
+    });
+    app.editor.show_diff_in(None, "tracked.rs", diff);
+    let doc = app.editor.active().unwrap().id;
+    for question in ["Why this change?", "What calls it?"] {
+        app.open_context_menu(MenuTarget::Diff(doc, false), (240.0, 120.0));
+        assert!(
+            app.overlays
+                .context_menu
+                .as_ref()
+                .unwrap()
+                .entries
+                .iter()
+                .any(|entry| { matches!(entry, MenuEntry::Item(MenuCommand::AskAgent, true)) })
+        );
+        app.run_menu_command(MenuCommand::AskAgent);
+        assert_eq!(app.focus, Focus::Prompt);
+        paint(&mut app);
+        app.bars.goto_input.as_mut().unwrap().set_text(question);
+        app.submit_prompt();
+        assert_eq!(app.focus, Focus::Editor);
+        assert_eq!(app.editor.active().unwrap().id, doc);
+        assert!(!app.agent.as_ref().unwrap().shown);
+    }
+    assert!(matches!(
+        commands.borrow().as_slice(),
+        [(1, Command::NewReadOnlySession)]
+    ));
+    events.borrow_mut().push(Event::SessionOpened(
+        1,
+        session("questions"),
+        Vec::new(),
+        None,
+    ));
+    app.poll_agent();
+    assert!(
+        matches!(&commands.borrow()[1], (2, Command::Send { session, text, .. })
+        if session == "questions" && text.starts_with("Why this change?")
+            && text.contains("tracked.rs:2") && text.contains("old value"))
+    );
+    assert_eq!(commands.borrow().len(), 2);
+    let key = TurnKey {
+        session: "questions".into(),
+        turn: "first".into(),
+    };
+    events.borrow_mut().extend([
+        Event::TurnStarted(Some(2), key.clone()),
+        Event::Delta(
+            key.clone(),
+            "reply".into(),
+            DeltaKind::Message,
+            "Answer one".into(),
+        ),
+    ]);
+    app.poll_agent();
+    assert_eq!(commands.borrow().len(), 2);
+    events
+        .borrow_mut()
+        .push(Event::TurnEnded(key, TurnStatus::Completed));
+    app.poll_agent();
+    assert!(
+        matches!(&commands.borrow()[2], (3, Command::Send { text, .. })
+        if text.starts_with("What calls it?"))
+    );
+
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(panel.selected.as_deref(), Some("main"));
+    assert!(panel.current().unwrap().running.is_some());
+    assert_eq!(panel.field.text(), "Keep this draft");
+    app.toggle_agent();
+    click_hit(&mut app, |hit| matches!(hit, Hit::FollowUp));
+    let panel = app.agent.as_ref().unwrap();
+    assert!(panel.in_follow_up());
+    assert!(
+        panel
+            .current()
+            .unwrap()
+            .transcript
+            .cards
+            .iter()
+            .any(|card| card.item.text == "Answer one")
+    );
+    app.new_file();
+    assert_ne!(app.editor.active().unwrap().id, doc);
+    click_hit(&mut app, |hit| matches!(hit, Hit::ReturnToFollowUpDiff));
+    assert_eq!(app.editor.active().unwrap().id, doc);
+    assert_eq!(app.focus, Focus::Editor);
+    click_hit(&mut app, |hit| matches!(hit, Hit::FollowUp));
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(panel.selected.as_deref(), Some("main"));
+    assert_eq!(panel.field.text(), "Keep this draft");
+    let _ = std::fs::remove_dir_all(&dir);
+}

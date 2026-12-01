@@ -193,3 +193,12 @@ agent-history-window = 仅载入最近 { $count } 轮历史
 agent-plan-more = 还有 { $count } 项任务
 agent-quit-confirm = Agent 任务仍在运行，要退出 Winc 吗？
 agent-quit-confirm-detail = 退出将中断这些任务。选择「取消」可让任务继续运行。
+
+agent-ask-selection = 问 Agent
+agent-follow-up-placeholder = 输入关于选中差异的问题，回车提交
+agent-follow-up = 追问
+agent-follow-up-read-only = 只读
+agent-follow-up-queued = 已加入追问队列
+agent-follow-up-queue-full = 追问队列已满
+agent-follow-up-unavailable = 暂时无法启动只读追问
+agent-follow-up-return = 返回差异
