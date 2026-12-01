@@ -325,7 +325,6 @@ impl App {
     ///
     /// 窗口尺寸、面板宽度、标签或预览状态变化后调用；面板跟着焦点关闭也在这一步完成。
     pub(crate) fn relayout(&mut self) {
-        self.sync_agent_guard();
         self.sync_editor_terminal_focus();
         self.track_recent_tabs();
         self.limit_loaded_tabs();
@@ -406,6 +405,8 @@ impl App {
 
         self.place_git_panel();
         self.layout_agent();
+        // 审阅锁按侧边栏实际画出来的结果决定，放在 `layout_agent` 之后。
+        self.sync_agent_guard();
         self.place_terminal();
         self.place_window_controls();
         self.place_panes();

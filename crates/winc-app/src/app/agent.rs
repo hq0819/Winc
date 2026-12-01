@@ -165,10 +165,12 @@ impl App {
 
     /// 让 Agent 审阅锁跟随侧边栏的显示状态。
     ///
-    /// 复用编辑器已有的全局只读能力，不向 `winc-editor` 引入 Agent 专属状态。
+    /// 复用编辑器已有的全局只读能力，不向 `winc-editor` 引入 Agent 专属状态。判断的是侧边栏
+    /// 实际有没有画出来：关掉 Agent 模块、把 Git 面板放到最大，或窗口窄到放不下时，审阅锁都
+    /// 应当解除，否则没有侧边栏的工作区仍会无法编辑。
     pub(in crate::app) fn sync_agent_guard(&mut self) {
-        let locked = self.config.agent_read_only_while_open.unwrap_or(true)
-            && self.agent.as_ref().is_some_and(|panel| panel.shown);
+        let visible = self.agent_enabled() && self.agent_rects().body.w > 0.0;
+        let locked = self.config.agent_read_only_while_open.unwrap_or(true) && visible;
         if locked {
             if let Some(panel) = &mut self.agent
                 && panel.review_guard_previous_all_locked.is_none()
@@ -1379,14 +1381,12 @@ impl App {
                         chat.mark_processes_dirty();
                     }
                 }
-                Hit::ScrollTable(card, section, table, pixels) => {
-                    if let Some(layout) = panel
-                        .transcript()
-                        .and_then(|chat| chat.card_mut(card))
-                        .and_then(|card| card.layout.as_mut())
-                    {
-                        layout.scroll_table(section, table, pixels);
-                    }
+                Hit::DragTableScrollbar(target, scale) => {
+                    self.pointer.drag = Drag::AgentTableScrollbar {
+                        target,
+                        last_x: x,
+                        scale,
+                    };
                 }
                 Hit::Detach(index) => panel.remove_attachment(index),
                 Hit::RemoveImage(index) => panel.remove_image(index),

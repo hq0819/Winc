@@ -166,6 +166,35 @@ fn the_open_agent_sidebar_temporarily_locks_editing_and_file_changes() {
 }
 
 #[test]
+fn hiding_the_agent_panel_releases_the_review_lock() {
+    let dir = sample_folder("agent-guard-hidden");
+    let path = dir.join("src/main.rs");
+    let mut app = blank_app(false);
+    app.editor.open_folder(&dir).unwrap();
+    let index = app.editor.open(&path);
+    app.editor.active = Some(index);
+    app.relayout();
+    app.toggle_agent();
+    assert!(app.agent_guard_active());
+    assert!(app.editor.active().unwrap().readonly_reason().is_some());
+
+    // 关掉 Agent 模块后侧边栏不再画出，审阅锁随之解除，文件恢复可写。
+    app.config.agent_enabled = Some(false);
+    app.relayout();
+    assert!(!app.agent_guard_active());
+    assert!(!app.editor.all_locked());
+    app.run(Command::Insert("x".into()));
+    assert!(app.editor.active().unwrap().is_dirty());
+
+    // 重新打开 Agent 模块，侧边栏再次显示，审阅锁也重新生效。
+    app.config.agent_enabled = Some(true);
+    app.relayout();
+    assert!(app.agent_guard_active());
+    assert!(app.editor.active().unwrap().readonly_reason().is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn agent_entry_tooltip_uses_the_agent_panel_name() {
     let mut app = blank_app(false);
     app.pointer.cursor_inside = true;

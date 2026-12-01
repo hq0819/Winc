@@ -116,6 +116,13 @@ impl App {
         self.end_stale_text_drag();
         match self.pointer.drag {
             Drag::AgentText => self.drag_agent_text(x, y),
+            Drag::AgentTableScrollbar {
+                target,
+                last_x,
+                scale,
+            } => {
+                self.drag_agent_table_scrollbar(target, x, last_x, scale);
+            }
             Drag::AgentDivider(grab) => self.resize_agent(x, grab),
             Drag::SearchDialog { grab } => self.move_search_dialog(x, y, grab),
             Drag::SearchDialogEdge { edge, from, rect } => {

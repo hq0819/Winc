@@ -1107,7 +1107,7 @@ fn renders_streamed_code_and_exposes_approval_actions() {
     paint(&mut app);
     let panel = app.agent.as_ref().unwrap();
     let area = panel.viewport;
-    assert!(app.scroll_agent(area.x + 5.0, area.y + 5.0, -120.0));
+    assert!(app.scroll_agent(area.x + 5.0, area.y + 5.0, 0.0, -120.0));
     assert!(
         app.agent
             .as_mut()
@@ -1188,6 +1188,12 @@ fn collapsing_process_keeps_the_final_reply_clear_and_bottom_aligned() {
     ));
     panel.event(Event::Delta(
         turn.clone(),
+        "tool".into(),
+        DeltaKind::Output,
+        "Tool output".into(),
+    ));
+    panel.event(Event::Delta(
+        turn.clone(),
         "final".into(),
         DeltaKind::Message,
         "Final **result** with `inline code`.\n\nAll checks complete.".into(),
@@ -1199,7 +1205,7 @@ fn collapsing_process_keeps_the_final_reply_clear_and_bottom_aligned() {
     chat.layout_processes(true, true);
     assert!(chat.process_animating);
     let process = chat.first;
-    let reply = process + 1;
+    let reply = process + 2;
 
     let mut reply_top: Option<f32> = None;
     for time in [PROCESS_COLLAPSE / 4, PROCESS_COLLAPSE / 2] {

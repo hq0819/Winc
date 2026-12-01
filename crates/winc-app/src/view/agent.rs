@@ -327,6 +327,7 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
     let area = panel.rects.body;
     panel.hits.clear();
     panel.text_hits.clear();
+    panel.table_hits.clear();
     panel.viewport = Rect::default();
     panel.queue_viewport = Rect::default();
     if area.w <= 0.0 || area.h <= 0.0 {
@@ -900,6 +901,7 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
 
 struct SelectionPaint {
     hits: Vec<TextHit>,
+    table_hits: Vec<(Rect, [usize; 3])>,
     selection: Option<TextSelection>,
     card: usize,
     ranges: Option<TextSectionRanges>,

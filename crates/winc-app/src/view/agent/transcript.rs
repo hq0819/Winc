@@ -37,6 +37,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
     let mut hits = std::mem::take(&mut panel.hits);
     let mut text = SelectionPaint {
         hits: std::mem::take(&mut panel.text_hits),
+        table_hits: std::mem::take(&mut panel.table_hits),
         selection: panel.selection,
         card: 0,
         ranges: None,
@@ -293,7 +294,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                         surface(
                             frame,
                             bubble,
-                            p.group_bg,
+                            p.group_bg.mix(Color::hex(0x000000), 0.03),
                             p.border.alpha(0.4),
                             RADIUS_TAB,
                             area,
@@ -644,6 +645,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
     }
     panel.hits = hits;
     panel.text_hits = text.hits;
+    panel.table_hits = text.table_hits;
 }
 
 #[allow(clippy::too_many_arguments)]

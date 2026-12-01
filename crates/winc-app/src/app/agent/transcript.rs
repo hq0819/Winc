@@ -298,10 +298,12 @@ impl Transcript {
                     .skip(first)
                     .take_while(|card| card.turn == *turn)
                     .count();
-            if let Some(last_process) = (first..turn_end).rev().find(|&index| {
+            // Keep commentary visible on its own until the turn reports a plan or an action.
+            let last_process = (first..turn_end).rev().find(|&index| {
                 let card = &self.cards[index];
-                card.is_process() && !card.empty_commentary()
-            }) {
+                card.is_process() && card.item.kind != ItemKind::Commentary
+            });
+            if let Some(last_process) = last_process {
                 for card in self.cards.range_mut(first..last_process) {
                     if card.item.kind == ItemKind::Message {
                         card.item.kind = ItemKind::Commentary;
@@ -315,7 +317,7 @@ impl Transcript {
             let mut process_was_visible = false;
             while end < self.cards.len() && self.cards[end].turn == *turn {
                 let card = &self.cards[end];
-                if card.is_process() && !card.empty_commentary() {
+                if last_process.is_some() && card.is_process() && !card.empty_commentary() {
                     leader.get_or_insert(end);
                     process_was_visible |= card.process_was_visible;
                     tools += usize::from(!matches!(

@@ -98,6 +98,82 @@ fn direct_reply_does_not_collapse_an_empty_process() {
 }
 
 #[test]
+fn commentary_without_execution_has_no_process_summary() {
+    let (mut app, turn) = test_panel(0);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    panel.event(Event::Delta(
+        turn.clone(),
+        "commentary".into(),
+        DeltaKind::Commentary,
+        "A quick note.".into(),
+    ));
+    panel.event(Event::Delta(
+        turn.clone(),
+        "final".into(),
+        DeltaKind::Message,
+        "The final answer.".into(),
+    ));
+    panel.event(Event::TurnEnded(turn, TurnStatus::Completed));
+    paint(&mut app);
+    let panel = app.agent.as_mut().unwrap();
+    assert!(
+        !panel
+            .hits
+            .iter()
+            .any(|(_, hit)| matches!(hit, Hit::ToggleProcess(_)))
+    );
+    let chat = panel.transcript().unwrap();
+    assert_eq!(chat.cards[0].item.kind, ItemKind::Commentary);
+    assert_eq!(chat.cards[1].item.kind, ItemKind::Message);
+    assert!(chat.cards.iter().all(|card| card.display_height() > 0.0));
+}
+
+#[test]
+fn markdown_table_scrolls_with_horizontal_wheel_and_thumb_drag() {
+    let (mut app, turn) = test_panel(0);
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnStarted(None, turn.clone()));
+    let header = format!("|{}\n", " Long column heading |".repeat(12));
+    let separator = format!("|{}\n", " --- |".repeat(12));
+    let row = format!("|{}\n", " Value |".repeat(12));
+    panel.event(Event::Delta(
+        turn.clone(),
+        "table".into(),
+        DeltaKind::Message,
+        format!("{header}{separator}{row}"),
+    ));
+    panel.event(Event::TurnEnded(turn, TurnStatus::Completed));
+    let thumb = |app: &mut App| {
+        paint(app);
+        let panel = app.agent.as_ref().unwrap();
+        panel
+            .hits
+            .iter()
+            .find_map(|(rect, hit)| matches!(hit, Hit::DragTableScrollbar(..)).then_some(*rect))
+            .expect("wide table has a draggable thumb")
+    };
+    let initial = thumb(&mut app);
+    let table = app.agent.as_ref().unwrap().table_hits[0].0;
+    let point = (table.x + 5.0, table.y + 5.0);
+    app.pointer.mouse = point;
+    use winit::event::{MouseScrollDelta, TouchPhase};
+    let pixel = |x, y| MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(x, y));
+    app.on_wheel_event(pixel(-60.0, 0.0), TouchPhase::Started);
+    app.on_wheel_event(pixel(-40.0, 80.0), TouchPhase::Moved);
+    let scrolled = thumb(&mut app);
+    assert!(scrolled.x > initial.x);
+    app.on_wheel_event(pixel(-20.0, 80.0), TouchPhase::Started);
+    assert_eq!(thumb(&mut app).x, scrolled.x);
+
+    let x = scrolled.x + scrolled.w / 2.0;
+    let y = scrolled.y + scrolled.h / 2.0;
+    assert!(app.agent_click(x, y));
+    app.on_mouse_move(x + 12.0, y);
+    assert!(thumb(&mut app).x > scrolled.x);
+}
+
+#[test]
 fn completed_process_reduces_its_height_without_shrinking_the_summary() {
     let (mut app, turn) = test_panel(0);
     app.config.ui_animations = Some(true);
@@ -108,6 +184,12 @@ fn completed_process_reduces_its_height_without_shrinking_the_summary() {
         "progress".into(),
         DeltaKind::Commentary,
         "Checking the files".into(),
+    ));
+    panel.event(Event::Delta(
+        turn.clone(),
+        "tool".into(),
+        DeltaKind::Output,
+        "Tool output".into(),
     ));
     paint(&mut app);
     let panel = app.agent.as_mut().unwrap();
@@ -380,10 +462,10 @@ fn return_to_bottom_uses_the_rendered_end_of_a_long_message() {
     assert!(!has_button(&app));
 
     let area = app.agent.as_ref().unwrap().viewport;
-    assert!(app.scroll_agent(area.x + 5.0, area.y + 5.0, -120.0));
+    assert!(app.scroll_agent(area.x + 5.0, area.y + 5.0, 0.0, -120.0));
     paint(&mut app);
     assert!(has_button(&app));
-    assert!(app.scroll_agent(area.x + 5.0, area.y + 5.0, 120.0));
+    assert!(app.scroll_agent(area.x + 5.0, area.y + 5.0, 0.0, 120.0));
     paint(&mut app);
     assert!(!has_button(&app));
 }
@@ -1059,7 +1141,7 @@ fn smooth_follow_glides_toward_bottom_and_detaches_without_jump_on_scroll_up() {
 
     // Scrolling up mid-glide anchors relative to the visual mid_pos instead of jumping to bottom.
     let area = app.agent.as_ref().unwrap().viewport;
-    assert!(app.scroll_agent(area.x + 5.0, area.y + 5.0, -40.0));
+    assert!(app.scroll_agent(area.x + 5.0, area.y + 5.0, 0.0, -40.0));
     let chat = app.agent.as_mut().unwrap().transcript().unwrap();
     assert!(!chat.follow_animating);
     let anchor = chat.anchor.unwrap();

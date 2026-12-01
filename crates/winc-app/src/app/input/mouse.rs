@@ -147,14 +147,23 @@ impl App {
             && !self.overlays.picker.open
             && self.agent_rects().body.contains(x, y)
         {
-            let pixels = match delta {
-                MouseScrollDelta::LineDelta(_, lines) => -lines * 60.0,
+            let (dx, dy) = match delta {
+                MouseScrollDelta::LineDelta(x, y) => (-x * 60.0, -y * 60.0),
                 MouseScrollDelta::PixelDelta(p) => {
                     let scale = self.frame.renderer.as_ref().map_or(1.0, Renderer::scale);
-                    -(p.y as f32) / scale
+                    (-(p.x as f32) / scale, -(p.y as f32) / scale)
                 }
             };
-            if self.scroll_agent(x, y, pixels) {
+            let (dx, dy) = if self
+                .agent
+                .as_ref()
+                .is_some_and(|panel| panel.viewport.contains(x, y))
+            {
+                self.lock_wheel_direction(dx, dy, matches!(delta, MouseScrollDelta::PixelDelta(_)))
+            } else {
+                (dx, dy)
+            };
+            if self.scroll_agent(x, y, dx, dy) {
                 return;
             }
         }

@@ -844,6 +844,11 @@ impl Hover {
 enum Drag {
     None,
     AgentText,
+    AgentTableScrollbar {
+        target: [usize; 3],
+        last_x: f32,
+        scale: f32,
+    },
     AgentDivider(f32),
     /// 拖动设置卡片的标题行；`grab` 是按下处相对卡片左上角的位置。
     SettingsCard {
