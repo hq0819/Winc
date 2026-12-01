@@ -322,8 +322,8 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                     frame,
                     hits: &mut hits,
                 };
-                if matches!(card.item.kind, ItemKind::Message | ItemKind::User) && !streaming {
-                    if let Some((hour, minute)) = card.message_time {
+                if matches!(card.item.kind, ItemKind::Message | ItemKind::User) {
+                    if !streaming && let Some((hour, minute)) = card.message_time {
                         let (x, mouse_y) = app.mouse();
                         let copy_w = 18.0;
                         let copy = Rect::new(

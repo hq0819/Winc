@@ -1621,6 +1621,15 @@ fn message_footer_appears_only_after_the_stream_finishes() {
         0,
         "footer stays hidden while the message streams"
     );
+    assert!(
+        !app.agent
+            .as_ref()
+            .unwrap()
+            .hits
+            .iter()
+            .any(|(_, hit)| matches!(hit, Hit::Expand(_) | Hit::ToggleProcess(_))),
+        "a streaming reply has neither a tool heading nor a process summary"
+    );
 
     app.agent
         .as_mut()
