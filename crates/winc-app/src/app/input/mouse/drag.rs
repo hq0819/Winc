@@ -42,6 +42,10 @@ impl App {
         if self.alert_mouse_move(x, y) || self.popup_mouse_move(x, y) {
             return;
         }
+        if let Drag::AgentPet(grab) = self.pointer.drag {
+            self.drag_agent_pet(x, y, grab);
+            return;
+        }
         // 「未提交的更改」中在某一段的差异上：交给那一段（按着鼠标时交给按下的那一段）。
         if self.combined_takes_pointer(x, y) && self.combined_mouse_move(x, y) {
             return;
@@ -503,7 +507,7 @@ impl App {
                 self.request_redraw();
             }
             // 设置卡片在上面设置浮层打开时的分支中拖动；浮层已关闭时不再处理。
-            Drag::None | Drag::SettingsCard { .. } => {}
+            Drag::None | Drag::AgentPet(_) | Drag::SettingsCard { .. } => {}
         }
     }
 

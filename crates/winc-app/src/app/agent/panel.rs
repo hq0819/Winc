@@ -1257,7 +1257,8 @@ impl Panel {
         if !self.can_send() {
             return;
         }
-        let draft = self.draft_message();
+        let mut draft = self.draft_message();
+        draft.text = draft.text.trim().to_owned();
         let Some(session) = self.current_mut() else {
             return;
         };
@@ -1313,7 +1314,7 @@ impl Panel {
         let Some(session) = self.conversations.get(session_id) else {
             return;
         };
-        let mut prompt = draft.text.clone();
+        let mut prompt = draft.text.trim().to_owned();
         for attachment in &draft.attachments {
             attachment.append_to(&mut prompt);
         }
@@ -1509,7 +1510,7 @@ impl Panel {
                 &mut session.images,
             )
         };
-        field.remember_text(&sent.text);
+        field.remember_text(sent.text.trim());
         if field.text() == sent.text {
             field.set_text("");
         }

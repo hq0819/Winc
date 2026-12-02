@@ -1,6 +1,7 @@
 //! Agent composer controls, queue, status, and body layout.
 
 use super::*;
+use crate::app::agent::pet::{FIELD_GAP, SIZE};
 
 pub(super) fn draw_session_controls(
     app: &App,
@@ -57,6 +58,7 @@ pub(super) fn draw_session_controls(
 pub(super) struct ComposerLayout {
     pub(super) area: Rect,
     pub(super) permission: Rect,
+    pub(super) send: Rect,
     pub(super) focused: bool,
     pub(super) worktree_button: Option<Rect>,
 }
@@ -85,9 +87,15 @@ pub(super) fn draw_composer(
     } else {
         p0::IMAGE_THUMB + SIDEBAR_LIST_GAP
     };
-    let input_width = (body.w - 2.0 * composer_pad).max(0.0);
+    let pet_size = if app.agent_pet_enabled() { SIZE } else { 0.0 };
+    let pet_space = if pet_size > 0.0 {
+        pet_size + FIELD_GAP
+    } else {
+        0.0
+    };
+    let input_width = (body.w - 2.0 * composer_pad - pet_space).max(0.0);
     let wrap = wrap_area_field(app, frame, input_width, &mut panel.field, focused);
-    let input_h = wrap.lines().clamp(2, 3) as f32 * fields::AREA_LINE;
+    let input_h = (wrap.lines().clamp(2, 3) as f32 * fields::AREA_LINE).max(pet_size);
     let has_attachment = !panel.attachments.is_empty();
     let has_context = has_attachment || panel.standalone;
     let context_h = if has_context {
@@ -106,14 +114,23 @@ pub(super) fn draw_composer(
     );
     let can_send = project_matches && panel.can_send();
     let can_stop = panel.can_stop();
+    let send_labels = [
+        t!("agent-send"),
+        t!("agent-queue-add"),
+        t!("agent-queue-save"),
+    ];
     let send_label = if panel.editing_queue() {
-        t!("agent-queue-save")
+        send_labels[2]
     } else if can_stop {
-        t!("agent-queue-add")
+        send_labels[1]
     } else {
-        t!("agent-send")
+        send_labels[0]
     };
-    let send_w = button_width(app, frame, send_label).min(footer.w);
+    let send_w = send_labels
+        .into_iter()
+        .map(|label| button_width(app, frame, label))
+        .fold(pet_size, f32::max)
+        .min(footer.w);
     let send = Rect::new(footer.right() - send_w, footer.y, send_w, footer.h);
     let follow_up = panel.in_follow_up();
     let can_review = !follow_up
@@ -223,7 +240,7 @@ pub(super) fn draw_composer(
     let model_control = Rect::new(model_x, footer.y, model_w, footer.h);
 
     let context = Rect::new(footer.x, footer.y - context_h, footer.w, footer.h);
-    let context_end = context.right();
+    let context_end = (context.right() - pet_space).max(context.x);
     let queue_count = panel.queued().count();
     let queue_content_h = queue_count as f32 * BUTTON;
     let queue_h = (queue_content_h + SIDEBAR_GAP).min((composer.y - top).max(0.0) * 0.35);
@@ -250,7 +267,7 @@ pub(super) fn draw_composer(
     let field = Rect::new(
         composer.x + composer_pad,
         composer.y + composer_pad_y + images_h,
-        (composer.w - 2.0 * composer_pad).max(0.0),
+        input_width,
         input_h,
     );
     let images_area = Rect::new(
@@ -503,6 +520,7 @@ pub(super) fn draw_composer(
 
     ComposerLayout {
         area,
+        send,
         permission,
         focused,
         worktree_button,

@@ -39,6 +39,7 @@ winc
 | Codex JSON-RPC | `crates/winc-agent/src/protocol.rs` | `crates/winc-agent/tests/app_server.rs` |
 | Codex 子进程 | `crates/winc-agent/src/codex.rs` | `crates/winc-agent/tests/app_server.rs` |
 | ACP 后端 | `crates/winc-agent/src/acp.rs` | `crates/winc-agent/src/acp_tests.rs` |
+| Agent 宠物（`agent.showPet`） | `crates/winc-app/src/app/agent/pet.rs`、`crates/winc-app/src/view/agent/pet.rs` | `crates/winc-config/src/config/fields.rs` |
 | Agent 绘制 | `crates/winc-app/src/view/agent.rs` | `crates/winc-app/src/app/snapshot/agent.rs` |
 | 语法语言识别 | `crates/winc-syntax/src/lang.rs` | `crates/winc-syntax/languages` |
 | 语法运行时 | `crates/winc-syntax/src/lexer.rs` | `crates/winc-syntax/src/lexer/tests.rs` |

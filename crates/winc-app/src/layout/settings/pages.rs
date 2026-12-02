@@ -358,7 +358,11 @@ impl SettingsPage {
                 ),
                 group(
                     t!("agent-title"),
-                    vec![S::AgentExpandProcess, S::AgentUserMessagePreviewLines],
+                    vec![
+                        S::AgentExpandProcess,
+                        S::AgentUserMessagePreviewLines,
+                        S::AgentShowPet,
+                    ],
                 ),
             ],
             SettingsPage::Format => {
@@ -501,6 +505,7 @@ impl Setting {
             | S::TerminalModule
             | S::RemoteModule
             | S::AgentExpandProcess
+            | S::AgentShowPet
             | S::AgentUserMessagePreviewLines => SettingsPage::Modules,
             S::RemoteRememberPasswords => SettingsPage::Remote,
             S::Version | S::Updates | S::ReleaseNotes | S::Website | S::Repository => {

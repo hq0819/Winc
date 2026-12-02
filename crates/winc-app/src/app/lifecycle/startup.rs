@@ -53,6 +53,7 @@ impl App {
             editor,
             terminal: terminal::TerminalPanel::default(),
             agent: None,
+            agent_pet: Default::default(),
             agent_worktrees: agent::WorktreeChannel::default(),
             run: terminal::run::RunConfigs::default(),
             store: crate::app::settings::Store {

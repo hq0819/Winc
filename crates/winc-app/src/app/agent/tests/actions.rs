@@ -544,10 +544,12 @@ fn automatic_compaction_uses_current_usage_and_requires_backend_support() {
         panel.capabilities.compact = supported;
         panel.workspace_prompt_required = false;
         panel.event(Event::Tokens(turn, 1_000_000, used, Some(1_000_000)));
-        panel.field.set_text("send directly");
+        panel
+            .field
+            .set_text("\n  send directly\n\n  keep this indentation\n \t");
         panel.send();
         assert!(
-            matches!(&commands.borrow()[..], [(_, Command::Send { text, .. })] if text == "send directly")
+            matches!(&commands.borrow()[..], [(_, Command::Send { text, .. })] if text == "send directly\n\n  keep this indentation")
         );
     }
 }

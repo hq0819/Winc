@@ -248,6 +248,8 @@ pub struct Config {
     pub agent_read_only_while_open: Option<bool>,
     /// Whether to expand the execution process while a turn is running.
     pub agent_expand_process: Option<bool>,
+    /// Whether the Agent composer shows its animated pet.
+    pub agent_show_pet: Option<bool>,
     /// 已发送的用户消息默认展示的最大行数。
     pub agent_user_message_preview_lines: Option<usize>,
     /// Explicit path to the Codex executable, from user settings only.

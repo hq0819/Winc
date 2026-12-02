@@ -69,6 +69,7 @@ impl App {
             Setting::GitCombinedDiff => self.config.git_combined_diff == Some(true),
             Setting::TerminalModule => self.terminal_enabled(),
             Setting::AgentExpandProcess => self.config.agent_expand_process.unwrap_or(true),
+            Setting::AgentShowPet => self.agent_pet_enabled(),
             Setting::RemoteModule => self.remote_enabled(),
             Setting::RemoteRememberPasswords => self.config.remote_remember_passwords == Some(true),
             Setting::ExplorerMenu => self.settings.integration.menu,
@@ -188,6 +189,7 @@ impl App {
             Setting::GitGenerateCommitMessage => self.config.git_generate_commit_message = Some(on),
             Setting::TerminalModule => self.config.terminal_enabled = Some(on),
             Setting::AgentExpandProcess => self.config.agent_expand_process = Some(on),
+            Setting::AgentShowPet => self.config.agent_show_pet = Some(on),
             Setting::RemoteModule => self.config.remote_enabled = Some(on),
             Setting::RemoteRememberPasswords => {
                 self.config.remote_remember_passwords = Some(on);

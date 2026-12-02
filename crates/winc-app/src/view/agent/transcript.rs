@@ -450,10 +450,13 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                             } else {
                                 t!("agent-expand-user-message")
                             };
+                            let padding = card_pad_x(card.item.kind);
+                            let width = button_width(app, actions.frame, label)
+                                .min((block.w - 2.0 * padding).max(0.0));
                             let row = Rect::new(
-                                block.x + SIDEBAR_LIST_GAP,
+                                block.right() - padding - width,
                                 row_top + lines.len() as f32 * ROW,
-                                (block.w - 2.0 * SIDEBAR_LIST_GAP).max(0.0),
+                                width,
                                 ROW,
                             );
                             actions.button(

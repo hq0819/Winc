@@ -855,6 +855,7 @@ impl Hover {
 enum Drag {
     None,
     AgentText,
+    AgentPet((f32, f32)),
     AgentTableScrollbar {
         target: [usize; 3],
         last_x: f32,
@@ -1097,6 +1098,7 @@ pub struct App {
     /// 终端面板（终端模块）。
     pub(crate) terminal: terminal::TerminalPanel,
     pub(crate) agent: Option<Box<agent::Panel>>,
+    pub(crate) agent_pet: agent::pet::Pet,
     pub(crate) agent_worktrees: agent::WorktreeChannel,
     /// 当前目录的运行配置。
     pub(crate) run: terminal::run::RunConfigs,

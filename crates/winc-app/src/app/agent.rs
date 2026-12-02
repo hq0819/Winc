@@ -13,6 +13,7 @@ mod heights;
 mod keyboard;
 mod management;
 mod memory;
+pub(crate) mod pet;
 mod revert;
 mod scrollbar;
 mod sessions;
@@ -498,6 +499,10 @@ impl App {
             && panel.shown
         {
             panel.shown = false;
+            self.agent_pet.hide();
+            if matches!(self.pointer.drag, Drag::AgentPet(_)) {
+                self.pointer.drag = Drag::None;
+            }
             panel.permissions_open = false;
             panel.worktree_open = false;
             panel.hide_scrollbar();
@@ -648,9 +653,11 @@ impl App {
 
     pub(super) fn agent_timer_tick(&mut self, now: Instant) -> Option<Instant> {
         let parked_wake = self.release_expired_parked_providers(now);
+        let pet_wake = self.agent_pet_timer(now);
         self.agent_pane_timer_tick(now)
             .into_iter()
             .chain(parked_wake)
+            .chain(pet_wake)
             .min()
     }
 
@@ -1309,6 +1316,16 @@ impl App {
                 }
             }
             self.request_redraw();
+            return true;
+        }
+        if self.config.agent_show_pet.unwrap_or(true)
+            && self.agent_pet.rect.contains(x, y)
+            && !panel
+                .hits
+                .iter()
+                .any(|(rect, hit)| matches!(hit, Hit::Complete(_)) && rect.contains(x, y))
+        {
+            self.press_agent_pet(x, y);
             return true;
         }
         if panel.field.view.area.contains(x, y) {

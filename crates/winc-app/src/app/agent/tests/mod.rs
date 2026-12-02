@@ -245,3 +245,71 @@ fn diff_questions_keep_editor_focus_and_run_in_an_independent_fifo() {
     assert_eq!(commands.borrow().len(), 3);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn pet_anchors_to_composer_and_keeps_its_drag_position_when_reopened() {
+    let (mut app, turn) = test_panel(0);
+    app.agent.as_mut().unwrap().field.set_text("draft");
+    paint(&mut app);
+    let bounds = app.agent_rects().body;
+    let send_button = |app: &App| {
+        app.agent
+            .as_ref()
+            .unwrap()
+            .hits
+            .iter()
+            .find_map(|(rect, hit)| matches!(hit, Hit::Send).then_some(*rect))
+            .unwrap()
+    };
+    let send = send_button(&app);
+    let pet = app.agent_pet.rect;
+    assert_eq!(pet.w, 44.0);
+    assert!((pet.right() - send.right()).abs() <= 0.5);
+    assert!((pet.bottom() - send.y).abs() <= 0.5);
+    app.agent
+        .as_mut()
+        .unwrap()
+        .event(Event::TurnStarted(None, turn));
+    paint(&mut app);
+    assert_eq!(send_button(&app), send);
+    assert_eq!(app.agent_pet.rect, pet);
+
+    let grab = (10.0, 12.0);
+    app.on_mouse_move(pet.x + grab.0, pet.y + grab.1);
+    app.on_mouse_down(winit::event::MouseButton::Left);
+    let Drag::AgentPet(actual_grab) = app.pointer.drag else {
+        panic!("press did not start the pet drag");
+    };
+    assert_eq!(actual_grab, grab);
+    app.on_mouse_move(pet.x + grab.0 - 10.0, pet.y + grab.1);
+    app.on_mouse_up(winit::event::MouseButton::Left);
+    assert_eq!(app.agent_pet.rect.x, pet.x - 10.0);
+
+    app.on_mouse_down(winit::event::MouseButton::Left);
+    app.on_mouse_move(bounds.right() + 100.0, bounds.y - 100.0);
+    app.on_mouse_up(winit::event::MouseButton::Left);
+    paint(&mut app);
+    let parked = app.agent_pet.rect;
+    assert_eq!(parked.right(), bounds.right());
+    assert_eq!(parked.y, bounds.y);
+
+    app.toggle_agent();
+    assert_eq!(app.agent_pet.rect.w, 0.0);
+    assert!(matches!(app.pointer.drag, Drag::None));
+    app.toggle_agent();
+    paint(&mut app);
+    assert_eq!(app.agent_pet.rect, parked);
+    app.drag_agent_pet(pet.x + grab.0 - 4.0, pet.y + grab.1, grab);
+    app.release_agent_pet();
+    assert_eq!(app.agent_pet.rect, pet);
+
+    let field_width = app.agent.as_ref().unwrap().field.view.area.w;
+    app.config.agent_show_pet = Some(false);
+    assert_eq!(app.agent_pet_timer(Instant::now()), None);
+    paint(&mut app);
+    assert_eq!(app.agent_pet.rect.w, 0.0);
+    assert!(app.agent.as_ref().unwrap().field.view.area.w > field_width);
+    app.config.agent_show_pet = Some(true);
+    paint(&mut app);
+    assert_eq!(app.agent_pet.rect, pet);
+}

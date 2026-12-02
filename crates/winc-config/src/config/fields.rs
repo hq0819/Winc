@@ -692,6 +692,7 @@ const AGENT: &[Field] = &[
     bool_field!("enabled", agent_enabled),
     bool_field!("readOnlyWhileOpen", agent_read_only_while_open),
     bool_field!("expandProcess", agent_expand_process),
+    bool_field!("showPet", agent_show_pet),
     Field {
         key: "userMessagePreviewLines",
         read: |config, value, name, problems| {

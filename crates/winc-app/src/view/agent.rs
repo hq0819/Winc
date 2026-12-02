@@ -7,6 +7,7 @@ mod interactions;
 mod markdown;
 mod overlays;
 mod p0;
+mod pet;
 mod plan;
 mod status;
 mod transcript;
@@ -312,6 +313,7 @@ fn follow_advance(
 
 pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     if app.agent_rects().body.w <= 0.0 {
+        app.agent_pet.hide();
         return;
     }
     // The field and chat caches are mutated while drawing. The existing
@@ -335,6 +337,7 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
     let p = app.palette.clone();
     frame.rect(area, p.editor_bg);
     if area.h < 110.0 {
+        app.agent_pet.hide();
         panel.field.view.area = Rect::default();
         return;
     }
@@ -398,6 +401,11 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
             Tab::History => p0::draw_history_tab(app, frame, panel, area),
             Tab::Models | Tab::Backends => draw_catalog(app, frame, panel, area),
         }
+    }
+    if app.agent_pet_enabled() {
+        pet::draw(app, frame, panel, panel.rects.body, layout.send);
+    } else {
+        app.agent_pet.hide();
     }
     if panel.workspace_prompt_open() {
         draw_workspace_prompt(app, frame, panel, body);

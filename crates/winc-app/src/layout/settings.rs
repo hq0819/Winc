@@ -293,6 +293,7 @@ pub enum Setting {
     /// 终端模块的开关。
     TerminalModule,
     AgentExpandProcess,
+    AgentShowPet,
     AgentUserMessagePreviewLines,
     /// 远程模块的开关。
     RemoteModule,
@@ -465,6 +466,7 @@ impl Setting {
             S::AiTimeout => "ai.timeout",
             S::TerminalModule => "terminal.enabled",
             S::AgentExpandProcess => "agent.expandProcess",
+            S::AgentShowPet => "agent.showPet",
             S::AgentUserMessagePreviewLines => "agent.userMessagePreviewLines",
             S::RemoteModule => "remote.enabled",
             S::RemoteRememberPasswords => "remote.rememberPasswords",
@@ -606,6 +608,7 @@ impl Setting {
             Setting::LatexPath => t!("settings-latex-path"),
             Setting::TerminalModule => t!("settings-terminal-module"),
             Setting::AgentExpandProcess => t!("settings-agent-expand-process"),
+            Setting::AgentShowPet => t!("settings-agent-show-pet"),
             Setting::AgentUserMessagePreviewLines => {
                 t!("settings-agent-user-message-preview-lines")
             }
@@ -645,6 +648,7 @@ impl Setting {
         }
         let text = match self {
             Setting::AgentExpandProcess => Some(t!("settings-agent-expand-process-desc")),
+            Setting::AgentShowPet => Some(t!("settings-agent-show-pet-desc")),
             Setting::AgentUserMessagePreviewLines => {
                 Some(t!("settings-agent-user-message-preview-lines-desc"))
             }
@@ -843,6 +847,7 @@ impl Setting {
             | Setting::FileAssociations
             | Setting::TerminalModule
             | Setting::AgentExpandProcess
+            | Setting::AgentShowPet
             | Setting::RemoteModule
             | Setting::RemoteRememberPasswords
             | Setting::TerminalCursorBlinking
