@@ -1851,3 +1851,51 @@ fn opencode_usage_is_remembered_and_restored_when_the_session_is_reopened() {
     let (_, fraction) = panel.token_summary().unwrap();
     assert_eq!(fraction, Some(82_938.0 / 475_000.0));
 }
+
+#[test]
+fn background_agent_completion_marks_its_project_until_the_window_is_focused() {
+    use crate::winc::Winc;
+
+    let root = test_temp_dir("agent-background-completion");
+    let foreground = root.join("foreground");
+    let background = root.join("background");
+    std::fs::create_dir_all(&foreground).unwrap();
+    std::fs::create_dir_all(&background).unwrap();
+
+    let (mut app, turn) = test_panel(0);
+    app.editor.open_folder(&background).unwrap();
+    app.focus_changed(false);
+    let (provider, _, events) = RecordingProvider::new();
+    let panel = app.agent.as_mut().unwrap();
+    panel.root = Some(background);
+    panel.provider = Some(Box::new(provider));
+
+    let mut winc = Winc::new(None, None);
+    let foreground_key = winc.add_detached(app_in_dir(&foreground));
+    let background_key = winc.add_detached(app);
+    let marked = |winc: &mut Winc| {
+        winc.app(foreground_key)
+            .link
+            .shared
+            .projects
+            .borrow()
+            .iter()
+            .filter(|project| project.unread_agent_completion)
+            .map(|project| project.key)
+            .collect::<Vec<_>>()
+    };
+    assert!(marked(&mut winc).is_empty());
+
+    events.borrow_mut().extend([
+        Event::TurnStarted(None, turn.clone()),
+        Event::TurnEnded(turn, TurnStatus::Completed),
+    ]);
+    winc.app(background_key).poll_agent();
+    winc.settle_for_test();
+    assert_eq!(marked(&mut winc), vec![background_key]);
+
+    winc.app(background_key).focus_changed(true);
+    winc.settle_for_test();
+    assert!(marked(&mut winc).is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}

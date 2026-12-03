@@ -6,7 +6,12 @@ impl App {
             return false;
         }
         let animations_on = self.animations_on();
-        if let Some(panel) = &mut self.agent {
+        let peer = self.over_agent_peer(x, y);
+        if let Some(panel) = if peer {
+            &mut self.agent_split.peer
+        } else {
+            &mut self.agent
+        } {
             if panel.workspace_prompt_open() {
                 panel.scroll_workspace_prompt(pixels);
                 self.request_redraw();

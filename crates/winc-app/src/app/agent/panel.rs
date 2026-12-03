@@ -366,6 +366,7 @@ const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 pub(crate) enum Hit {
     ChooseBackend(Backend),
     Maximize,
+    Split,
     New,
     Close,
     Send,
@@ -517,6 +518,7 @@ pub(crate) struct Panel {
     pub(crate) images: Vec<std::rc::Rc<DraftImage>>,
     pub(crate) history_ui: management::HistoryState,
     pub(crate) capabilities: winc_agent::Capabilities,
+    pub(crate) plan_only: bool,
     pub(crate) default_plan_mode: bool,
     pub(crate) previous_non_plan_mode: Option<String>,
     pub(crate) tab: Tab,
@@ -591,6 +593,7 @@ impl Panel {
             images: Vec::new(),
             history_ui: management::HistoryState::default(),
             capabilities: winc_agent::Capabilities::default(),
+            plan_only: false,
             default_plan_mode: false,
             previous_non_plan_mode: None,
             tab: Tab::Chat,
@@ -765,7 +768,11 @@ impl Panel {
         let Some(conv) = self.current() else {
             return;
         };
-        let mode = conv.mode.clone();
+        let mode = if self.plan_only {
+            None
+        } else {
+            conv.mode.clone()
+        };
         let mut model = conv.model.clone();
         let mut effort = conv.effort.clone();
         if self.backend == Backend::Codex
@@ -1081,7 +1088,8 @@ impl Panel {
     }
 
     pub(crate) fn can_send(&self) -> bool {
-        self.connection == Connection::Ready
+        (!self.plan_only || self.plan_mode())
+            && self.connection == Connection::Ready
             && self.catalog_ready()
             && self.opening.is_none()
             && self.approval().is_none()
@@ -1314,6 +1322,10 @@ impl Panel {
         let Some(session) = self.conversations.get(session_id) else {
             return;
         };
+        if self.plan_only && !self.capabilities.plan_mode && !actions::conversation_in_plan(session)
+        {
+            return;
+        }
         let mut prompt = draft.text.trim().to_owned();
         for attachment in &draft.attachments {
             attachment.append_to(&mut prompt);
@@ -1334,7 +1346,7 @@ impl Panel {
                 model: self.model_for(Some(session)).map(|model| model.id.clone()),
                 effort: self.effort_for(Some(session)).map(str::to_owned),
                 permissions: self.permissions,
-                plan_mode: self.capabilities.plan_mode && session.plan_mode,
+                plan_mode: self.capabilities.plan_mode && (self.plan_only || session.plan_mode),
             }
         };
         let submission = Submission {

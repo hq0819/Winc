@@ -313,3 +313,82 @@ fn pet_anchors_to_composer_and_keeps_its_drag_position_when_reopened() {
     paint(&mut app);
     assert_eq!(app.agent_pet.rect, pet);
 }
+
+#[test]
+fn double_clicking_the_pet_opens_and_closes_the_plan_side_chat() {
+    use winit::event::MouseButton;
+
+    let (mut app, _) = test_panel(0);
+    paint(&mut app);
+    let click_pet = |app: &mut App| {
+        let pet = app.agent_pet.rect;
+        assert!(pet.w > 0.0);
+        app.on_mouse_move(pet.x + pet.w / 2.0, pet.y + pet.h / 2.0);
+        app.on_mouse_down(MouseButton::Left);
+        app.on_mouse_up(MouseButton::Left);
+    };
+
+    click_pet(&mut app);
+    assert!(!app.agent_split.open);
+    click_pet(&mut app);
+    assert!(app.agent_split.open);
+    assert!(app.agent_split.peer.as_ref().unwrap().plan_only);
+
+    paint(&mut app);
+    click_pet(&mut app);
+    click_pet(&mut app);
+    assert!(app.agent_split.open);
+
+    let (_, _, right) = app.agent_split_rects().unwrap();
+    app.focus_agent_pane_at(right.x + right.w / 2.0, right.y + right.h / 2.0);
+    assert!(app.agent_split.focus_right);
+    app.agent.as_mut().unwrap().field.set_text("side draft");
+    paint(&mut app);
+    click_pet(&mut app);
+    assert!(app.agent_split.open);
+    click_pet(&mut app);
+    assert!(!app.agent_split.open);
+    assert!(app.agent.as_ref().unwrap().shown);
+    assert_eq!(
+        app.agent_split.peer.as_ref().unwrap().field.text(),
+        "side draft"
+    );
+}
+
+#[test]
+fn dismissing_agent_closes_the_side_chat_before_the_main_panel() {
+    let (mut app, _) = test_panel(0);
+    app.toggle_agent_split();
+    assert!(app.agent_split.open);
+
+    app.dismiss_agent();
+    assert!(!app.agent_split.open);
+    assert!(app.agent.as_ref().unwrap().shown);
+
+    app.dismiss_agent();
+    assert!(!app.agent.as_ref().unwrap().shown);
+}
+
+#[test]
+fn split_maximizes_agent_and_restores_the_previous_layout() {
+    for initially_maximized in [false, true] {
+        let (mut app, _) = test_panel(0);
+        app.agent.as_mut().unwrap().maximized = initially_maximized;
+        app.relayout();
+        let original_body = app.agent_rects().body;
+        let original_top_bar = app.layout.top_bar;
+
+        app.toggle_agent_split();
+        assert_eq!(app.agent_rects().body.w, app.layout.editor.w);
+        let (left, _, right) = app.agent_split_rects().unwrap();
+        assert_eq!(left.y, app.layout.top_bar.bottom());
+        assert_eq!(right.y, left.y);
+        app.focus_agent_pane_at(right.x + 1.0, right.y + 1.0);
+        assert!(app.agent_split.focus_right);
+
+        app.dismiss_agent();
+        assert!(!app.agent_split.open);
+        assert_eq!(app.agent_rects().body, original_body);
+        assert_eq!(app.layout.top_bar, original_top_bar);
+    }
+}

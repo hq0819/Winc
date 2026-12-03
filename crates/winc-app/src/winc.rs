@@ -213,6 +213,7 @@ pub(crate) struct ProjectWindow {
     pub(crate) key: WindowKey,
     pub(crate) name: String,
     pub(crate) root: PathBuf,
+    pub(crate) unread_agent_completion: bool,
 }
 
 /// 返回 `path` 解开符号链接后的路径。路径不存在时（例如 `winc 新目录/新文件.txt`）解开最近
@@ -807,25 +808,33 @@ impl Winc {
                 if app.window.hidden {
                     return None;
                 }
-                Some((slot.key, app.editor.root()?, app.project_name()?))
+                Some((
+                    slot.key,
+                    app.editor.root()?,
+                    app.project_name()?,
+                    app.window.unread_agent_completion,
+                ))
             })
         };
         let same = {
             let known = self.shared.projects.borrow();
             known.len() == projects().count()
-                && known
-                    .iter()
-                    .zip(projects())
-                    .all(|(project, (key, root, name))| {
-                        project.key == key && project.root == root && project.name == name
-                    })
+                && known.iter().zip(projects()).all(
+                    |(project, (key, root, name, unread_agent_completion))| {
+                        project.key == key
+                            && project.root == root
+                            && project.name == name
+                            && project.unread_agent_completion == unread_agent_completion
+                    },
+                )
         };
         if !same {
             *self.shared.projects.borrow_mut() = projects()
-                .map(|(key, root, name)| ProjectWindow {
+                .map(|(key, root, name, unread_agent_completion)| ProjectWindow {
                     key,
                     name: name.into_owned(),
                     root: root.to_path_buf(),
+                    unread_agent_completion,
                 })
                 .collect();
             for slot in &mut self.windows {

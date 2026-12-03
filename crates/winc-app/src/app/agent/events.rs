@@ -345,7 +345,17 @@ impl Panel {
                 if let Some(conv) = self.conversations.get_mut(&session) {
                     conv.modes = modes;
                     conv.mode = current;
-                    if let Some(target) = conv.pending_restore.mode.take() {
+                    if self.plan_only {
+                        if conv.pending_restore.mode_request.is_none()
+                            && !actions::conversation_in_plan(conv)
+                        {
+                            apply_mode = conv
+                                .modes
+                                .iter()
+                                .find(|mode| actions::is_plan_mode_option(mode))
+                                .map(|mode| mode.id.clone());
+                        }
+                    } else if let Some(target) = conv.pending_restore.mode.take() {
                         if conv.modes.iter().any(|mode| mode.id == target) {
                             if conv.mode.as_deref() != Some(target.as_str()) {
                                 conv.mode = Some(target.clone());

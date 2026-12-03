@@ -185,8 +185,25 @@ impl App {
     }
 
     pub(in crate::app) fn drag_agent_pet(&mut self, x: f32, y: f32, grab: (f32, f32)) {
-        let bounds = self.agent_rects().body;
+        let bounds = self.agent_split_rects().map_or_else(
+            || self.agent_rects().body,
+            |(left, _, right)| {
+                if self.agent_split.focus_right {
+                    right
+                } else {
+                    left
+                }
+            },
+        );
         if self.agent_pet_enabled() && bounds.w >= SIZE && bounds.h >= SIZE {
+            let slop = self.repeat_slop();
+            if self
+                .pointer
+                .last_click
+                .is_some_and(|click| (click.x - x).abs() >= slop || (click.y - y).abs() >= slop)
+            {
+                self.pointer.last_click = None;
+            }
             self.agent_pet.move_to(bounds, x - grab.0, y - grab.1);
             self.request_redraw();
         }
@@ -226,7 +243,14 @@ impl App {
     pub(in crate::app) fn press_agent_pet(&mut self, x: f32, y: f32) {
         let rect = self.agent_pet.rect;
         self.agent_pet.wake(Instant::now());
-        self.pointer.drag = Drag::AgentPet((x - rect.x, y - rect.y));
+        if self.click_count(x, y) == 2 {
+            self.pointer.last_click = None;
+            if !self.agent_split.open || self.agent_split.focus_right {
+                self.toggle_agent_split();
+            }
+        } else {
+            self.pointer.drag = Drag::AgentPet((x - rect.x, y - rect.y));
+        }
         self.request_redraw();
     }
 }

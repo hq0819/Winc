@@ -1173,6 +1173,7 @@ pub struct App {
     /// 每个工作区保留的编辑器状态；键为工作树的根目录。
     pub(crate) worktree_contexts:
         std::collections::HashMap<PathBuf, workspace::worktree::WorktreeContext>,
+    pub(crate) agent_split: agent::Split,
     /// 每个工作区保留的 Agent 面板；与编辑器上下文分开停放。
     pub(crate) worktree_agents: std::collections::HashMap<PathBuf, agent::WorktreeAgentContext>,
     /// 滚动的状态：滚轮与触控板的输入、平滑滚动的过渡、惯性滚动和滚动条的显示。

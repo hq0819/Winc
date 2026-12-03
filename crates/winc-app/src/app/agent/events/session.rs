@@ -85,14 +85,19 @@ impl Panel {
                             conversation.effort = seed_effort.map(str::to_owned);
                         }
                     } else {
-                        conversation.mode.clone_from(&self.saved_preferences.mode);
+                        let preferred_mode = if self.plan_only {
+                            None
+                        } else {
+                            self.saved_preferences.mode.clone()
+                        };
+                        conversation.mode.clone_from(&preferred_mode);
                         conversation.model.clone_from(&self.saved_preferences.model);
                         conversation
                             .effort
                             .clone_from(&self.saved_preferences.effort);
                         defer_send = send && !self.saved_preferences.is_empty();
                         conversation.pending_restore = PendingRestore {
-                            mode: self.saved_preferences.mode.clone(),
+                            mode: preferred_mode,
                             model: self.saved_preferences.model.clone(),
                             effort: self.saved_preferences.effort.clone(),
                             send_after_restore: defer_send,

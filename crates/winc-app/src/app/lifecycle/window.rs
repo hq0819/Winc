@@ -1045,6 +1045,7 @@ pub struct WindowState {
     /// 是否由应用绘制标题栏和窗口按钮（见 `lifecycle::title_bar`）。
     pub(crate) controls: bool,
     pub(crate) focused: bool,
+    pub(crate) unread_agent_completion: bool,
     /// 窗口是否已关闭（隐藏）而应用仍在运行。
     ///
     /// macOS 上关闭窗口不退出应用，点击程序坞中的图标时重新显示窗口。
@@ -1083,6 +1084,7 @@ impl Default for WindowState {
             handle: None,
             controls: false,
             focused: true,
+            unread_agent_completion: false,
             hidden: false,
             frame: None,
             frame_due: None,

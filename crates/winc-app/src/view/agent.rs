@@ -16,7 +16,7 @@ mod workspaces;
 pub(in crate::view) use icon::draw_agent_mark;
 
 use composer::draw_composer;
-use header::draw_header;
+use header::{draw_caption, draw_session_header};
 use interactions::{draw_approval, draw_elicitation};
 use overlays::{draw_permissions, draw_workspace_prompt, draw_worktrees};
 use status::{draw_session_usage, draw_status};
@@ -312,20 +312,51 @@ fn follow_advance(
 }
 
 pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
-    if app.agent_rects().body.w <= 0.0 {
+    let whole = app.agent_rects().body;
+    if whole.w <= 0.0 {
         app.agent_pet.hide();
         return;
     }
-    // The field and chat caches are mutated while drawing. The existing
-    // input renderer also reads the window's theme, metrics and IME state.
-    if let Some(mut panel) = app.agent.take() {
-        draw_panel(app, frame, &mut panel);
-        app.agent = Some(panel);
+    let split = app.agent_split_rects();
+    // Drawing mutates the panel's field and transcript caches.
+    let Some(mut panel) = app.agent.take() else {
+        return;
+    };
+    let mut active = whole;
+    if let Some((left, divider, right)) = split
+        && let Some(mut peer) = app.agent_split.peer.take()
+    {
+        let inactive;
+        (active, inactive) = if app.agent_split.focus_right {
+            (right, left)
+        } else {
+            (left, right)
+        };
+        let focus = app.focus;
+        app.focus = crate::app::Focus::Editor;
+        draw_panel(app, frame, &mut peer, inactive, None);
+        app.focus = focus;
+        frame.rect(divider, app.palette.border);
+        app.agent_split.peer = Some(peer);
     }
+    let caption = Rect::new(
+        whole.x,
+        whole.y,
+        whole.w,
+        app.layout.top_bar.bottom() - whole.y,
+    );
+    frame.rect(caption, app.palette.editor_bg);
+    draw_panel(app, frame, &mut panel, active, Some(whole));
+    app.agent = Some(panel);
 }
 
-fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
-    let area = panel.rects.body;
+fn draw_panel(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    panel: &mut Panel,
+    area: Rect,
+    whole: Option<Rect>,
+) {
     panel.hits.clear();
     panel.text_hits.clear();
     panel.table_hits.clear();
@@ -336,16 +367,27 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
     }
     let p = app.palette.clone();
     frame.rect(area, p.editor_bg);
+    let worktree_button = whole.and_then(|whole| {
+        draw_caption(
+            app,
+            frame,
+            panel,
+            whole,
+            whole.inset(SIDEBAR_GAP, SIDEBAR_GAP),
+        )
+    });
     if area.h < 110.0 {
-        app.agent_pet.hide();
+        if whole.is_some() {
+            app.agent_pet.hide();
+        }
         panel.field.view.area = Rect::default();
         return;
     }
     let (x, y) = app.mouse();
     let body = area.inset(SIDEBAR_GAP, SIDEBAR_GAP);
-    let (header, project_matches, worktree_button) = draw_header(app, frame, panel, area, body);
+    let (header_bottom, project_matches) = draw_session_header(app, frame, panel, body);
 
-    let top = header.bottom() + SIDEBAR_LIST_GAP;
+    let top = header_bottom + SIDEBAR_LIST_GAP;
     let mut top = draw_session_usage(app, frame, panel, body, top);
     if panel.workspace_parallel {
         let warning = t!("agent-parallel", name = panel.backend.name());
@@ -358,6 +400,7 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
             top += ROW;
         }
     }
+    let pane = area;
     let layout = draw_composer(
         app,
         frame,
@@ -402,10 +445,12 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
             Tab::Models | Tab::Backends => draw_catalog(app, frame, panel, area),
         }
     }
-    if app.agent_pet_enabled() {
-        pet::draw(app, frame, panel, panel.rects.body, layout.send);
-    } else {
-        app.agent_pet.hide();
+    if whole.is_some() {
+        if app.agent_pet_enabled() {
+            pet::draw(app, frame, panel, pane, layout.send);
+        } else {
+            app.agent_pet.hide();
+        }
     }
     if panel.workspace_prompt_open() {
         draw_workspace_prompt(app, frame, panel, body);
@@ -414,7 +459,13 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel) {
     } else if panel.worktree_open
         && let Some(button) = worktree_button
     {
-        draw_worktrees(app, frame, panel, body, button);
+        draw_worktrees(
+            app,
+            frame,
+            panel,
+            whole.unwrap_or(pane).inset(SIDEBAR_GAP, SIDEBAR_GAP),
+            button,
+        );
     } else if focused && app.ime.field_preedit.is_empty() {
         let choices: Vec<_> = panel.completion.items().collect();
         let total = choices.len();
@@ -1185,11 +1236,11 @@ pub(super) fn tooltip(app: &App) -> Option<(Rect, String)> {
     if !app.cursor_inside() {
         return None;
     }
-    let panel = app.agent.as_deref()?;
+    let (x, y) = app.mouse();
+    let panel = app.agent_panel_at(x, y)?;
     if !panel.shown {
         return None;
     }
-    let (x, y) = app.mouse();
     std::iter::once(panel).find_map(|panel| {
         panel.hits.iter().find_map(|(rect, hit)| {
             if !rect.contains(x, y) {
@@ -1198,6 +1249,8 @@ pub(super) fn tooltip(app: &App) -> Option<(Rect, String)> {
             let label = match hit {
                 Hit::Maximize if panel.maximized => t!("agent-restore-panel"),
                 Hit::Maximize => t!("agent-maximize-panel"),
+                Hit::Split if app.agent_split.open => t!("agent-close-split"),
+                Hit::Split => t!("agent-open-split"),
                 Hit::Close => t!("agent-close-sidebar"),
                 Hit::New => t!("agent-new"),
                 Hit::Show(Tab::History) => t!("agent-history"),

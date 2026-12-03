@@ -162,8 +162,7 @@ impl App {
                 }
             };
             let (dx, dy) = if self
-                .agent
-                .as_ref()
+                .agent_panel_at(x, y)
                 .is_some_and(|panel| panel.viewport.contains(x, y))
             {
                 self.lock_wheel_direction(dx, dy, matches!(delta, MouseScrollDelta::PixelDelta(_)))

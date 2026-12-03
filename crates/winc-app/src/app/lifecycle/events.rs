@@ -460,6 +460,7 @@ impl App {
         }
 
         if focused {
+            self.window.unread_agent_completion = false;
             self.check_disk();
             self.reset_blink();
             self.terminal_window_focused();

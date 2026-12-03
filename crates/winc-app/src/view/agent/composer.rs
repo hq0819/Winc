@@ -78,7 +78,7 @@ pub(super) fn draw_composer(
     let focused = app.focus == Focus::Agent
         && !panel.elicitation_field_focused()
         && !panel.history_field_focused();
-    let has_permissions = panel.has_permission_control();
+    let has_permissions = panel.plan_only || panel.has_permission_control();
     let has_models = panel.has_model_control();
     let composer_pad = 10.0;
     let composer_pad_y = 8.0;
@@ -145,6 +145,18 @@ pub(super) fn draw_composer(
     let changes = Rect::new(send.x - BUTTON_GAP - change_w, footer.y, change_w, footer.h);
     let permission_label: std::borrow::Cow<'static, str> = if follow_up {
         t!("agent-follow-up-read-only").into()
+    } else if panel.plan_only {
+        if panel.plan_mode() {
+            t!("agent-side-plan").into()
+        } else if panel.connection != Connection::Ready
+            || panel
+                .current()
+                .is_some_and(|session| session.pending_restore.mode_request.is_some())
+        {
+            t!("agent-side-plan-pending").into()
+        } else {
+            t!("agent-side-plan-unavailable").into()
+        }
     } else if native_controls {
         std::borrow::Cow::Borrowed(permission_label(panel.permissions))
     } else {
@@ -197,8 +209,10 @@ pub(super) fn draw_composer(
     } else {
         None
     };
-    let full_access =
-        !follow_up && native_controls && panel.permissions == PermissionMode::FullAccess;
+    let full_access = !follow_up
+        && !panel.plan_only
+        && native_controls
+        && panel.permissions == PermissionMode::FullAccess;
     let shield_gutter = 15.0;
     let permission_width = if has_permissions {
         button_width(app, frame, &permission_label) + if full_access { shield_gutter } else { 0.0 }
@@ -458,7 +472,7 @@ pub(super) fn draw_composer(
                 &permission_label,
                 Hit::TogglePermissions,
                 !follow_up && panel.permissions_open,
-                project_matches && !follow_up,
+                project_matches && !follow_up && !panel.plan_only,
             );
         }
         if !has_attachment && panel.standalone && context.w >= 205.0 {
