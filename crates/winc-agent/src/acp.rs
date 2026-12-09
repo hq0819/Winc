@@ -689,7 +689,7 @@ impl WireClient for AcpClient<'_> {
                 && (images.is_empty() || self.images) =>
             {
                 let mut prompt = vec![ContentBlock::Text(TextContent::new(text.clone()))];
-                for image in images {
+                for image in &images {
                     prompt.push(ContentBlock::Image(ImageContent::new(
                         base64::engine::general_purpose::STANDARD.encode(image),
                         "image/png",
@@ -707,11 +707,9 @@ impl WireClient for AcpClient<'_> {
                 };
                 self.turns.insert(session, ActiveTurn::new(key.clone()));
                 events.push(Event::TurnStarted(Some(id), key.clone()));
-                events.push(Event::Item(
-                    key,
-                    make_item("user".into(), ItemKind::User, text),
-                    true,
-                ));
+                let mut item = make_item("user".into(), ItemKind::User, text);
+                item.images = images;
+                events.push(Event::Item(key, item, true));
             }
             Command::ForkSession(session) if self.can_fork && self.requests.len() < 64 => {
                 self.request(

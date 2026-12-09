@@ -103,8 +103,9 @@ fn only_the_staged_hunks_are_committed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 暂存区视图：已暂存的文件列在「暂存的更改」一组，其余都在「更改」中；没有勾选框，行尾和
-/// 组标题上是加号、减号，组标题保留回滚；只暂存了一部分的文件两组都有。提交取暂存区的内容。
+/// 暂存区视图：已暂存的文件列在「暂存的更改」一组，其余都在「更改」中；勾选框表示是否已
+/// 暂存，行尾和组标题上还有加号、减号，组标题保留回滚；只暂存了一部分的文件两组都有。
+/// 提交取暂存区的内容。
 #[test]
 fn the_staging_view_groups_staged_changes_and_has_plus_and_minus() {
     let dir = search_folder("git-staging-view");
@@ -131,7 +132,7 @@ fn the_staging_view_groups_staged_changes_and_has_plus_and_minus() {
     );
     let boxes =
         |t: &CommitTarget| matches!(t, CommitTarget::Check(_) | CommitTarget::GroupCheck(_));
-    assert!(!app.hits.commit.iter().any(|(_, t)| boxes(t)));
+    assert!(app.hits.commit.iter().any(|(_, t)| boxes(t)));
 
     // 鼠标移到「更改」中的文件上，行尾出现加号；点它即暂存，文件移到「已暂存的更改」。
     let hit = |app: &App, t: CommitTarget| {
@@ -150,6 +151,16 @@ fn the_staging_view_groups_staged_changes_and_has_plus_and_minus() {
     assert_eq!(file_state(&app, &main), Some(true));
     assert_eq!(app.commit_rows()[..], [staged.clone(), file(0), file(1)]);
     assert_eq!(app.commit_scope(), Some(CommitScope::Staged(2)));
+
+    // 勾选框同样表示是否已暂存：取消勾选移出暂存区，再勾选重新暂存。
+    paint(&mut app);
+    let uncheck = hit(&app, CommitTarget::Check(0)).unwrap();
+    click(&mut app, (uncheck.x + 4.0, uncheck.y + 4.0));
+    assert_eq!(file_state(&app, &main), None);
+    paint(&mut app);
+    let check = hit(&app, CommitTarget::Check(0)).unwrap();
+    click(&mut app, (check.x + 4.0, check.y + 4.0));
+    assert_eq!(file_state(&app, &main), Some(true));
 
     // 暂存之后又修改：这个文件只暂存了一部分，两组都列着它。
     std::fs::write(&main, "fn main() { let later = 1; }\n").unwrap();

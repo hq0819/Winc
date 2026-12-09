@@ -209,6 +209,22 @@ fn turn_input_includes_png_as_an_image() {
 }
 
 #[test]
+fn user_message_history_keeps_images() {
+    let value = json!({
+        "id": "u1",
+        "type": "userMessage",
+        "content": [
+            {"type": "text", "text": "look"},
+            {"type": "image", "url": "data:image/png;base64,AQID"}
+        ]
+    });
+    let item = item(&value).unwrap();
+    assert_eq!(item.text, "look");
+    assert_eq!(item.images.len(), 1);
+    assert_eq!(&*item.images[0], &[1, 2, 3]);
+}
+
+#[test]
 fn p0_codex_commands_encode_plan_compact_review_rename_archive_and_fork() {
     let mut protocol = Protocol::default();
     let root = Path::new("/project");

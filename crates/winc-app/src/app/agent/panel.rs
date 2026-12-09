@@ -365,6 +365,7 @@ const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 #[derive(Clone)]
 pub(crate) enum Hit {
     ChooseBackend(Backend),
+    ToggleBackends,
     Maximize,
     Split,
     New,
@@ -524,6 +525,7 @@ pub(crate) struct Panel {
     pub(crate) tab: Tab,
     pub(crate) permissions: PermissionMode,
     pub(crate) permissions_open: bool,
+    pub(crate) backends_open: bool,
     pub(crate) catalog: Catalog,
     pub(crate) default_model: Option<String>,
     pub(crate) default_effort: Option<String>,
@@ -599,6 +601,7 @@ impl Panel {
             tab: Tab::Chat,
             permissions: PermissionMode::Ask,
             permissions_open: false,
+            backends_open: false,
             catalog: Catalog::default(),
             default_model: None,
             default_effort: None,

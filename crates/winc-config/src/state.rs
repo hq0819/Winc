@@ -81,6 +81,9 @@ impl State {
 pub struct State {
     /// 用户上次选择的 Codex 权限模式。
     pub agent_permissions: PermissionMode,
+    /// 用户上次选择的 Agent 后端，取稳定标识（`codex`、`claude`、`antigravity`、`opencode`）；
+    /// 没有记录时为 `None`，使用默认后端。
+    pub agent_backend: Option<String>,
     /// 各 Agent 上次选择的授权方式、模型和推理强度，键为 Agent 标识（如 `antigravity`、`claude`）。
     pub agent_preferences: BTreeMap<String, AgentPreferences>,
     /// 各 Agent 会话上次的 token 用量和费用，键为 `{Agent 标识}:{会话 ID}`。
@@ -684,6 +687,7 @@ impl State {
             .and_then(Json::as_bool)
             .unwrap_or(false);
         state.agent_permissions = read_agent_permissions(root);
+        state.agent_backend = read_agent_backend(root);
         state.agent_preferences = read_agent_preferences(root);
         state.agent_usage = read_agent_usage(root);
         if let Some(names) = root.get("workspaceTabNames").and_then(Json::as_object) {
@@ -866,6 +870,9 @@ impl State {
             fields.push(("pdfThumbnailsHidden", Json::Bool(true)));
         }
         write_agent_fields(self.agent_permissions, &self.agent_preferences, &mut fields);
+        if let Some(backend) = &self.agent_backend {
+            fields.push(("agentBackend", Json::String(backend.clone())));
+        }
         write_agent_usage(&self.agent_usage, &mut fields);
         if !self.workspace_tab_names.is_empty() {
             let names = self.workspace_tab_names.iter().map(|(root, name)| {
@@ -1449,8 +1456,8 @@ fn window_frame(json: &std::collections::BTreeMap<String, Json>) -> Option<Windo
 mod agent;
 pub use agent::{AgentPreferences, AgentUsage, PermissionMode};
 use agent::{
-    read_agent_permissions, read_agent_preferences, read_agent_usage, write_agent_fields,
-    write_agent_usage,
+    read_agent_backend, read_agent_permissions, read_agent_preferences, read_agent_usage,
+    write_agent_fields, write_agent_usage,
 };
 mod chosen;
 mod places;

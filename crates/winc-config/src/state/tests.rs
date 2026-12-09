@@ -202,6 +202,7 @@ fn sample() -> State {
         pdf_thumbnails_hidden: true,
         markdown_toc_pinned: true,
         agent_permissions: PermissionMode::AutoReview,
+        agent_backend: Some("claude".into()),
         agent_preferences: [
             (
                 "antigravity".into(),

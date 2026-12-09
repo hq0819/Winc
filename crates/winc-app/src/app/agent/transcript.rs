@@ -3,6 +3,13 @@ use super::*;
 /// 流式尾巴渐变在最后一次出字后继续保留的时间，之后完全展开。
 const STREAM_FADE_LINGER: Duration = Duration::from_millis(320);
 
+/// Bytes a card contributes to the transcript memory budget.
+fn item_bytes(item: &Item) -> usize {
+    item.text.len()
+        + item.output.len()
+        + item.images.iter().map(|image| image.len()).sum::<usize>()
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ProcessSummary {
     pub(crate) tools: usize,
@@ -28,6 +35,8 @@ pub(crate) struct Card {
     pub(crate) stream_fade_until: Option<Instant>,
     pub(crate) dirty: bool,
     pub(crate) layout: Option<crate::view::agent::CardLayout>,
+    /// Decoded previews of the images attached to a user message; decoded on first layout.
+    pub(crate) image_previews: Option<Vec<Option<winc_preview::image::Pixels>>>,
 }
 
 impl Card {
@@ -50,7 +59,19 @@ impl Card {
             stream_fade_until: None,
             dirty: true,
             layout: None,
+            image_previews: None,
         }
+    }
+
+    /// Returns decoded image previews, decoding the message's images on first use.
+    pub(crate) fn image_previews(&mut self) -> &[Option<winc_preview::image::Pixels>] {
+        self.image_previews.get_or_insert_with(|| {
+            self.item
+                .images
+                .iter()
+                .map(|bytes| winc_preview::image::decode_bytes(bytes).ok())
+                .collect()
+        })
     }
 
     /// 流式末尾残留的渐变强度：最后一次出字后随 [`STREAM_FADE_LINGER`] 线性衰减到 0。
@@ -393,7 +414,7 @@ impl Transcript {
     pub(crate) fn pop_front(&mut self) -> Option<Card> {
         let card = self.cards.pop_front()?;
         self.first += 1;
-        self.bytes -= card.item.text.len() + card.item.output.len();
+        self.bytes -= item_bytes(&card.item);
         self.heights.pop_front();
         self.processes_dirty = true;
         self.indices
@@ -889,7 +910,7 @@ impl Transcript {
         if self.cards.len() == MAX_CARDS {
             self.pop_front();
         }
-        self.bytes += card.item.text.len() + card.item.output.len();
+        self.bytes += item_bytes(&card.item);
         self.heights.push_back(card.display_height());
         self.processes_dirty = true;
         self.indices.insert(
@@ -906,7 +927,7 @@ impl Transcript {
                 if self.indices.contains_key(&key) {
                     continue;
                 }
-                let bytes = item.text.len() + item.output.len();
+                let bytes = item_bytes(&item);
                 if self.cards.len() >= MAX_CARDS || self.bytes + bytes > MAX_TRANSCRIPT_BYTES {
                     return false;
                 }
@@ -946,6 +967,7 @@ impl Transcript {
                         status: String::new(),
                         files: Vec::new(),
                         file_stats: Vec::new(),
+                    images: Vec::new(),
                     },
                     false,
                 ));
@@ -962,9 +984,9 @@ impl Transcript {
             card.message_time = Some((hour, minute));
             card.dirty = true;
         }
-        self.bytes -= card.item.text.len() + card.item.output.len();
+        self.bytes -= item_bytes(&card.item);
         update(card);
-        self.bytes += card.item.text.len() + card.item.output.len();
+        self.bytes += item_bytes(&card.item);
         if card.item.kind != old_kind
             || card.turn_finished != old_turn_finished
             || card.empty_commentary() != was_empty_commentary

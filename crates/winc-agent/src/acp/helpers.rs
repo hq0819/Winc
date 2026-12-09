@@ -435,5 +435,26 @@ pub(super) fn make_item(id: String, kind: ItemKind, text: String) -> Item {
         status: String::new(),
         files: vec![],
         file_stats: vec![],
+        images: vec![],
     }
+}
+
+/// Decodes an ACP image content block into its original bytes.
+pub(super) fn content_image(content: &Value) -> Option<std::sync::Arc<[u8]>> {
+    if content["type"].as_str() != Some("image") {
+        return None;
+    }
+    let mime = content["mimeType"].as_str().unwrap_or("image/png");
+    if !mime.starts_with("image/") {
+        return None;
+    }
+    let data = content["data"].as_str()?;
+    // Reject oversized payloads before allocating the decoded buffer.
+    if data.len() > MAX_IMAGE_BYTES.div_ceil(3) * 4 {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .ok()?;
+    (bytes.len() <= MAX_IMAGE_BYTES).then(|| bytes.into())
 }

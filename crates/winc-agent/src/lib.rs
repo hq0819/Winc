@@ -9,6 +9,11 @@ pub use winc_config::PermissionMode;
 
 use std::path::PathBuf;
 
+/// Largest encoded image accepted from a provider, in bytes.
+pub(crate) const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+/// Most images kept on one message.
+pub(crate) const MAX_IMAGES: usize = 4;
+
 /// Agent backend selectable in the editor.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum Backend {
@@ -41,6 +46,17 @@ impl Backend {
             Self::Claude => "claude",
             Self::Antigravity => "antigravity",
             Self::OpenCode => "opencode",
+        }
+    }
+
+    /// 解析 [`Self::key`] 返回的稳定标识；无法识别时返回 `None`。
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "codex" => Some(Self::Codex),
+            "claude" => Some(Self::Claude),
+            "antigravity" => Some(Self::Antigravity),
+            "opencode" => Some(Self::OpenCode),
+            _ => None,
         }
     }
 
@@ -434,6 +450,11 @@ pub struct Item {
     pub files: Vec<PathBuf>,
     /// Complete line counts from the agent's patch, in file order.
     pub file_stats: Vec<Option<LineChanges>>,
+    /// Images attached to a user message, as reported or sent.
+    ///
+    /// Each entry keeps the encoded bytes (PNG for messages sent by the
+    /// editor). History replay may report other formats.
+    pub images: Vec<std::sync::Arc<[u8]>>,
 }
 
 /// Counts for one agent-reported patch.

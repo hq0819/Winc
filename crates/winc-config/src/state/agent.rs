@@ -74,6 +74,14 @@ pub(super) fn read_agent_permissions(root: &BTreeMap<String, Json>) -> Permissio
     }
 }
 
+/// Reads `"agentBackend"` from the root `state.json` object; unknown identifiers are ignored.
+pub(super) fn read_agent_backend(root: &BTreeMap<String, Json>) -> Option<String> {
+    root.get("agentBackend")
+        .and_then(Json::as_str)
+        .filter(|key| matches!(*key, "codex" | "claude" | "antigravity" | "opencode"))
+        .map(str::to_owned)
+}
+
 /// 从 `state.json` 的 `agentPreferences` 一节读出各 Agent 保存的授权方式、模型与推理强度。
 pub(super) fn read_agent_preferences(
     root: &BTreeMap<String, Json>,
@@ -238,6 +246,22 @@ mod tests {
         assert_eq!(
             State::parse(r#"{"agentPermissions":"unknown"}"#).agent_permissions,
             PermissionMode::Ask
+        );
+    }
+
+    #[test]
+    fn agent_backend_round_trips_and_ignores_unknown_values() {
+        let state = State {
+            agent_backend: Some("claude".into()),
+            ..State::default()
+        };
+        assert_eq!(
+            State::parse(&state.to_json()).agent_backend.as_deref(),
+            Some("claude")
+        );
+        assert_eq!(
+            State::parse(r#"{"agentBackend":"unknown"}"#).agent_backend,
+            None
         );
     }
 

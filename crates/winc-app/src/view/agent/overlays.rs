@@ -444,3 +444,72 @@ pub(super) fn draw_worktrees(
         panel.hits.push((row, Hit::CreateWorktree));
     }
 }
+
+/// 后端选择下拉框：锚定在 Agent 面板顶部的后端按钮下方（放不下时在上方）。
+pub(super) fn draw_backends(
+    app: &App,
+    frame: &mut Frame<'_>,
+    panel: &mut Panel,
+    body: Rect,
+    button: Rect,
+) {
+    const PADDING: f32 = 4.0;
+    const ROW_HEIGHT: f32 = 30.0;
+
+    if button.w <= 0.0 || button.h <= 0.0 {
+        return;
+    }
+    let p = &*app.palette;
+    let backends = [
+        Backend::Codex,
+        Backend::Claude,
+        Backend::Antigravity,
+        Backend::OpenCode,
+    ];
+    let label_width = backends
+        .iter()
+        .map(|backend| frame.measure_compat(AgentFont::Ui, app.fonts.ui, backend.name()))
+        .fold(0.0, f32::max);
+    let width = (label_width + 56.0).clamp(140.0, (body.w - 2.0 * BUTTON_GAP).max(140.0));
+    let height = backends.len() as f32 * ROW_HEIGHT + 2.0 * PADDING;
+    let x = button.x.clamp(body.x, (body.right() - width).max(body.x));
+    let below = body.bottom() - button.bottom() - BUTTON_GAP;
+    let menu = if below >= height {
+        Rect::new(x, button.bottom() + BUTTON_GAP, width, height)
+    } else {
+        Rect::new(x, button.y - BUTTON_GAP - height, width, height)
+    };
+    surface(frame, menu, p.popup_bg, p.border, RADIUS_ROW + 4.0, body);
+    let (mx, my) = app.mouse();
+    let switching = panel.backend_switch_blocked();
+    for (index, backend) in backends.into_iter().enumerate() {
+        let row = Rect::new(
+            menu.x + PADDING,
+            menu.y + PADDING + index as f32 * ROW_HEIGHT,
+            (menu.w - 2.0 * PADDING).max(0.0),
+            ROW_HEIGHT,
+        );
+        let selected = panel.backend == backend;
+        let enabled = !switching || selected;
+        draw_button(
+            frame,
+            p,
+            row,
+            menu,
+            enabled && app.cursor_inside() && row.contains(mx, my),
+            selected,
+        );
+        let text = row.inset(SIDEBAR_GAP, 0.0);
+        let label = if selected {
+            format!("✓  {}", backend.name())
+        } else {
+            backend.name().to_owned()
+        };
+        let label = ellipsize(frame, &label, app.fonts.ui, text.w);
+        let color = if enabled { p.text } else { p.text_dim };
+        ui_text(frame, app, text.x, text, &label, color, row);
+        if enabled {
+            panel.hits.push((row, Hit::ChooseBackend(backend)));
+        }
+    }
+}

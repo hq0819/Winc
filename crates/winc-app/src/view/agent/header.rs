@@ -181,7 +181,7 @@ pub(super) fn draw_session_header(
     frame: &mut Frame<'_>,
     panel: &mut Panel,
     body: Rect,
-) -> (f32, bool) {
+) -> (f32, bool, Rect) {
     let p = &*app.palette;
     let (x, y) = app.mouse();
     let gap = BUTTON_GAP;
@@ -218,18 +218,20 @@ pub(super) fn draw_session_header(
         action_row.h,
     );
     let project_matches = app.agent_matches_workspace(panel);
+    let mut backend_button = Rect::default();
     if title.w > 0.0 {
         let backend = panel.backend.name();
         let width =
             (frame.measure_compat(AgentFont::Ui, app.fonts.ui, backend) + 30.0).min(title.w);
         let button = Rect::new(title.x, title.y, width, title.h);
+        backend_button = button;
         draw_button(
             frame,
             p,
             button,
             action_row,
             button.contains(x, y),
-            panel.tab == Tab::Backends,
+            panel.backends_open,
         );
         let label = ellipsize(frame, backend, app.fonts.ui, (button.w - 28.0).max(0.0));
         ui_text(frame, app, button.x + 8.0, button, &label, p.text, button);
@@ -241,7 +243,7 @@ pub(super) fn draw_session_header(
             p.text_muted,
             button,
         );
-        panel.hits.push((button, Hit::Show(Tab::Backends)));
+        panel.hits.push((button, Hit::ToggleBackends));
         if let Some(session) = panel.session_title() {
             let session_area = Rect::new(
                 button.right() + TAB_GAP,
@@ -269,5 +271,5 @@ pub(super) fn draw_session_header(
         history.intersect(action_row),
     );
     frame.rect(separator.intersect(action_row), p.border);
-    (action_row.bottom(), project_matches)
+    (action_row.bottom(), project_matches, backend_button)
 }

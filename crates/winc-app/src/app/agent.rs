@@ -543,6 +543,7 @@ impl App {
             }
             panel.permissions_open = false;
             panel.worktree_open = false;
+            panel.backends_open = false;
             panel.hide_scrollbar();
             panel.flush_all_streams();
             panel.clear_render_caches();
@@ -556,7 +557,12 @@ impl App {
                 panel.provider = None;
             }
         } else {
-            let panel = self.agent.get_or_insert_with(|| Box::new(Panel::new()));
+            let backend = self.saved_agent_backend();
+            let panel = self.agent.get_or_insert_with(|| {
+                let mut panel = Box::new(Panel::new());
+                panel.backend = backend;
+                panel
+            });
             panel.shown = true;
             panel.permissions = self.state.agent_permissions;
             panel.apply_saved_preferences(&self.state);
@@ -595,6 +601,7 @@ impl App {
         };
         panel.permissions_open = false;
         panel.worktree_open = false;
+        panel.backends_open = false;
         panel.provider = None;
         panel.auto_resume_request = None;
         panel.follow_up_opening = None;
@@ -1285,7 +1292,8 @@ impl App {
             if let Some(panel) = &mut self.agent {
                 let prompt_closed = panel.cancel_workspace_prompt();
                 let overlay_closed = std::mem::take(&mut panel.permissions_open)
-                    || std::mem::take(&mut panel.worktree_open);
+                    | std::mem::take(&mut panel.worktree_open)
+                    | std::mem::take(&mut panel.backends_open);
                 if prompt_closed || overlay_closed {
                     self.request_redraw();
                 }
@@ -1365,6 +1373,23 @@ impl App {
                     Hit::CreateWorktree => self.create_agent_worktree(),
                     _ => {}
                 }
+            }
+            self.request_redraw();
+            return true;
+        }
+        if panel.backends_open {
+            panel.backends_open = false;
+            if let Some(Hit::ChooseBackend(backend)) = panel
+                .hits
+                .iter()
+                .find_map(|(rect, hit)| match hit {
+                    Hit::ChooseBackend(backend) if rect.contains(x, y) => {
+                        Some(Hit::ChooseBackend(*backend))
+                    }
+                    _ => None,
+                })
+            {
+                self.choose_agent_backend(backend);
             }
             self.request_redraw();
             return true;
@@ -1572,12 +1597,20 @@ impl App {
                 }
                 Hit::TogglePermissions => {
                     panel.worktree_open = false;
+                    panel.backends_open = false;
                     panel.permissions_open = true;
                     self.focus = Focus::Agent;
                 }
                 Hit::SetPermissions(_) | Hit::SetMode(_) => {}
+                Hit::ToggleBackends => {
+                    panel.permissions_open = false;
+                    panel.worktree_open = false;
+                    panel.backends_open = true;
+                    self.focus = Focus::Agent;
+                }
                 Hit::ToggleWorktrees => {
                     panel.permissions_open = false;
+                    panel.backends_open = false;
                     panel.worktree_open = true;
                     self.focus = Focus::Agent;
                     self.refresh_agent_worktrees();
@@ -1793,19 +1826,43 @@ impl App {
         self.sync_agent_preferences();
     }
 
+    /// 返回上次选择的 Agent 后端；没有记录或记录无法识别时用默认后端。
+    fn saved_agent_backend(&self) -> Backend {
+        self.state
+            .agent_backend
+            .as_deref()
+            .and_then(Backend::from_key)
+            .unwrap_or_default()
+    }
+
+    /// 记住用户选择的 Agent 后端，下次启动沿用。
+    fn remember_agent_backend(&mut self, backend: Backend) {
+        let key = backend.key();
+        self.update_state(move |state| state.agent_backend = Some(key.to_owned()));
+    }
+
     fn choose_agent_backend(&mut self, backend: Backend) {
         self.persist_agent_preferences();
-        let Some(panel) = self.agent.as_mut() else {
+        let Some(panel) = self.agent.as_ref() else {
             return;
         };
         if panel.backend == backend {
-            panel.show_tab(Tab::Chat);
+            self.remember_agent_backend(backend);
+            if let Some(panel) = self.agent.as_mut() {
+                panel.backends_open = false;
+                panel.show_tab(Tab::Chat);
+            }
+            self.request_redraw();
             return;
         }
         if panel.backend_switch_blocked() {
             return;
         }
+        self.remember_agent_backend(backend);
 
+        let Some(panel) = self.agent.as_mut() else {
+            return;
+        };
         let mut parked = std::mem::take(&mut panel.parked_backends);
         let mut next = parked.remove(&backend).unwrap_or_else(|| {
             let mut next = Box::new(Panel::new());
@@ -1825,7 +1882,9 @@ impl App {
         next.worktrees = panel.worktrees.clone();
         next.worktree_creating = panel.worktree_creating;
         next.worktree_open = false;
+        next.backends_open = false;
         next.show_tab(Tab::Chat);
+        panel.backends_open = false;
         panel.show_tab(Tab::Chat);
         let mut old = std::mem::replace(panel, next);
         old.clear_render_caches();

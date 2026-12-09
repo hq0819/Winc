@@ -95,6 +95,7 @@ fn p0_revert_checkpoints_and_turn_file_actions() {
             status: "completed".into(),
             files: vec![PathBuf::from("a.txt"), PathBuf::from("new.txt")],
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         true,
     ));
@@ -108,6 +109,7 @@ fn p0_revert_checkpoints_and_turn_file_actions() {
             status: "completed".into(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         true,
     ));
@@ -152,6 +154,7 @@ fn p0_revert_checkpoints_and_turn_file_actions() {
             status: "completed".into(),
             files: vec![PathBuf::from("a.txt")],
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         true,
     ));
@@ -165,6 +168,7 @@ fn p0_revert_checkpoints_and_turn_file_actions() {
             status: "completed".into(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         true,
     ));
@@ -417,6 +421,7 @@ fn p0_plan_mode_and_review_flows() {
             status: "completed".into(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         true,
     ));
@@ -649,6 +654,7 @@ fn p0_compact_button_slash_guard_and_card() {
             status: "completed".into(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         true,
     ));
@@ -662,6 +668,7 @@ fn p0_compact_button_slash_guard_and_card() {
             status: "completed".into(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         true,
     ));

@@ -21,7 +21,6 @@ pub(crate) enum Tab {
     Changes,
     History,
     Models,
-    Backends,
 }
 
 #[derive(Default)]

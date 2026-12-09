@@ -253,6 +253,18 @@ impl Panel {
                             if item.files.is_empty() {
                                 item.files = std::mem::take(&mut card.item.files);
                             }
+                            if item.images.is_empty() {
+                                item.images = std::mem::take(&mut card.item.images);
+                            } else if item.images.len() != card.item.images.len()
+                                || !item
+                                    .images
+                                    .iter()
+                                    .zip(&card.item.images)
+                                    .all(|(new, old)| std::sync::Arc::ptr_eq(new, old))
+                            {
+                                card.image_previews = None;
+                                card.dirty = true;
+                            }
                             card.dirty |= card.item.kind != item.kind
                                 || text_changed
                                 || card.expanded && card.item.output != item.output;

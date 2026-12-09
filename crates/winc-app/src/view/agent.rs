@@ -18,7 +18,7 @@ pub(in crate::view) use icon::draw_agent_mark;
 use composer::draw_composer;
 use header::{draw_caption, draw_session_header};
 use interactions::{draw_approval, draw_elicitation};
-use overlays::{draw_permissions, draw_workspace_prompt, draw_worktrees};
+use overlays::{draw_backends, draw_permissions, draw_workspace_prompt, draw_worktrees};
 use status::{draw_session_usage, draw_status};
 use transcript::draw_chat;
 use workspaces::draw_workspace_tabs;
@@ -42,6 +42,8 @@ const USER_MESSAGE_PAD_X: f32 = CARD_PAD + 5.0;
 const CARD_GAP: f32 = SIDEBAR_GAP;
 const CONTENT_TOP: f32 = SIDEBAR_LIST_GAP;
 const USER_MESSAGE_PAD_Y: f32 = SIDEBAR_GAP;
+const USER_IMAGE_TILE: f32 = 116.0;
+const USER_IMAGE_GAP: f32 = 6.0;
 const MESSAGE_FOOTER: f32 = 16.0;
 const STATUS_TOP_GAP: f32 = SIDEBAR_GAP + SIDEBAR_LIST_GAP;
 const STATUS_PAD_Y: f32 = 6.0;
@@ -385,7 +387,8 @@ fn draw_panel(
     }
     let (x, y) = app.mouse();
     let body = area.inset(SIDEBAR_GAP, SIDEBAR_GAP);
-    let (header_bottom, project_matches) = draw_session_header(app, frame, panel, body);
+    let (header_bottom, project_matches, backend_button) =
+        draw_session_header(app, frame, panel, body);
 
     let top = header_bottom + SIDEBAR_LIST_GAP;
     let mut top = draw_session_usage(app, frame, panel, body, top);
@@ -442,7 +445,7 @@ fn draw_panel(
             }
             Tab::Changes => p0::draw_changes_tab(app, frame, panel, area),
             Tab::History => p0::draw_history_tab(app, frame, panel, area),
-            Tab::Models | Tab::Backends => draw_catalog(app, frame, panel, area),
+            Tab::Models => draw_catalog(app, frame, panel, area),
         }
     }
     if whole.is_some() {
@@ -466,6 +469,8 @@ fn draw_panel(
             whole.unwrap_or(pane).inset(SIDEBAR_GAP, SIDEBAR_GAP),
             button,
         );
+    } else if panel.backends_open {
+        draw_backends(app, frame, panel, body, backend_button);
     } else if focused && app.ime.field_preedit.is_empty() {
         let choices: Vec<_> = panel.completion.items().collect();
         let total = choices.len();
@@ -634,21 +639,6 @@ fn draw_catalog(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect)
                 )
             })
             .collect(),
-        Tab::Backends => [
-            Backend::Codex,
-            Backend::Claude,
-            Backend::Antigravity,
-            Backend::OpenCode,
-        ]
-        .into_iter()
-        .map(|backend| {
-            (
-                backend.name().into(),
-                Hit::ChooseBackend(backend),
-                panel.backend == backend,
-            )
-        })
-        .collect(),
         _ => return,
     };
     if panel.tab == Tab::Models {
@@ -687,7 +677,6 @@ fn draw_catalog(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect)
     panel.max_scroll = (rows.len() as f32 * stride - area.h).max(0.0);
     panel.scroll = panel.scroll.min(panel.max_scroll);
     let first = (panel.scroll / stride) as usize;
-    let switching = panel.tab == Tab::Backends && panel.backend_switch_blocked();
     let mut actions = Actions {
         app,
         frame,
@@ -699,7 +688,7 @@ fn draw_catalog(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect)
             break;
         }
         let row = Rect::new(area.x, y, area.w, TREE_ROW).intersect(area);
-        actions.button(row, &label, hit, selected, !switching || selected);
+        actions.button(row, &label, hit, selected, true);
     }
 }
 
@@ -710,6 +699,12 @@ pub(crate) struct CardLayout {
     expanded: bool,
     user_overflow: bool,
     user_preview_rows: usize,
+    /// Height of the image strip plus the gap above the text; 0 without images.
+    user_images: f32,
+    /// Side of each square image tile.
+    user_image_tile: f32,
+    /// Number of decodable image tiles in the strip.
+    user_image_count: usize,
     body: Body,
 }
 
@@ -832,7 +827,8 @@ fn content_top(kind: ItemKind) -> f32 {
 
 fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
     let pad_x = card_pad_x(card.item.kind);
-    let width = if card.item.kind == ItemKind::User {
+    let user = card.item.kind == ItemKind::User;
+    let (width, image_tile, image_count) = if user {
         let limit = if width < 360.0 {
             width - 12.0
         } else {
@@ -844,14 +840,35 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
             .lines()
             .map(|line| frame.measure_compat(AgentFont::Ui, app.fonts.ui, line))
             .fold(0.0, f32::max);
-        (text_width + 2.0 * pad_x)
-            .ceil()
-            .max(80.0)
-            .min(limit.max(4.0))
+        let (image_width, image_tile, image_count) = user_image_strip(
+            card.image_previews(),
+            (limit - 2.0 * pad_x).max(4.0),
+        );
+        (
+            (text_width + 2.0 * pad_x)
+                .max(image_width + 2.0 * pad_x)
+                .ceil()
+                .max(80.0)
+                .min(limit.max(4.0)),
+            image_tile,
+            image_count,
+        )
     } else {
-        width
+        (width, 0.0, 0)
     };
-    let user_preview_rows = if card.item.kind == ItemKind::User {
+    // The image strip sits above the text; the gap between them only exists when
+    // there is text to separate it from.
+    let image_height = if image_count > 0 {
+        image_tile
+            + if card.item.text.trim().is_empty() {
+                0.0
+            } else {
+                USER_IMAGE_GAP
+            }
+    } else {
+        0.0
+    };
+    let user_preview_rows = if user {
         app.config.agent_user_message_preview_lines()
     } else {
         0
@@ -950,6 +967,7 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
     card.height = card_header_height(card.item.kind)
         + footer
         + if user_overflow { ROW } else { 0.0 }
+        + image_height
         + if compact {
             BUTTON_GAP
         } else if card.item.kind == ItemKind::User {
@@ -970,8 +988,25 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
         expanded: card.expanded,
         user_overflow,
         user_preview_rows,
+        user_images: image_height,
+        user_image_tile: image_tile,
+        user_image_count: image_count,
         body,
     });
+}
+
+/// Returns the image strip width, square tile size, and tile count for a user message.
+fn user_image_strip(
+    previews: &[Option<winc_preview::image::Pixels>],
+    max_width: f32,
+) -> (f32, f32, usize) {
+    let count = previews.iter().filter(|preview| preview.is_some()).count();
+    if count == 0 {
+        return (0.0, 0.0, 0);
+    }
+    let gaps = USER_IMAGE_GAP * (count - 1) as f32;
+    let tile = USER_IMAGE_TILE.min(((max_width - gaps) / count as f32).max(24.0));
+    (tile * count as f32 + gaps, tile, count)
 }
 
 struct SelectionPaint {

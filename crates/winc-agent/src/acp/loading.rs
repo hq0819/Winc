@@ -68,9 +68,11 @@ impl LoadingSession {
     pub(super) fn record_update(&mut self, session: &str, update: &Value) {
         match update["sessionUpdate"].as_str() {
             Some("user_message_chunk") => {
-                let Some(text) = content_text(&update["content"]) else {
+                let text = content_text(&update["content"]);
+                let image = content_image(&update["content"]);
+                if text.is_none() && image.is_none() {
                     return;
-                };
+                }
                 let msg_id = update["messageId"].as_str().filter(|id| !id.is_empty());
                 let append_existing = self.in_user_phase
                     && !self.turns.is_empty()
@@ -83,8 +85,13 @@ impl LoadingSession {
                     if let Some(turn) = self.turns.back_mut()
                         && let Some(item) = turn.items.last_mut()
                     {
-                        item.text
-                            .push_str(prefix(text, MAX_TEXT.saturating_sub(item.text.len())));
+                        if let Some(text) = text {
+                            item.text
+                                .push_str(prefix(text, MAX_TEXT.saturating_sub(item.text.len())));
+                        }
+                        if let Some(image) = image.filter(|_| item.images.len() < MAX_IMAGES) {
+                            item.images.push(image);
+                        }
                     }
                 } else {
                     let turn_num = self.base_turn_index + self.turns.len() + 1;
@@ -95,17 +102,19 @@ impl LoadingSession {
                             format!("user-local:{}", self.next_local_id)
                         }
                     };
+                    let mut item = make_item(
+                        item_id,
+                        ItemKind::User,
+                        text.map_or_else(String::new, |text| prefix(text, MAX_TEXT).into()),
+                    );
+                    item.images.extend(image);
                     self.push_turn(Turn {
                         key: TurnKey {
                             session: session.to_owned(),
                             turn: format!("history-{turn_num}"),
                         },
                         status: TurnStatus::Completed,
-                        items: vec![make_item(
-                            item_id,
-                            ItemKind::User,
-                            prefix(text, MAX_TEXT).into(),
-                        )],
+                        items: vec![item],
                     });
                     self.in_user_phase = true;
                     self.user_message_id = msg_id.map(str::to_owned);
@@ -225,6 +234,32 @@ impl LoadingSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loading_session_keeps_user_images() {
+        let mut loading = LoadingSession::new(1);
+        loading.record_update(
+            "s1",
+            &json!({
+                "sessionUpdate": "user_message_chunk",
+                "messageId": "u1",
+                "content": { "type": "image", "mimeType": "image/png", "data": "AQID" }
+            }),
+        );
+        loading.record_update(
+            "s1",
+            &json!({
+                "sessionUpdate": "user_message_chunk",
+                "messageId": "u1",
+                "content": { "type": "text", "text": "see screenshot" }
+            }),
+        );
+        let (turns, _deferred, _trimmed) = loading.finish();
+        assert_eq!(turns.len(), 1);
+        assert_eq!(turns[0].items.len(), 1);
+        assert_eq!(turns[0].items[0].text, "see screenshot");
+        assert_eq!(&*turns[0].items[0].images[0], &[1, 2, 3]);
+    }
 
     #[test]
     fn loading_session_keeps_latest_window_and_tracks_trimmed_turns() {

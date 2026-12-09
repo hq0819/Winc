@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
 use serde_json::{Value, json};
 
 use crate::*;
@@ -212,11 +213,16 @@ fn item(value: &Value) -> Option<Item> {
     let mut output = String::new();
     let mut files = Vec::new();
     let mut file_stats = Vec::new();
+    let mut images = Vec::new();
     let kind = match value["type"].as_str()? {
         "userMessage" => {
             for part in array(&value["content"]) {
                 if let Some(part) = part["text"].as_str() {
                     append(&mut text, part, MAX_MESSAGE);
+                } else if let Some(image) = image_part(part)
+                    && images.len() < MAX_IMAGES
+                {
+                    images.push(image);
                 }
             }
             ItemKind::User
@@ -301,7 +307,25 @@ fn item(value: &Value) -> Option<Item> {
         status: bounded(value["status"].as_str().unwrap_or_default(), 64),
         files,
         file_stats,
+        images,
     })
+}
+
+/// Decodes an inline base64 image part from a user message.
+fn image_part(part: &Value) -> Option<std::sync::Arc<[u8]>> {
+    if part["type"].as_str() != Some("image") {
+        return None;
+    }
+    let url = part["url"].as_str()?;
+    let data = url.strip_prefix("data:image/")?;
+    let (encoding, data) = data.split_once(";base64,")?;
+    if encoding.is_empty() || data.len() > MAX_IMAGE_BYTES.div_ceil(3) * 4 {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .ok()?;
+    (bytes.len() <= MAX_IMAGE_BYTES).then(|| bytes.into())
 }
 
 fn command_kind(actions: &Value, command: &str) -> ItemKind {
@@ -777,6 +801,7 @@ impl Protocol {
                     status: "completed".into(),
                     files: Vec::new(),
                     file_stats: Vec::new(),
+                    images: Vec::new(),
                 },
                 true,
             ),
@@ -808,6 +833,7 @@ impl Protocol {
                                 status: "failed".into(),
                                 files: Vec::new(),
                                 file_stats: Vec::new(),
+                                images: Vec::new(),
                             },
                             true,
                         ));
@@ -879,6 +905,7 @@ impl Protocol {
                         status: String::new(),
                         files: Vec::new(),
                         file_stats: Vec::new(),
+                        images: Vec::new(),
                     },
                     false,
                 )

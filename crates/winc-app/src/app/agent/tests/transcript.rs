@@ -40,6 +40,7 @@ fn sidebar_title_uses_the_first_message_until_the_session_is_named() {
         status: String::new(),
         files: Vec::new(),
         file_stats: Vec::new(),
+    images: Vec::new(),
     };
     panel.event(Event::Item(
         turn.clone(),
@@ -71,6 +72,7 @@ fn direct_reply_does_not_collapse_an_empty_process() {
             status: String::new(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         false,
     ));
@@ -392,6 +394,7 @@ fn agent_running_layout_keeps_stop_above_the_composer() {
                     }))
                     .into_iter()
                     .collect(),
+                images: Vec::new(),
             },
             done,
         ));
@@ -765,6 +768,7 @@ fn large_stream_burst_buffers_and_drains_smoothly_preserving_copy_and_reconcilia
                 status: "completed".into(),
                 files: Vec::new(),
                 file_stats: Vec::new(),
+            images: Vec::new(),
             },
             true,
         ),
@@ -1151,6 +1155,7 @@ fn smooth_follow_glides_toward_bottom_and_detaches_without_jump_on_scroll_up() {
                 status: "completed".into(),
                 files: Vec::new(),
                 file_stats: Vec::new(),
+            images: Vec::new(),
             },
             true,
         ),
@@ -1307,6 +1312,7 @@ fn lru_eviction_unloads_oldest_inactive_sessions_and_enforces_checkpoint_and_pan
                 status: String::new(),
                 files: Vec::new(),
                 file_stats: Vec::new(),
+            images: Vec::new(),
             },
             true,
         ));
@@ -1383,6 +1389,7 @@ fn lru_eviction_unloads_oldest_inactive_sessions_and_enforces_checkpoint_and_pan
                     status: String::new(),
                     files: Vec::new(),
                     file_stats: Vec::new(),
+                images: Vec::new(),
                 },
                 true,
             ));
@@ -1512,6 +1519,7 @@ fn plan_card_renders_structured_checklist_without_two_line_truncation() {
             status: String::new(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         false,
     ));
@@ -1563,6 +1571,7 @@ fn plan_card_renders_structured_checklist_without_two_line_truncation() {
             status: String::new(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         false,
     ));
@@ -1898,4 +1907,31 @@ fn background_agent_completion_marks_its_project_until_the_window_is_focused() {
     winc.settle_for_test();
     assert!(marked(&mut winc).is_empty());
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn user_message_keeps_and_previews_attached_images() {
+    let (mut app, turn) = test_panel(0);
+    let png = winc_editor::paste::encode_png(2, 2, &[255, 0, 0, 255].repeat(4)).unwrap();
+    app.agent.as_mut().unwrap().event(Event::Item(
+        turn,
+        Item {
+            id: "image".into(),
+            kind: ItemKind::User,
+            text: "look at this".into(),
+            output: String::new(),
+            status: String::new(),
+            files: Vec::new(),
+            file_stats: Vec::new(),
+            images: vec![png.into()],
+        },
+        true,
+    ));
+    paint(&mut app);
+    let card = &app.agent.as_ref().unwrap().current().unwrap().transcript.cards[0];
+    assert_eq!(card.item.images.len(), 1);
+    let preview = card.image_previews.as_ref().unwrap()[0].as_ref().unwrap();
+    assert_eq!((preview.width, preview.height), (2, 2));
+    // The card reserves space for the image tile above the text.
+    assert!(card.height > 116.0);
 }

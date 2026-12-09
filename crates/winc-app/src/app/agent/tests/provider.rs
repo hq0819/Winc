@@ -756,6 +756,7 @@ fn antigravity_discovers_and_opens_historical_sessions() {
                     status: String::new(),
                     files: Vec::new(),
                     file_stats: Vec::new(),
+                images: Vec::new(),
                 },
                 Item {
                     id: "a1".into(),
@@ -765,6 +766,7 @@ fn antigravity_discovers_and_opens_historical_sessions() {
                     status: String::new(),
                     files: Vec::new(),
                     file_stats: Vec::new(),
+                images: Vec::new(),
                 },
             ],
         }],
@@ -798,6 +800,7 @@ fn user_message_bubble_has_symmetric_vertical_padding() {
             status: String::new(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         true,
     ));
@@ -820,7 +823,7 @@ fn backend_picker_preserves_drafts_and_rejects_switching_during_a_turn() {
     let (mut app, turn) = test_panel(0);
     let panel = app.agent.as_mut().unwrap();
     panel.field.set_text("codex draft");
-    panel.show_tab(Tab::Backends);
+    panel.backends_open = true;
     paint(&mut app);
     let panel = app.agent.as_mut().unwrap();
     assert!(
@@ -875,7 +878,7 @@ fn backend_picker_switches_while_a_session_initializes() {
     let (mut app, _) = test_panel(0);
 
     let panel = app.agent.as_mut().unwrap();
-    panel.show_tab(Tab::Backends);
+    panel.backends_open = true;
     panel.opening = Some(Opening {
         request: 42,
         send: false,
@@ -909,6 +912,14 @@ fn backend_picker_switches_while_a_session_initializes() {
     let panel = app.agent.as_ref().unwrap();
     assert_eq!(panel.backend, Backend::Codex);
     assert_eq!(panel.opening.map(|opening| opening.request), Some(42));
+}
+
+#[test]
+fn backend_choice_is_saved_and_restored() {
+    let (mut app, _) = test_panel(0);
+    app.choose_agent_backend(Backend::Claude);
+    assert_eq!(app.state.agent_backend.as_deref(), Some("claude"));
+    assert_eq!(app.saved_agent_backend(), Backend::Claude);
 }
 
 #[test]
@@ -1260,6 +1271,7 @@ fn long_user_message_expands_and_collapses_without_truncating_copy() {
             status: String::new(),
             files: Vec::new(),
             file_stats: Vec::new(),
+        images: Vec::new(),
         },
         true,
     ));

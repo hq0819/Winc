@@ -27,7 +27,7 @@ struct RowBox<'a> {
     cause: LabelCause,
     /// 键盘焦点是否在改动列表上。
     focused: bool,
-    /// 是否在暂存区视图中：此时没有勾选框，行尾是暂存、取消暂存的按钮。
+    /// 是否在暂存区视图中：行尾是暂存、取消暂存的按钮，勾选框表示文件是否已暂存。
     staging: bool,
     /// 整个改动列表多缩进的层数（见 [`App::commit_base_level`]）。
     base: usize,
@@ -41,15 +41,12 @@ impl RowBox<'_> {
     }
 
     /// 返回第 `level` 层勾选框中心的横坐标：目录的箭头在勾选框左边。
-    fn check_x(&self, app: &App, level: usize) -> f32 {
-        self.arrow_x(level) + check_gap(app)
+    fn check_x(&self, level: usize) -> f32 {
+        self.arrow_x(level) + CHECK
     }
 
-    /// 在 `(x, cy)` 画勾选框；暂存区视图中不画。
+    /// 在 `(x, cy)` 画勾选框。勾选式中表示是否提交，暂存区视图中表示是否已暂存。
     fn checkbox(&self, app: &App, frame: &mut Frame<'_>, x: f32, cy: f32, state: Option<bool>) {
-        if self.staging {
-            return;
-        }
         let p = &*app.palette;
         let border = p.text_dim.alpha(0.55);
         let list = self.cx.list;
@@ -64,11 +61,9 @@ impl RowBox<'_> {
         );
     }
 
-    /// 记下勾选框的命中区域；暂存区视图中没有勾选框，不记录。
+    /// 记下勾选框的命中区域。
     fn check_hit(&self, hits: &mut Vec<(Rect, CommitTarget)>, rect: Rect, target: CommitTarget) {
-        if !self.staging {
-            hits.push((rect.intersect(self.cx.list), target));
-        }
+        hits.push((rect.intersect(self.cx.list), target));
     }
 
     /// 铺行的底色。名字伸出侧栏或 `wide` 为真时铺到侧栏边缘、右边是直角，与伸出去的那一段
@@ -171,7 +166,7 @@ fn draw_group_row(
     }
     let open = !app.git.commit.group_collapsed(group);
     chevron(app, frame, (r.arrow_x(0), cy), (i, open), p.text_dim, list);
-    let group_check = r.check_x(app, 0);
+    let group_check = r.check_x(0);
     let members = rows.group(group);
     let checks = app.git.commit.checks();
     let state = rows.members_state(members, checks, || {
@@ -269,7 +264,7 @@ fn draw_dir_row(
         && members
             .iter()
             .all(|&m| app.commit_dir_member_selected(rows, group, m, &status.entries[m]));
-    let icon_x = r.check_x(app, level) + ICON;
+    let icon_x = r.check_x(level) + ICON;
     let text_x = icon_x + icons::FOLDER_WIDTH + LABEL_GAP;
     let text_end = actions.map_or(text_clip.right(), |strip| {
         (strip.first.x - 4.0).min(text_clip.right())
@@ -303,7 +298,7 @@ fn draw_dir_row(
         p.text_dim,
         list,
     );
-    let dir_check = r.check_x(app, level);
+    let dir_check = r.check_x(level);
     let checks = app.git.commit.checks();
     let state = rows.members_state(members, checks, || {
         app.git.commit.members_state(status, members)
@@ -385,7 +380,7 @@ fn draw_file_row(
     let actions = (hovered && !wanted).then(|| actions_home(band, targets.len(), 0.0));
     // 文件没有箭头：勾选框和同一层目录的勾选框对齐；平铺时没有层级，和组标题的勾选框
     // 对齐。
-    let file_check = r.check_x(app, file_column(app, depth));
+    let file_check = r.check_x(file_column(app, depth));
     let name = entry
         .path
         .file_name()

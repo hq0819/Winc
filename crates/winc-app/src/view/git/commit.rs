@@ -1160,7 +1160,9 @@ struct RowText {
 /// 返回深 `depth` 层的文件行的勾选框在第几列缩进。
 ///
 /// 按目录排成树时比所在目录深一层，平铺时不缩进。
-/// 返回箭头到勾选框中心的距离（逻辑像素）：暂存区视图中没有勾选框，为 0。
+/// 返回箭头到勾选框中心的距离（逻辑像素）：其他仓库的标题行在暂存区视图中没有勾选框，为 0。
+///
+/// 当前仓库改动列表的勾选框在两种视图中都有，直接用 [`CHECK`]。
 fn check_gap(app: &App) -> f32 {
     if app.git.commit.staging() { 0.0 } else { CHECK }
 }
@@ -1181,7 +1183,7 @@ fn row_text(
     let base = app.commit_base_level();
     let offset = |level: usize| {
         let indent = (level + base) as f32 * INDENT;
-        ARROW + indent + check_gap(app) + ICON + icons::FOLDER_WIDTH + LABEL_GAP
+        ARROW + indent + CHECK + ICON + icons::FOLDER_WIDTH + LABEL_GAP
     };
     match rows.get(row)? {
         CommitRow::Group(_) => None,

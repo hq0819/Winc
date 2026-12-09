@@ -1034,6 +1034,13 @@ fn fork_capability_and_multi_image_prompt_encode_wire_requests() {
     assert_eq!(prompt.len(), 3);
     assert_eq!(prompt[1]["type"], "image");
     assert_eq!(prompt[2]["type"], "image");
+    // The live user message keeps the attached images so the transcript can
+    // show them again after the turn finishes.
+    let images = events.iter().find_map(|event| match event {
+        Event::Item(_, item, _) if item.kind == ItemKind::User => Some(item.images.clone()),
+        _ => None,
+    });
+    assert_eq!(images.map(|images| images.len()), Some(2));
 }
 
 #[test]

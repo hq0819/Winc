@@ -259,6 +259,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                 area
             };
             let mut paint = |frame: &mut Frame<'_>| {
+                let previews = card.image_previews.as_deref().unwrap_or_default();
                 let layout = card.layout.as_ref().expect("card laid out");
                 text.card = ordinal;
                 let block = Rect::new(
@@ -444,6 +445,19 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                 .intersect(area);
                 match &layout.body {
                     Body::Lines(lines) => {
+                        let text_top = row_top + layout.user_images;
+                        if layout.user_image_count > 0 {
+                            draw_user_images(
+                                app,
+                                actions.frame,
+                                previews,
+                                block.x + card_pad_x(card.item.kind),
+                                row_top,
+                                layout.user_image_tile,
+                                layout.user_image_count,
+                                clip,
+                            );
+                        }
                         if layout.user_overflow {
                             let label = if card.expanded {
                                 t!("agent-collapse-user-message")
@@ -455,7 +469,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                                 .min((block.w - 2.0 * padding).max(0.0));
                             let row = Rect::new(
                                 block.right() - padding - width,
-                                row_top + lines.len() as f32 * ROW,
+                                text_top + lines.len() as f32 * ROW,
                                 width,
                                 ROW,
                             );
@@ -468,7 +482,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                             );
                         }
                         let x = block.x + card_pad_x(card.item.kind);
-                        let first = ((clip.y - row_top) / ROW).floor().max(0.0) as usize;
+                        let first = ((clip.y - text_top) / ROW).floor().max(0.0) as usize;
                         let total_chars: usize =
                             lines.iter().map(|line| line.text.chars().count()).sum();
                         let fade = stream_fade(app, card, total_chars);
@@ -478,7 +492,7 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                             .map(|line| line.text.chars().count())
                             .sum();
                         for (section, line) in lines.iter().enumerate().skip(first) {
-                            let y = row_top + section as f32 * ROW;
+                            let y = text_top + section as f32 * ROW;
                             if y >= clip.bottom() {
                                 break;
                             }
@@ -673,6 +687,43 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
     panel.hits = hits;
     panel.text_hits = text.hits;
     panel.table_hits = text.table_hits;
+}
+
+/// Draws the square image strip above a user message, fitting each image inside its tile.
+#[allow(clippy::too_many_arguments)]
+fn draw_user_images(
+    app: &App,
+    frame: &mut Frame<'_>,
+    previews: &[Option<winc_preview::image::Pixels>],
+    x: f32,
+    y: f32,
+    tile: f32,
+    count: usize,
+    clip: Rect,
+) {
+    let p = &*app.palette;
+    let mut left = x;
+    for preview in previews.iter().flatten().take(count) {
+        let slot = Rect::new(left, y, tile, tile);
+        surface(frame, slot, p.editor_bg, p.border.alpha(0.5), RADIUS_ROW, clip);
+        let scale = tile / preview.width.max(preview.height).max(1) as f32;
+        let width = preview.width as f32 * scale;
+        let height = preview.height as f32 * scale;
+        let fit = Rect::new(
+            slot.x + (slot.w - width) / 2.0,
+            slot.y + (slot.h - height) / 2.0,
+            width,
+            height,
+        );
+        frame.pixels_scaled(
+            fit,
+            preview.width,
+            preview.height,
+            &preview.rgba,
+            slot.intersect(clip),
+        );
+        left += tile + USER_IMAGE_GAP;
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
