@@ -181,7 +181,7 @@ impl Panel {
 
 impl App {
     pub(crate) fn agent_pet_enabled(&self) -> bool {
-        self.config.agent_show_pet.unwrap_or(true)
+        self.config.agent_show_pet.unwrap_or(false)
     }
 
     pub(in crate::app) fn drag_agent_pet(&mut self, x: f32, y: f32, grab: (f32, f32)) {

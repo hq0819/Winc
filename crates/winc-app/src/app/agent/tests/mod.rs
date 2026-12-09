@@ -250,6 +250,7 @@ fn diff_questions_keep_editor_focus_and_run_in_an_independent_fifo() {
 #[test]
 fn pet_anchors_to_composer_and_keeps_its_drag_position_when_reopened() {
     let (mut app, turn) = test_panel(0);
+    app.config.agent_show_pet = Some(true);
     app.agent.as_mut().unwrap().field.set_text("draft");
     paint(&mut app);
     let bounds = app.agent_rects().body;
@@ -320,6 +321,7 @@ fn double_clicking_the_pet_opens_and_closes_the_plan_side_chat() {
     use winit::event::MouseButton;
 
     let (mut app, _) = test_panel(0);
+    app.config.agent_show_pet = Some(true);
     paint(&mut app);
     let click_pet = |app: &mut App| {
         let pet = app.agent_pet.rect;

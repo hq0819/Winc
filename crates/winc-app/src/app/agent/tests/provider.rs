@@ -948,6 +948,98 @@ fn queued_acknowledgement_preserves_the_current_draft() {
 }
 
 #[test]
+fn send_now_steers_the_queued_message_on_codex() {
+    let (mut app, turn) = test_panel(0);
+    let (provider, commands, _) = RecordingProvider::new();
+    {
+        let panel = app.agent.as_mut().unwrap();
+        panel.standalone = true;
+        panel.provider = Some(Box::new(provider));
+        panel.backend = Backend::Codex;
+        panel.connection = Connection::Ready;
+        panel.event(Event::TurnStarted(None, turn.clone()));
+        panel.field.set_text("guide the turn");
+        panel.enqueue();
+        assert_eq!(panel.current().unwrap().queue.len(), 1);
+    }
+    app.agent_send_now();
+    assert!(
+        commands.borrow().iter().any(|(_, command)| matches!(
+            command,
+            Command::Steer { turn: key, text, .. }
+                if key == &turn && text == "guide the turn"
+        )),
+        "Ctrl+Enter should steer the queued message"
+    );
+    assert!(
+        app.agent
+            .as_ref()
+            .unwrap()
+            .current()
+            .unwrap()
+            .queue
+            .is_empty()
+    );
+}
+
+#[test]
+fn send_now_interrupts_then_sends_on_steerless_backends() {
+    let (mut app, turn) = test_panel(0);
+    let (provider, commands, _) = RecordingProvider::new();
+    {
+        let panel = app.agent.as_mut().unwrap();
+        panel.standalone = true;
+        panel.provider = Some(Box::new(provider));
+        panel.backend = Backend::Claude;
+        panel.connection = Connection::Ready;
+        panel.event(Event::TurnStarted(None, turn.clone()));
+        panel.field.set_text("send me next");
+        panel.enqueue();
+    }
+    app.agent_send_now();
+    assert!(
+        commands
+            .borrow()
+            .iter()
+            .any(|(_, command)| matches!(command, Command::Stop(key) if key == &turn)),
+        "Ctrl+Enter should interrupt the running turn"
+    );
+    assert!(
+        app.agent
+            .as_ref()
+            .unwrap()
+            .current()
+            .unwrap()
+            .send_after_stop
+    );
+    assert_eq!(
+        app.agent.as_ref().unwrap().current().unwrap().queue.len(),
+        1
+    );
+
+    // The queued message is sent as soon as the interrupted turn ends.
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::TurnEnded(turn, TurnStatus::Interrupted));
+    app.poll_agent();
+    assert!(
+        commands.borrow().iter().any(|(_, command)| matches!(
+            command,
+            Command::Send { session, text, .. }
+                if session == "sample" && text == "send me next"
+        )),
+        "the queued message should be sent after the interruption"
+    );
+    assert!(
+        !app.agent
+            .as_ref()
+            .unwrap()
+            .current()
+            .unwrap()
+            .send_after_stop
+    );
+}
+
+#[test]
 fn composer_permission_menu_selects_a_mode() {
     let (mut app, _) = test_panel(0);
     let click = |app: &mut App, matches_hit: fn(&Hit) -> bool| {

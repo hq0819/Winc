@@ -90,6 +90,8 @@ pub(crate) struct Conversation {
     pub(crate) pending_restore: PendingRestore,
     pub(crate) last_used: u64,
     pub(crate) history_trimmed: Option<(usize, usize)>,
+    /// Ctrl+Enter 打断了当前回合：回合结束后立即发送队首消息。
+    pub(crate) send_after_stop: bool,
 }
 
 impl Conversation {
@@ -150,6 +152,7 @@ impl Conversation {
             pending_restore: PendingRestore::default(),
             last_used: 0,
             history_trimmed: None,
+            send_after_stop: false,
         }
     }
 

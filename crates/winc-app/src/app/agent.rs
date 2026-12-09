@@ -801,8 +801,14 @@ impl App {
                     && !session.queue.is_empty()
                     && session.editing.is_none()
                     && session.running.is_none()
-                    && session.status == Some(TurnStatus::Completed)
+                    && (session.status == Some(TurnStatus::Completed)
+                        || session.send_after_stop
+                            && matches!(
+                                session.status,
+                                Some(TurnStatus::Interrupted | TurnStatus::Failed)
+                            ))
                 {
+                    session.send_after_stop = false;
                     ready_to_dequeue.push(id.clone());
                 }
             }
@@ -899,18 +905,29 @@ impl App {
             panel.ingest_event(event, smooth);
         }
         panel.poll_follow_up();
+        let follow_up = panel.follow_up.clone();
         let queued_sessions: Vec<_> = panel
             .conversations
-            .iter()
-            .filter(|(id, session)| {
-                panel.follow_up.as_ref() != Some(*id)
-                    && !session.queue.is_empty()
-                    && session.editing.is_none()
+            .iter_mut()
+            .filter_map(|(id, session)| {
+                let idle = session.editing.is_none()
                     && session.running.is_none()
-                    && !session.transcript.has_stream_pending()
-                    && session.status == Some(TurnStatus::Completed)
+                    && !session.transcript.has_stream_pending();
+                let finished_normally = session.status == Some(TurnStatus::Completed);
+                let stopped_to_send = session.send_after_stop
+                    && matches!(
+                        session.status,
+                        Some(TurnStatus::Interrupted | TurnStatus::Failed)
+                    );
+                if idle {
+                    session.send_after_stop = false;
+                }
+                (idle
+                    && follow_up.as_ref() != Some(id)
+                    && !session.queue.is_empty()
+                    && (finished_normally || stopped_to_send))
+                    .then(|| id.clone())
             })
-            .map(|(id, _)| id.clone())
             .collect();
         for id in queued_sessions {
             panel.send_queued(&id, 0, false);
@@ -1057,6 +1074,47 @@ impl App {
         if prompt_opened {
             self.refresh_agent_worktrees();
         }
+    }
+
+    /// Ctrl+Enter：回合正在运行时立刻发送队首消息。支持 steer 的后端直接把消息插入当前
+    /// 回合；其余后端先打断当前回合，等它结束后自动发送。
+    pub(super) fn agent_send_now(&mut self) {
+        if !self.ime.field_preedit.is_empty() || !self.agent_project_matches() {
+            return;
+        }
+        if !self.agent.as_ref().is_some_and(|panel| panel.can_stop()) {
+            self.agent_send();
+            return;
+        }
+        let Some(panel) = &mut self.agent else {
+            return;
+        };
+        if panel
+            .current()
+            .is_none_or(|session| session.queue.is_empty())
+        {
+            if !panel.can_send() {
+                return;
+            }
+            panel.enqueue();
+        }
+        let Some(session_id) = panel.selected.clone() else {
+            return;
+        };
+        if panel.supports_steer() {
+            panel.send_queued(&session_id, 0, true);
+        } else {
+            panel.stop();
+            if panel
+                .current()
+                .is_some_and(|session| session.stop_request.is_some())
+                && let Some(session) = panel.current_mut()
+            {
+                session.send_after_stop = true;
+            }
+        }
+        self.persist_agent_preferences();
+        self.request_redraw();
     }
 
     fn try_dispatch_agent_slash(&mut self) -> bool {
@@ -1420,7 +1478,7 @@ impl App {
             self.request_redraw();
             return true;
         }
-        if self.config.agent_show_pet.unwrap_or(true)
+        if self.config.agent_show_pet.unwrap_or(false)
             && self.agent_pet.rect.contains(x, y)
             && !panel
                 .hits

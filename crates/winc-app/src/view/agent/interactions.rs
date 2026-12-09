@@ -112,20 +112,8 @@ pub(super) fn draw_elicitation(
     };
     let p = app.palette.clone();
     let head = Rect::new(area.x, area.y, area.w, TAB_HEIGHT);
-    // 问题、选项在上，决定按钮钉在底部：读完之后视线自然落到「提交」。
-    let action_row = Rect::new(
-        area.x,
-        (area.bottom() - BUTTON_SMALL).max(head.bottom()),
-        area.w,
-        BUTTON_SMALL,
-    );
     let top = head.bottom() + SIDEBAR_LIST_GAP;
-    let viewport = Rect::new(
-        area.x,
-        top,
-        area.w,
-        (action_row.y - SIDEBAR_LIST_GAP - top).max(0.0),
-    );
+    let viewport = Rect::new(area.x, top, area.w, (area.bottom() - top).max(0.0));
     ui_text(
         frame,
         app,
@@ -134,45 +122,6 @@ pub(super) fn draw_elicitation(
         t!("agent-question-title"),
         p.accent,
         head,
-    );
-    let specs = [
-        (t!("agent-question-cancel"), Hit::ElicitCancel, false, true),
-        (
-            t!("agent-question-decline"),
-            Hit::ElicitDecline,
-            false,
-            true,
-        ),
-        (
-            t!("agent-question-submit"),
-            Hit::ElicitSubmit,
-            true,
-            can_submit,
-        ),
-    ];
-    let widths: Vec<f32> = specs
-        .iter()
-        .map(|(label, ..)| button_width(app, frame, label).clamp(64.0, 110.0))
-        .collect();
-    {
-        let mut actions = Actions {
-            app,
-            frame,
-            hits: &mut panel.hits,
-        };
-        let total = widths.iter().sum::<f32>() + BUTTON_GAP * (specs.len() - 1) as f32;
-        let mut x = (action_row.right() - total).max(action_row.x);
-        for ((label, hit, emphasized, enabled), width) in specs.into_iter().zip(widths) {
-            let button = Rect::new(x, action_row.y, width, action_row.h);
-            actions.button(button, label, hit, emphasized, enabled);
-            x += width + BUTTON_GAP;
-        }
-    }
-    frame.rect_clipped(
-        Rect::new(area.x, action_row.y - SIDEBAR_LIST_GAP, area.w, 1.0),
-        0.0,
-        p.border.alpha(0.5),
-        area,
     );
     panel.viewport = viewport;
     if viewport.h <= 0.0 || viewport.w <= 0.0 {
@@ -483,6 +432,52 @@ pub(super) fn draw_elicitation(
                 }
             }
             y += SIDEBAR_GAP;
+        }
+    }
+
+    // 问题、选项、自定义输入之后才是决定按钮，按阅读顺序排列并右对齐。
+    let separator = Rect::new(viewport.x, y + 2.0, width, 1.0);
+    if separator.y >= viewport.y && separator.y < viewport.bottom() {
+        frame.rect_clipped(separator, 0.0, p.border.alpha(0.5), viewport);
+    }
+    let action_row = Rect::new(
+        viewport.x,
+        separator.bottom() + SIDEBAR_LIST_GAP,
+        width,
+        BUTTON_SMALL,
+    );
+    y = action_row.bottom() + SIDEBAR_GAP;
+    let specs = [
+        (t!("agent-question-cancel"), Hit::ElicitCancel, false, true),
+        (
+            t!("agent-question-decline"),
+            Hit::ElicitDecline,
+            false,
+            true,
+        ),
+        (
+            t!("agent-question-submit"),
+            Hit::ElicitSubmit,
+            true,
+            can_submit,
+        ),
+    ];
+    let widths: Vec<f32> = specs
+        .iter()
+        .map(|(label, ..)| button_width(app, frame, label).clamp(64.0, 110.0))
+        .collect();
+    if action_row.y >= viewport.y && action_row.bottom() <= viewport.bottom() {
+        let mut actions = Actions {
+            app,
+            frame,
+            hits: &mut hits,
+        };
+        let total = widths.iter().sum::<f32>() + BUTTON_GAP * (specs.len() - 1) as f32;
+        let mut x = (action_row.right() - total).max(action_row.x);
+        for ((label, hit, emphasized, enabled), width) in specs.into_iter().zip(widths) {
+            let button = Rect::new(x, action_row.y, width, action_row.h);
+            actions.button(button, label, hit, emphasized, enabled);
+            x += width + BUTTON_GAP;
         }
     }
 

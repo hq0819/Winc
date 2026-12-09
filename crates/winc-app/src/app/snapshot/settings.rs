@@ -333,10 +333,10 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
     // 先回到模块页的宠物开关，再验证用户消息预览行数。
     app.settings_move(false);
     assert_eq!(app.settings.selected, Setting::AgentShowPet);
-    assert!(app.switch_on(Setting::AgentShowPet));
-    app.settings_toggle(Setting::AgentShowPet);
-    assert_eq!(app.config.agent_show_pet, Some(false));
     assert!(!app.switch_on(Setting::AgentShowPet));
+    app.settings_toggle(Setting::AgentShowPet);
+    assert_eq!(app.config.agent_show_pet, Some(true));
+    assert!(app.switch_on(Setting::AgentShowPet));
     app.settings_move(false);
     assert_eq!(app.settings.selected, Setting::AgentUserMessagePreviewLines);
     assert_eq!(app.config.agent_user_message_preview_lines(), 5);

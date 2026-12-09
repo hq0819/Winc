@@ -75,6 +75,8 @@ impl App {
                 self.request_redraw();
             } else if self.pointer.modifiers.shift_key() {
                 self.edit_field(|field| field.insert("\n"));
+            } else if cmd {
+                self.agent_send_now();
             } else {
                 self.agent_send();
             }
