@@ -7,29 +7,34 @@
 #![allow(unsafe_code)]
 
 use std::ffi::c_void;
+use std::os::windows::ffi::OsStrExt;
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreateSolidBrush,
     DEFAULT_CHARSET, DEFAULT_PITCH, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_WORDBREAK,
-    DeleteObject, DrawTextW, EndPaint, FF_DONTCARE, FillRect, FrameRect, HBRUSH, HFONT,
-    OUT_DEFAULT_PRECIS, PAINTSTRUCT, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    DeleteObject, DrawTextW, Ellipse, EndPaint, FF_DONTCARE, FillRect, FrameRect, GetStockObject,
+    HBRUSH, HFONT, NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, SelectObject, SetBkMode,
+    SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::Shell::ExtractIconExW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AW_BLEND, AnimateWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, IDC_ARROW, IDC_HAND, KillTimer,
-    LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA,
-    SW_SHOWNOACTIVATE, SetCursor, SetTimer, SetWindowLongPtrW, ShowWindow, SystemParametersInfoW,
-    TranslateMessage, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_LBUTTONUP, WM_PAINT, WM_SETCURSOR,
-    WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    AW_BLEND, AnimateWindow, CreateWindowExW, DI_NORMAL, DefWindowProcW, DestroyIcon,
+    DestroyWindow, DispatchMessageW, DrawIconEx, GWLP_USERDATA, GetClientRect, GetMessageW,
+    GetWindowLongPtrW, HICON, IDC_ARROW, IDC_HAND, KillTimer, LoadCursorW, MSG, PostMessageW,
+    PostQuitMessage, RegisterClassW, SPI_GETWORKAREA, SW_SHOWNOACTIVATE, SetCursor, SetTimer,
+    SetWindowLongPtrW, ShowWindow, SystemParametersInfoW, TranslateMessage, WM_CLOSE, WM_DESTROY,
+    WM_ERASEBKGND, WM_LBUTTONUP, WM_PAINT, WM_SETCURSOR, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::app::UserEvent;
@@ -40,13 +45,14 @@ use crate::winc::WindowProxy;
 const VISIBLE: Duration = Duration::from_secs(6);
 /// 通知窗口的逻辑尺寸。
 const WIDTH: f32 = 360.0;
-const HEIGHT: f32 = 92.0;
+const HEIGHT: f32 = 84.0;
 /// 距工作区边缘的间距（逻辑像素）。
 const MARGIN: f32 = 16.0;
 /// 卡片内边距（逻辑像素）。
 const PAD: f32 = 14.0;
-/// 左侧强调条的宽度（逻辑像素）。
-const ACCENT: f32 = 4.0;
+/// 左侧应用图标的尺寸和与文字的间距（逻辑像素）。
+const ICON: f32 = 18.0;
+const ICON_GAP: f32 = 10.0;
 
 /// 通知卡片的颜色，取自当前主题。
 #[derive(Clone, Copy)]
@@ -86,6 +92,7 @@ struct State {
     background: HBRUSH,
     border: HBRUSH,
     accent: HBRUSH,
+    icon: HICON,
     title_color: COLORREF,
     body_color: COLORREF,
 }
@@ -172,6 +179,7 @@ fn run(
         background,
         border,
         accent,
+        icon: load_icon(),
         title_color: colorref(style.title),
         body_color: colorref(style.body),
     });
@@ -200,6 +208,9 @@ fn run(
             DeleteObject(background as _);
             DeleteObject(border as _);
             DeleteObject(accent as _);
+            if !state.icon.is_null() {
+                DestroyIcon(state.icon);
+            }
         }
         return;
     }
@@ -212,14 +223,21 @@ fn run(
         unsafe { PostMessageW(previous as HWND, WM_CLOSE, 0, 0) };
     }
 
-    // 圆角与淡入；旧系统上失败时保持直角。
+    // 圆角与淡入；旧系统上失败时保持直角。去掉 DWM 默认的强调色边框。
     let rounded = DWMWCP_ROUND;
+    let no_border = DWMWA_COLOR_NONE;
     unsafe {
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_WINDOW_CORNER_PREFERENCE as u32,
             (&raw const rounded).cast::<c_void>(),
             std::mem::size_of::<i32>() as u32,
+        );
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            (&raw const no_border).cast::<c_void>(),
+            std::mem::size_of::<u32>() as u32,
         );
         AnimateWindow(hwnd, 160, AW_BLEND);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -239,6 +257,29 @@ fn run(
 fn dpi() -> u32 {
     // SAFETY: 没有参数；只读取系统 DPI。
     unsafe { GetDpiForSystem() }.max(96)
+}
+
+/// 从本程序的可执行文件取应用图标；取不到时返回空，绘制时退回主题色圆点。
+fn load_icon() -> HICON {
+    let Ok(exe) = std::env::current_exe() else {
+        return null_mut();
+    };
+    let path: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
+    let mut large: HICON = null_mut();
+    let mut small: HICON = null_mut();
+    // SAFETY: 路径以 NUL 结尾；返回的图标由调用方负责释放。
+    let count = unsafe { ExtractIconExW(path.as_ptr(), 0, &mut large, &mut small, 1) };
+    if count == 0 {
+        return null_mut();
+    }
+    if large.is_null() {
+        return small;
+    }
+    if !small.is_null() {
+        // SAFETY: `small` 是本函数刚取得的图标；只保留大图标，绘制时缩放。
+        unsafe { DestroyIcon(small) };
+    }
+    large
 }
 
 /// 工作区右上角的位置（物理像素）。
@@ -318,6 +359,9 @@ unsafe extern "system" fn wndproc(
                     DeleteObject(state.background as _);
                     DeleteObject(state.border as _);
                     DeleteObject(state.accent as _);
+                    if !state.icon.is_null() {
+                        DestroyIcon(state.icon);
+                    }
                     SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
                 }
                 drop(state);
@@ -352,23 +396,43 @@ unsafe fn paint(hwnd: HWND) {
     // SAFETY: 画刷、字体和 DC 都在本次绘制期间有效。
     unsafe {
         FillRect(hdc, &client, state.background);
-        let strip = RECT {
-            left: client.left,
-            top: client.top,
-            right: (ACCENT * scale).round() as i32,
-            bottom: client.bottom,
-        };
-        FillRect(hdc, &strip, state.accent);
         FrameRect(hdc, &client, state.border);
         SetBkMode(hdc, TRANSPARENT as i32);
     }
     let pad = (PAD * scale).round() as i32;
-    let left = (ACCENT * scale).round() as i32 + pad;
+    let icon_size = (ICON * scale).round() as i32;
+    let title_top = pad;
+    let title_height = (20.0 * scale).round() as i32;
+    let title_bottom = pad + title_height;
+    let icon_top = pad + (title_height - icon_size).max(0) / 2;
+    unsafe {
+        if !state.icon.is_null() {
+            DrawIconEx(
+                hdc,
+                pad,
+                icon_top,
+                state.icon,
+                icon_size,
+                icon_size,
+                0,
+                null_mut(),
+                DI_NORMAL,
+            );
+        } else {
+            // 取不到应用图标时用主题色圆点占位。
+            let dot = (8.0 * scale).round() as i32;
+            let dot_x = pad + (icon_size - dot).max(0) / 2;
+            let dot_y = icon_top + (icon_size - dot).max(0) / 2;
+            SelectObject(hdc, GetStockObject(NULL_PEN));
+            SelectObject(hdc, state.accent);
+            Ellipse(hdc, dot_x, dot_y, dot_x + dot, dot_y + dot);
+        }
+    }
+    let left = pad + icon_size + (ICON_GAP * scale).round() as i32;
     let right = client.right - pad;
-    let title_bottom = pad + (20.0 * scale).round() as i32;
     let mut title_rect = RECT {
         left,
-        top: pad,
+        top: title_top,
         right,
         bottom: title_bottom,
     };
