@@ -1830,7 +1830,6 @@ fn opencode_usage_is_remembered_and_restored_when_the_session_is_reopened() {
     panel.provider = Some(Box::new(provider));
     events.borrow_mut().extend([
         Event::Tokens(turn.clone(), 311_887, 82_938, Some(475_000)),
-        Event::SessionCost(turn.session.clone(), 0.42, "USD".into()),
         Event::TurnEnded(turn.clone(), TurnStatus::Completed),
     ]);
     app.poll_agent();
@@ -1843,20 +1842,17 @@ fn opencode_usage_is_remembered_and_restored_when_the_session_is_reopened() {
     assert_eq!(usage.total, 311_887);
     assert_eq!(usage.last, 82_938);
     assert_eq!(usage.window, Some(475_000));
-    assert_eq!(usage.cost, Some((0.42, "USD".into())));
 
     // 模拟重新打开历史会话：内存里没有用量，由 state 恢复。
     {
         let panel = app.agent.as_mut().unwrap();
         let conversation = panel.conversations.get_mut("sample").unwrap();
         conversation.tokens = (0, 0, None);
-        conversation.cost = None;
     }
     app.poll_agent();
     let panel = app.agent.as_ref().unwrap();
     let conversation = panel.conversations.get("sample").unwrap();
     assert_eq!(conversation.tokens, (311_887, 82_938, Some(475_000)));
-    assert_eq!(conversation.cost, Some((0.42, "USD".into())));
     let (_, fraction) = panel.token_summary().unwrap();
     assert_eq!(fraction, Some(82_938.0 / 475_000.0));
 }

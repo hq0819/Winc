@@ -586,16 +586,6 @@ impl<'a> AcpClient<'a> {
                     );
                     usage_events.push(Event::Tokens(key, used, used, Some(size)));
                 }
-                if let (Some(amount), Some(currency)) = (
-                    update["cost"]["amount"].as_f64(),
-                    update["cost"]["currency"].as_str(),
-                ) {
-                    usage_events.push(Event::SessionCost(
-                        session.into(),
-                        amount,
-                        prefix(currency, 32).into(),
-                    ));
-                }
                 self.defer_or_emit(session, usage_events, events);
                 return;
             }

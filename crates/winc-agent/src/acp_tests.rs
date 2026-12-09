@@ -313,8 +313,7 @@ fn session_config_options_tier_and_idle_usage_update() {
     client
         .receive(
             json!({"method":"session/update","params":{"sessionId":"s1","update":{
-                "sessionUpdate":"usage_update","used":0,"size":1048576,
-                "cost":{"amount":0.12,"currency":"USD"}
+                "sessionUpdate":"usage_update","used":0,"size":1048576
             }}}),
             &mut events,
         )
@@ -324,7 +323,6 @@ fn session_config_options_tier_and_idle_usage_update() {
             .iter()
             .any(|e| matches!(e, Event::Tokens(k, 0, 0, Some(1048576)) if k.session == "s1"))
     );
-    assert!(events.iter().any(|e| matches!(e, Event::SessionCost(s, a, c) if s == "s1" && (*a - 0.12).abs() < 1e-6 && c == "USD")));
 
     // Switching mode & model issues session/set_config_option.
     client

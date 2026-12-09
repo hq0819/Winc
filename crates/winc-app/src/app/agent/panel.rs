@@ -86,7 +86,6 @@ pub(crate) struct Conversation {
     pub(crate) modes: Vec<ModeOption>,
     pub(crate) mode: Option<String>,
     pub(crate) commands: Vec<SlashCommand>,
-    pub(crate) cost: Option<(f64, String)>,
     pub(crate) pending_restore: PendingRestore,
     pub(crate) last_used: u64,
     pub(crate) history_trimmed: Option<(usize, usize)>,
@@ -148,7 +147,6 @@ impl Conversation {
             modes: Vec::new(),
             mode: None,
             commands: Vec::new(),
-            cost: None,
             pending_restore: PendingRestore::default(),
             last_used: 0,
             history_trimmed: None,
@@ -922,15 +920,6 @@ impl Panel {
             ));
         }
         entries
-    }
-
-    pub(crate) fn cost_summary(&self) -> Option<String> {
-        let (amount, currency) = self.current()?.cost.as_ref()?;
-        if currency.eq_ignore_ascii_case("USD") {
-            Some(format!("${amount:.2}"))
-        } else {
-            Some(format!("{amount:.2} {currency}"))
-        }
     }
 
     pub(crate) fn elicitation(&self) -> Option<&ElicitationDraft> {

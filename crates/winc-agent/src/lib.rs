@@ -652,8 +652,6 @@ pub enum Event {
     Tokens(TurnKey, u64, u64, Option<u64>),
     /// Account plan or tier label reported by the provider.
     AccountTier(Option<String>),
-    /// Cumulative session cost reported by the provider.
-    SessionCost(String, f64, String),
     /// Session-scoped execution/permission modes and active mode ID.
     SessionModes(String, Vec<ModeOption>, Option<String>),
     /// Session-scoped slash commands and skills advertised by the provider.

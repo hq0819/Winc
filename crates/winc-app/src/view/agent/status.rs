@@ -133,9 +133,6 @@ pub(super) fn draw_session_usage(
         };
         quotas.push((text, color));
     }
-    if let Some(cost) = panel.cost_summary() {
-        quotas.push((cost, p.text_muted));
-    }
     if let Some(tier) = tier {
         quotas.push((tier.to_owned(), p.text_muted));
     }

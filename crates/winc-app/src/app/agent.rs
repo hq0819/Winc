@@ -998,7 +998,7 @@ impl App {
         }
     }
 
-    /// 记下一个会话这一轮结束时的 token 用量和费用，供重新打开会话时恢复状态栏。
+    /// 记下一个会话这一轮结束时的 token 用量，供重新打开会话时恢复状态栏。
     ///
     /// ACP 后端（如 OpenCode）在恢复历史会话时不会重发 `usage_update`，只能由 Winc 自己记住。
     fn remember_agent_usage(&mut self, session: &str) {
@@ -1013,7 +1013,6 @@ impl App {
             total: conversation.tokens.0,
             last: conversation.tokens.1,
             window: conversation.tokens.2,
-            cost: conversation.cost.clone(),
             updated: 0,
         };
         if report.is_empty()
@@ -1052,9 +1051,8 @@ impl App {
         let Some(conversation) = panel.conversations.get_mut(&session) else {
             return;
         };
-        if conversation.tokens == (0, 0, None) && conversation.cost.is_none() {
+        if conversation.tokens == (0, 0, None) {
             conversation.tokens = (usage.total, usage.last, usage.window);
-            conversation.cost = usage.cost;
         }
     }
 

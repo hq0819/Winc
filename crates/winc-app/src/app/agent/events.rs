@@ -345,11 +345,6 @@ impl Panel {
             Event::Models(id, models, next) => self.models_received(id, models, next),
             Event::Skills(id, skills) => self.skills_received(id, skills),
             Event::AccountTier(tier) => self.account_tier = tier,
-            Event::SessionCost(session, amount, currency) => {
-                if let Some(conv) = self.conversations.get_mut(&session) {
-                    conv.cost = Some((amount, currency));
-                }
-            }
             Event::SessionModes(session, modes, current) => {
                 let mut apply_mode = None;
                 let mut trigger_deferred_send = false;

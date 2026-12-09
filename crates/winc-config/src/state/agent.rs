@@ -32,7 +32,7 @@ impl AgentPreferences {
     }
 }
 
-/// 上次看到的 Agent 会话 token 用量和费用。
+/// 上次看到的 Agent 会话 token 用量。
 ///
 /// 用于在重新打开会话时恢复状态栏：ACP 后端（如 OpenCode）在恢复历史会话时不会重发
 /// `usage_update`，只能由 Winc 自己记住上一轮结束时的数值。
@@ -44,24 +44,19 @@ pub struct AgentUsage {
     pub last: u64,
     /// 上下文窗口大小。
     pub window: Option<u64>,
-    /// 会话累计费用及币种。
-    pub cost: Option<(f64, String)>,
     /// 最近一次更新的 Unix 秒数；超过条目上限时先丢掉最旧的。
     pub updated: u64,
 }
 
 impl AgentUsage {
-    /// 没有可显示的内容：没有 token，也没有费用。
+    /// 没有可显示的内容：没有 token。
     pub fn is_empty(&self) -> bool {
-        self.total == 0 && self.last == 0 && self.window.is_none() && self.cost.is_none()
+        self.total == 0 && self.last == 0 && self.window.is_none()
     }
 
     /// 两份用量是否相同（忽略更新时间）。
     pub fn same_report(&self, other: &Self) -> bool {
-        self.total == other.total
-            && self.last == other.last
-            && self.window == other.window
-            && self.cost == other.cost
+        self.total == other.total && self.last == other.last && self.window == other.window
     }
 }
 
@@ -148,18 +143,11 @@ pub(super) fn read_agent_usage(root: &BTreeMap<String, Json>) -> BTreeMap<String
             let total = number(obj, "total").unwrap_or_default();
             let last = number(obj, "last").unwrap_or(total);
             let window = number(obj, "window");
-            let cost = obj.get("cost").and_then(Json::as_object).and_then(|cost| {
-                let amount = cost.get("amount").and_then(Json::as_number)?;
-                let currency = cost.get("currency").and_then(Json::as_str)?.trim();
-                (amount.is_finite() && amount >= 0.0 && !currency.is_empty())
-                    .then(|| (amount, currency.to_owned()))
-            });
             let updated = number(obj, "updated").unwrap_or_default();
             let usage = AgentUsage {
                 total,
                 last,
                 window,
-                cost,
                 updated,
             };
             (!usage.is_empty()).then(|| (session.clone(), usage))
@@ -182,15 +170,6 @@ pub(super) fn write_agent_usage(
             ];
             if let Some(window) = usage.window {
                 items.push(("window", Json::Number(window as f64)));
-            }
-            if let Some((amount, currency)) = &usage.cost {
-                items.push((
-                    "cost",
-                    Json::object([
-                        ("amount", Json::Number(*amount)),
-                        ("currency", Json::String(currency.clone())),
-                    ]),
-                ));
             }
             if usage.updated > 0 {
                 items.push(("updated", Json::Number(usage.updated as f64)));
@@ -334,7 +313,6 @@ mod tests {
                         total: 31_709,
                         last: 31_709,
                         window: Some(1_048_576),
-                        cost: Some((0.42, "USD".into())),
                         updated: 1_700_000_000,
                     },
                 ),
@@ -344,7 +322,6 @@ mod tests {
                         total: 120_000,
                         last: 30_000,
                         window: None,
-                        cost: None,
                         updated: 1_700_000_001,
                     },
                 ),
@@ -354,7 +331,6 @@ mod tests {
                         total: 0,
                         last: 0,
                         window: None,
-                        cost: None,
                         updated: 1,
                     },
                 ),
@@ -370,22 +346,20 @@ mod tests {
                 total: 31_709,
                 last: 31_709,
                 window: Some(1_048_576),
-                cost: Some((0.42, "USD".into())),
                 updated: 1_700_000_000,
             })
         );
 
         let malformed = State::parse(
-            r#"{"agentUsage":{"": {"total":1}, "bad": 123, "zero": {}, "blankCost": {"total":5,"cost":{"amount":1,"currency":""}}, "partial": {"total":42}}}"#,
+            r#"{"agentUsage":{"": {"total":1}, "bad": 123, "zero": {}, "entry": {"total":5}, "partial": {"total":42}}}"#,
         );
         assert_eq!(malformed.agent_usage.len(), 2);
         assert_eq!(
-            malformed.agent_usage.get("blankCost"),
+            malformed.agent_usage.get("entry"),
             Some(&AgentUsage {
                 total: 5,
                 last: 5,
                 window: None,
-                cost: None,
                 updated: 0,
             })
         );
@@ -405,7 +379,6 @@ mod tests {
                     total: 1,
                     last: 1,
                     window: None,
-                    cost: None,
                     updated: index as u64 + 1,
                 },
             );

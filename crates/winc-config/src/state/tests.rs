@@ -228,7 +228,6 @@ fn sample() -> State {
                 total: 31_709,
                 last: 31_709,
                 window: Some(1_048_576),
-                cost: Some((0.42, "USD".into())),
                 updated: 1_700_000_000,
             },
         )]
