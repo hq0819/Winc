@@ -133,7 +133,7 @@ fn dibv5_header(width: i32, height: i32) -> Vec<u8> {
     out.extend_from_slice(&1u16.to_le_bytes());
     out.extend_from_slice(&32u16.to_le_bytes());
     // 压缩方式、图像大小、横竖分辨率、调色板数与重要颜色数。
-    out.extend_from_slice(&[0; 20]);
+    out.extend_from_slice(&[0; 24]);
     // 红、绿、蓝掩码不写（BI_RGB），alpha 掩码为 0xFF000000。
     out.extend_from_slice(&[0; 12]);
     out.extend_from_slice(&0xFF00_0000u32.to_le_bytes());
