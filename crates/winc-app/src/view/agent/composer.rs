@@ -3,6 +3,11 @@
 use super::*;
 use crate::app::agent::pet::{FIELD_GAP, SIZE};
 
+/// 上下文用量圆环的直径，与 [`icons::progress_ring`] 画出的圆一致。
+const USAGE_RING: f32 = 11.0;
+/// 圆环和用量文字之间的间距。
+const USAGE_GAP: f32 = 6.0;
+
 pub(super) fn draw_session_controls(
     app: &App,
     frame: &mut Frame<'_>,
@@ -248,11 +253,28 @@ pub(super) fn draw_composer(
     } else {
         model.to_owned()
     };
+    // 上下文用量：圆环 + `98.9k/1.0M`，放在权限模式下拉框的左边。
+    let usage = panel.token_usage();
+    let usage_text_w = usage.as_ref().map_or(0.0, |(label, _)| {
+        frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, label)
+    });
+    let usage_w = if usage.is_some() {
+        (USAGE_RING + USAGE_GAP + usage_text_w)
+            .min((permission_end - footer.x - BUTTON_GAP).max(0.0))
+    } else {
+        0.0
+    };
+    let controls_x = footer.x
+        + if usage_w > 0.0 {
+            usage_w + BUTTON_GAP
+        } else {
+            0.0
+        };
     let model_w = if has_models {
         (frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, &model_text)
             + frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, " ")
             + 22.0)
-            .min((permission_end - footer.x).max(0.0) * 0.55)
+            .min((permission_end - controls_x).max(0.0) * 0.55)
     } else {
         0.0
     };
@@ -261,13 +283,14 @@ pub(super) fn draw_composer(
     } else {
         0.0
     };
-    let permission_space = (permission_end - footer.x - BUTTON_GAP - model_w - model_gap).max(0.0);
+    let permission_space =
+        (permission_end - controls_x - BUTTON_GAP - model_w - model_gap).max(0.0);
     let permission_w = permission_width.min(permission_space);
-    let permission = Rect::new(footer.x, footer.y, permission_w, footer.h);
+    let permission = Rect::new(controls_x, footer.y, permission_w, footer.h);
     let model_x = if permission.w > 0.0 {
         permission.right() + BUTTON_GAP
     } else {
-        footer.x
+        controls_x
     };
     let model_control = Rect::new(model_x, footer.y, model_w, footer.h);
 
@@ -332,6 +355,31 @@ pub(super) fn draw_composer(
             3.0,
         );
         frame.rect_clipped(grip, 1.5, p.border.alpha(0.9), body);
+    }
+    // 上下文用量：圆环 + `98.9k/1.0M`，位于权限模式下拉框的左边。
+    if let Some((label, fraction)) = &usage
+        && usage_w >= USAGE_RING
+    {
+        let ring = Rect::new(footer.x, footer.y, USAGE_RING, footer.h);
+        let color = if *fraction > 0.90 {
+            p.error
+        } else if *fraction > 0.70 {
+            p.warning
+        } else {
+            p.accent
+        };
+        icons::progress_ring(frame, center(ring), *fraction, color, p.switch_off, body);
+        let text_w = (usage_w - USAGE_RING - USAGE_GAP).max(0.0);
+        if text_w > 0.0 {
+            let area = Rect::new(
+                footer.x + USAGE_RING + USAGE_GAP,
+                footer.y,
+                text_w,
+                footer.h,
+            );
+            let text = ellipsize(frame, label, app.fonts.ui_small, text_w);
+            ui_text_small(frame, app, area.x, area, &text, p.text_muted, area);
+        }
     }
     if has_models {
         draw_session_controls(app, frame, panel, model_control, &model_text);

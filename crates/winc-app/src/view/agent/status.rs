@@ -26,21 +26,8 @@ pub(super) fn draw_session_usage(
         }
     });
     let detail_line_height = (app.fonts.ui_small * 1.6).ceil().max(24.0);
-    let detail_top = if summary.is_some() {
-        let track = Rect::new(body.x, top, body.w, 2.0);
-        frame.rect_clipped_compat(track, p.switch_off, 1.0, track);
-        if let Some(fraction) = fraction {
-            frame.rect_clipped_compat(
-                Rect::new(track.x, track.y, track.w * fraction, track.h),
-                usage_alert.unwrap_or(p.accent),
-                1.0,
-                track,
-            );
-        }
-        track.bottom() + SIDEBAR_LIST_GAP
-    } else {
-        top
-    };
+    // 上下文用量改在输入框下方的圆环里显示，这里只放配额和费用。
+    let detail_top = top;
     let can_compact = panel.can_compact();
     let compacting = panel.compacting();
     let show_compact =
@@ -152,29 +139,15 @@ pub(super) fn draw_session_usage(
     if let Some(tier) = tier {
         quotas.push((tier.to_owned(), p.text_muted));
     }
-    let label = summary.as_ref().map_or("", |(label, _)| label.as_str());
-    let token_w = if label.is_empty() {
-        0.0
-    } else {
-        frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, label)
-    };
     let quota_w: f32 = quotas
         .iter()
         .map(|(text, _)| {
             frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, text) + SIDEBAR_GAP
         })
         .sum();
-    let inline = label.is_empty() || token_w + quota_w + SIDEBAR_GAP <= detail.w;
-    if !label.is_empty() {
-        let token = ellipsize(frame, label, app.fonts.ui_small, detail.w);
-        ui_text_small(frame, app, detail.x, detail, &token, p.text_muted, detail);
-    }
+    let inline = quota_w <= detail.w;
     let mut bottom = detail.bottom();
-    let mut x = if label.is_empty() {
-        detail.x
-    } else {
-        detail.right() - quota_w + SIDEBAR_GAP
-    };
+    let mut x = detail.x;
     for (text, color) in quotas {
         if inline {
             let width = frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, &text);

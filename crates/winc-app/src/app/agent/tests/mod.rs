@@ -408,6 +408,48 @@ fn startup_opens_the_agent_history_tab_when_a_workspace_is_restored() {
 }
 
 #[test]
+fn context_usage_ring_sits_left_of_the_permission_picker() {
+    let (mut app, turn) = test_panel(0);
+    let panel = app.agent.as_mut().unwrap();
+    panel.backend = Backend::Codex;
+    panel.permissions = PermissionMode::Ask;
+    panel.event(Event::Tokens(
+        turn.clone(),
+        1_000_000,
+        98_900,
+        Some(1_000_000),
+    ));
+    let (label, fraction) = panel.token_usage().expect("usage");
+    assert_eq!(label, "98.9k/1.0M");
+    assert!((fraction - 0.0989).abs() < 0.001);
+
+    let permission_x = |app: &mut App| {
+        paint(app);
+        app.agent
+            .as_ref()
+            .unwrap()
+            .hits
+            .iter()
+            .find_map(|(rect, hit)| matches!(hit, Hit::TogglePermissions).then_some(rect.x))
+            .expect("permission control")
+    };
+    let with_usage = permission_x(&mut app);
+    if std::env::var_os("WINC_SNAPSHOT_DIR").is_some() {
+        crate::app::snapshot::shoot(&mut app, "agent-context-usage");
+    }
+
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::Tokens(turn, 0, 0, None));
+    assert!(panel.token_usage().is_none());
+    let without_usage = permission_x(&mut app);
+
+    assert!(
+        with_usage > without_usage + 11.0,
+        "permission picker should follow the usage ring: {with_usage} vs {without_usage}"
+    );
+}
+
+#[test]
 fn agent_composer_can_be_resized_from_its_top_edge() {
     use winit::event::MouseButton;
 

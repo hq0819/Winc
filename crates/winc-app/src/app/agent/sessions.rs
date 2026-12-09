@@ -14,6 +14,17 @@ pub(super) fn prompt_title(prompt: &str) -> Option<String> {
 
 const MAX_HISTORY: usize = 250;
 
+/// 把 token 数缩写成 `98.9k`、`1.0M` 这样的短标签。
+fn compact_tokens(value: u64) -> String {
+    if value >= 1_000_000 {
+        format!("{:.1}M", value as f64 / 1_000_000.0)
+    } else if value > 1000 {
+        format!("{:.1}k", value as f64 / 1000.0)
+    } else {
+        value.to_string()
+    }
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Tab {
     #[default]
@@ -147,17 +158,8 @@ impl Panel {
         if total == 0 && window.is_none() {
             return None;
         }
-        let compact = |value: u64| {
-            if value >= 1_000_000 {
-                format!("{:.1}M", value as f64 / 1_000_000.0)
-            } else if value > 1000 {
-                format!("{:.1}k", value as f64 / 1000.0)
-            } else {
-                value.to_string()
-            }
-        };
-        let last_label = compact(last);
-        let window_label = window.map(compact);
+        let last_label = compact_tokens(last);
+        let window_label = window.map(compact_tokens);
         let label = match window_label.as_deref() {
             Some(window) => t!(
                 "agent-tokens-window",
@@ -169,6 +171,22 @@ impl Panel {
         // Total is cumulative across requests. The latest request reflects context usage.
         let fraction = window.map(|window| (last as f64 / window as f64).min(1.0) as f32);
         Some((label, fraction))
+    }
+
+    /// 输入框下方圆环旁的上下文用量：`98.9k/1.0M` 和已用比例。
+    ///
+    /// 后端没有报告窗口大小时返回 `None`，此时画不出进度。
+    pub(crate) fn token_usage(&self) -> Option<(String, f32)> {
+        let (_, last, window) = self.current()?.tokens;
+        let window = window.filter(|&window| window > 0)?;
+        if last == 0 {
+            return None;
+        }
+        let fraction = (last as f64 / window as f64).min(1.0) as f32;
+        Some((
+            format!("{}/{}", compact_tokens(last), compact_tokens(window)),
+            fraction,
+        ))
     }
 
     pub(crate) fn writer_count(&self) -> usize {
