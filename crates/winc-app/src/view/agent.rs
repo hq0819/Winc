@@ -1225,34 +1225,6 @@ struct Actions<'app, 'frame, 'target> {
 }
 
 impl Actions<'_, '_, '_> {
-    fn alert_button(&mut self, area: Rect, label: &str, hit: Hit, enabled: bool, alert: Color) {
-        if area.w <= 0.0 || area.h <= 0.0 {
-            return;
-        }
-        let p = self.app.palette.clone();
-        let (x, y) = self.app.mouse();
-        let hovered = enabled && area.contains(x, y);
-        let (fill, color) = if enabled {
-            (alert, p.frame_bg)
-        } else {
-            (alert.alpha(0.12), alert)
-        };
-        self.frame.rect_clipped(area, RADIUS_ROW, fill, area);
-        if hovered {
-            self.frame.rect_clipped(area, RADIUS_ROW, p.hover, area);
-        }
-        let text = area.inset(SIDEBAR_LIST_GAP, 0.0);
-        let label = ellipsize(self.frame, label, self.app.fonts.ui_small, text.w);
-        let width = self
-            .frame
-            .measure_compat(AgentFont::Ui, self.app.fonts.ui_small, &label);
-        let at = (center(area).0 - width / 2.0).round();
-        ui_text_small(self.frame, self.app, at, area, &label, color, text);
-        if enabled {
-            self.hits.push((area, hit));
-        }
-    }
-
     fn button(&mut self, area: Rect, label: &str, hit: Hit, emphasized: bool, enabled: bool) {
         if area.w <= 0.0 || area.h <= 0.0 {
             return;

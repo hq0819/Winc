@@ -624,6 +624,9 @@ fn p0_compact_button_slash_guard_and_card() {
         .unwrap()
         .event(Event::Tokens(turn.clone(), 120_000, 30_001, Some(100_000)));
     paint(&mut app);
+    if std::env::var_os("WINC_SNAPSHOT_DIR").is_some() {
+        crate::app::snapshot::shoot(&mut app, "agent-compact-button-header");
+    }
     assert!(
         app.agent
             .as_ref()
