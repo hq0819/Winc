@@ -211,10 +211,36 @@ pub(super) fn draw_session_header(
         separator_width,
         BUTTON_SMALL - 12.0,
     );
+    // 压缩按钮放在标题栏右侧、新建/历史图标左边，只在用量较高或正在压缩时出现。
+    let compacting = panel.compacting();
+    let fraction = panel.token_summary().and_then(|(_, fraction)| fraction);
+    let show_compact =
+        compacting || (panel.supports_compact() && fraction.is_some_and(|used| used > 0.30));
+    let compact_label = if compacting {
+        t!("agent-compacting")
+    } else {
+        t!("agent-compact")
+    };
+    let compact_w = if show_compact {
+        button_width(app, frame, compact_label).min((separator.x - action_row.x).max(0.0) * 0.6)
+    } else {
+        0.0
+    };
+    let compact = Rect::new(
+        separator.x - gap - compact_w,
+        action_row.y,
+        compact_w,
+        action_row.h,
+    );
+    let title_right = if compact_w > 0.0 {
+        compact.x - gap
+    } else {
+        separator.x
+    };
     let title = Rect::new(
         action_row.x,
         action_row.y,
-        (separator.x - action_row.x).max(0.0),
+        (title_right - action_row.x).max(0.0),
         action_row.h,
     );
     let project_matches = app.agent_matches_workspace(panel);
@@ -262,6 +288,15 @@ pub(super) fn draw_session_header(
                 session_area,
             );
         }
+    }
+    if compact_w > 0.0 {
+        let can_compact = panel.can_compact();
+        let mut actions = Actions {
+            app,
+            frame,
+            hits: &mut panel.hits,
+        };
+        actions.button(compact, compact_label, Hit::Compact, false, can_compact);
     }
     draw_session_actions(
         app,

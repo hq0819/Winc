@@ -72,58 +72,12 @@ pub(super) fn draw_session_usage(
     if let Some(tier) = tier {
         quotas.push((tier.to_owned(), p.text_muted));
     }
-    let can_compact = panel.can_compact();
-    let compacting = panel.compacting();
-    let show_compact =
-        compacting || (panel.supports_compact() && fraction.is_some_and(|used| used > 0.30));
-    // 上下文用量已经在输入框下方；这一行只剩配额/费用/等级和压缩按钮，都没有时整行回收。
-    if quotas.is_empty() && !show_compact {
+    // 压缩按钮已移到顶部标题栏；这一行只显示配额/等级，都没有时整行回收。
+    if quotas.is_empty() {
         return top + SIDEBAR_GAP;
     }
-    let compact_label = if compacting {
-        t!("agent-compacting")
-    } else {
-        t!("agent-compact")
-    };
-    let compact_w = if show_compact {
-        button_width(app, frame, compact_label).min(body.w * 0.4)
-    } else {
-        0.0
-    };
     let detail_line_height = (app.fonts.ui_small * 1.6).ceil().max(24.0);
-    let detail_w = if compact_w > 0.0 {
-        (body.w - compact_w - BUTTON_GAP).max(0.0)
-    } else {
-        body.w
-    };
-    let detail = Rect::new(body.x, top, detail_w, detail_line_height);
-    if compact_w > 0.0 {
-        let btn_h = detail_line_height.min(BUTTON_SMALL);
-        let btn_y = top + (detail_line_height - btn_h) * 0.5;
-        let compact_rect = Rect::new(body.right() - compact_w, btn_y, compact_w, btn_h);
-        let mut actions = Actions {
-            app,
-            frame,
-            hits: &mut panel.hits,
-        };
-        if let Some(color) = usage_alert {
-            actions.alert_button(
-                compact_rect,
-                compact_label,
-                Hit::Compact,
-                can_compact,
-                color,
-            );
-        } else {
-            actions.button(
-                compact_rect,
-                compact_label,
-                Hit::Compact,
-                false,
-                can_compact,
-            );
-        }
-    }
+    let detail = Rect::new(body.x, top, body.w, detail_line_height);
     let quota_w: f32 = quotas
         .iter()
         .map(|(text, _)| {
