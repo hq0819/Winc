@@ -531,6 +531,7 @@ impl App {
             self.toggle_agent();
         }
         if let Some(panel) = &mut self.agent {
+            panel.auto_open_latest = true;
             panel.show_tab(Tab::History);
         }
         // 面板打开即可，启动后的键盘输入仍交给编辑器；点进面板后再切换焦点。
