@@ -409,6 +409,76 @@ fn startup_opens_the_agent_history_tab_when_a_workspace_is_restored() {
 }
 
 #[test]
+fn switching_projects_resets_the_agent_history_and_opens_the_latest_session() {
+    let dir_a = test_temp_dir("agent-project-a");
+    let dir_b = test_temp_dir("agent-project-b");
+    let mut app = app_in_dir(&dir_a);
+    app.toggle_agent();
+    let (provider, _commands, _) = RecordingProvider::new();
+    let session = |id: &str, cwd: &Path, title: &str| Session {
+        id: id.into(),
+        cwd: cwd.to_path_buf(),
+        title: title.into(),
+        model: None,
+        effort: None,
+    };
+    {
+        let panel = app.agent.as_mut().unwrap();
+        panel.provider = Some(Box::new(provider));
+        panel.connection = Connection::Ready;
+        panel.conversations.insert(
+            "a-session".into(),
+            Conversation::new(session("a-session", &dir_a, "A")),
+        );
+        panel.selected = Some("a-session".into());
+        panel
+            .catalog
+            .history
+            .push(session("a-session", &dir_a, "A"));
+    }
+
+    app.open_folder_now(&dir_b);
+
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(panel.workspace_root.as_deref(), app.editor.root());
+    assert!(panel.conversations.is_empty());
+    assert!(panel.tab == Tab::History);
+    assert!(panel.auto_open_latest);
+
+    // 新项目的历史到达后，自动打开最近的一条（列表由新到旧）。
+    let (provider, commands, _) = RecordingProvider::new();
+    {
+        let panel = app.agent.as_mut().unwrap();
+        panel.provider = Some(Box::new(provider));
+        panel.connection = Connection::Ready;
+        panel.refresh_history();
+    }
+    let hist_req = commands
+        .borrow()
+        .iter()
+        .rev()
+        .find_map(|(id, cmd)| matches!(cmd, Command::History(None)).then_some(*id))
+        .expect("history request for the new project");
+    app.agent.as_mut().unwrap().event(Event::History(
+        hist_req,
+        vec![
+            session("b-latest", &dir_b, "Latest in B"),
+            session("b-older", &dir_b, "Older in B"),
+        ],
+        None,
+    ));
+    assert!(
+        commands
+            .borrow()
+            .iter()
+            .any(|(_, cmd)| matches!(cmd, Command::Resume(id) if id == "b-latest"))
+    );
+
+    let _ = std::fs::remove_dir_all(dir_a);
+    let _ = std::fs::remove_dir_all(dir_b);
+}
+
+#[test]
 fn context_usage_does_not_reserve_an_empty_status_row() {
     let (mut app, turn) = test_panel(0);
     paint(&mut app);

@@ -606,6 +606,28 @@ impl App {
         self.request_redraw();
     }
 
+    /// 工作区切换到别的目录后，让 Agent 面板跟随新项目重新连接，并打开该项目最近的会话。
+    ///
+    /// 同一项目的工作树切换由 [`Self::restore_agent_context`] 处理；这里只处理面板仍指向旧目录
+    /// 的情况。旧项目还有回合在跑时先不打断，保留面板上的「切换项目」按钮。
+    pub(in crate::app) fn reconnect_agent_project(&mut self) {
+        let Some(panel) = &self.agent else { return };
+        if panel.any_active() {
+            return;
+        }
+        let Some(root) = self.editor.root().map(Path::to_path_buf) else {
+            return;
+        };
+        if !panel.standalone && panel.workspace_root.as_deref() == Some(root.as_path()) {
+            return;
+        }
+        self.connect_agent();
+        if let Some(panel) = &mut self.agent {
+            panel.auto_open_latest = true;
+            panel.show_tab(Tab::History);
+        }
+    }
+
     fn connect_agent(&mut self) {
         self.persist_agent_preferences();
         let workspace_root = self
@@ -1804,6 +1826,10 @@ impl App {
                 Hit::SwitchProject => {
                     if !panel.any_active() {
                         self.connect_agent();
+                        if let Some(panel) = &mut self.agent {
+                            panel.auto_open_latest = true;
+                            panel.show_tab(Tab::History);
+                        }
                     }
                 }
                 Hit::Open(link, diff) => self.agent_open_link(link, diff),

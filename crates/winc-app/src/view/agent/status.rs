@@ -10,18 +10,7 @@ pub(super) fn draw_session_usage(
     top: f32,
 ) -> f32 {
     let p = &*app.palette;
-    let summary = panel.token_summary();
     let tier = panel.account_tier.as_deref();
-    let fraction = summary.as_ref().and_then(|(_, fraction)| *fraction);
-    let usage_alert = fraction.and_then(|fraction| {
-        if fraction > 0.90 {
-            Some(p.error)
-        } else if fraction > 0.70 {
-            Some(p.warning)
-        } else {
-            None
-        }
-    });
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs());

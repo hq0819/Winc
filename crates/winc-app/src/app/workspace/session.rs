@@ -271,6 +271,7 @@ impl App {
             let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
             slot.push((root, session, prepared));
         });
+        self.reconnect_agent_project();
         self.request_redraw();
     }
 
