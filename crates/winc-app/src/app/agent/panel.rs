@@ -534,6 +534,8 @@ pub(crate) struct Panel {
     pub(crate) default_plan_mode: bool,
     pub(crate) previous_non_plan_mode: Option<String>,
     pub(crate) tab: Tab,
+    /// 启动后历史列表第一次到达时自动打开最近一次会话；只尝试一次。
+    pub(crate) auto_open_latest: bool,
     pub(crate) permissions: PermissionMode,
     pub(crate) permissions_open: bool,
     pub(crate) backends_open: bool,
@@ -618,6 +620,7 @@ impl Panel {
             default_plan_mode: false,
             previous_non_plan_mode: None,
             tab: Tab::Chat,
+            auto_open_latest: false,
             permissions: PermissionMode::Ask,
             permissions_open: false,
             backends_open: false,

@@ -404,6 +404,7 @@ fn startup_opens_the_agent_history_tab_when_a_workspace_is_restored() {
     let panel = app.agent.as_ref().expect("agent panel");
     assert!(panel.shown);
     assert!(panel.tab == Tab::History);
+    assert!(panel.auto_open_latest);
     let _ = std::fs::remove_dir_all(dir);
 }
 

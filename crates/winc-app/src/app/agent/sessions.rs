@@ -251,6 +251,7 @@ impl Panel {
         }
         self.catalog.history_request = None;
         let reset = std::mem::take(&mut self.catalog.history_reset);
+        let latest = sessions.first().map(|session| session.id.clone());
         if reset {
             let mut merged = Vec::new();
             for existing in &self.catalog.history {
@@ -291,6 +292,16 @@ impl Panel {
             self.catalog.history.push(session);
         }
         self.catalog.history_cursor = cursor.filter(|_| self.catalog.history.len() < MAX_HISTORY);
+
+        // 启动时历史第一页到达：直接打开最近一次会话（列表由新到旧）。
+        // 用户已经离开历史页（例如自己点过一项）时不再接管。
+        if reset && std::mem::take(&mut self.auto_open_latest) && self.tab == Tab::History {
+            match latest {
+                Some(id) if self.selected.as_deref() != Some(id.as_str()) => self.choose(id),
+                None if self.selected.is_none() => self.new_conversation(false),
+                _ => {}
+            }
+        }
     }
 
     pub(super) fn models_received(

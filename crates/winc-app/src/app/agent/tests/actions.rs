@@ -727,6 +727,58 @@ fn p0_compact_button_slash_guard_and_card() {
 }
 
 #[test]
+fn startup_history_opens_the_most_recent_conversation() {
+    let mut app = blank_app(false);
+    app.toggle_agent();
+    let (provider, commands, _) = RecordingProvider::new();
+    {
+        let panel = app.agent.as_mut().unwrap();
+        panel.provider = Some(Box::new(provider));
+        panel.connection = Connection::Ready;
+        panel.auto_open_latest = true;
+        panel.show_tab(Tab::History);
+    }
+    let session = |id: &str, title: &str| Session {
+        id: id.into(),
+        cwd: PathBuf::from("/project"),
+        title: title.into(),
+        model: None,
+        effort: None,
+    };
+    let hist_req = commands
+        .borrow()
+        .iter()
+        .rev()
+        .find_map(|(id, cmd)| matches!(cmd, Command::History(None)).then_some(*id))
+        .expect("history request");
+    app.agent.as_mut().unwrap().event(Event::History(
+        hist_req,
+        vec![
+            session("latest", "Most recent"),
+            session("older", "Older"),
+        ],
+        None,
+    ));
+    let resume = commands
+        .borrow()
+        .iter()
+        .rev()
+        .find_map(|(id, cmd)| matches!(cmd, Command::Resume(s) if s == "latest").then_some(*id))
+        .expect("resume the latest session");
+    app.agent.as_mut().unwrap().event(Event::SessionOpened(
+        resume,
+        session("latest", "Most recent"),
+        Vec::new(),
+        None,
+    ));
+
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(panel.selected.as_deref(), Some("latest"));
+    assert!(panel.tab == Tab::Chat);
+    assert!(!panel.auto_open_latest);
+}
+
+#[test]
 fn p0_history_search_focus_rename_archive_and_fork() {
     let mut app = blank_app(false);
     app.toggle_agent();

@@ -27,7 +27,8 @@ impl Panel {
                                 .opening
                                 .filter(|opening| !opening.is_new)
                                 .map(|opening| opening.request);
-                        } else {
+                        } else if !self.auto_open_latest {
+                            // 启动时等历史列表到达后直接打开最近一次会话，不先新建空会话。
                             self.new_conversation(false);
                         }
                     }
