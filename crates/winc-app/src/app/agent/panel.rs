@@ -406,6 +406,8 @@ pub(crate) enum Hit {
     SetPermissions(PermissionMode),
     SetMode(String),
     ToggleWorktrees,
+    /// 打开或关闭对话框底部的模型下拉框。
+    ToggleModels,
     SelectWorktree(Option<PathBuf>),
     /// Agent 顶部的一个工作区标签：切换到它，或在右键菜单中关闭它。
     WorkspaceTab(PathBuf),
@@ -526,6 +528,10 @@ pub(crate) struct Panel {
     pub(crate) permissions: PermissionMode,
     pub(crate) permissions_open: bool,
     pub(crate) backends_open: bool,
+    /// 模型下拉框是否展开；方向朝上，锚定在输入框底部的模型按钮。
+    pub(crate) models_open: bool,
+    /// 上一帧模型按钮的位置；下拉框从它上方展开。
+    pub(crate) model_button: Option<Rect>,
     pub(crate) catalog: Catalog,
     pub(crate) default_model: Option<String>,
     pub(crate) default_effort: Option<String>,
@@ -602,6 +608,8 @@ impl Panel {
             permissions: PermissionMode::Ask,
             permissions_open: false,
             backends_open: false,
+            models_open: false,
+            model_button: None,
             catalog: Catalog::default(),
             default_model: None,
             default_effort: None,

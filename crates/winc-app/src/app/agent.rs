@@ -544,6 +544,7 @@ impl App {
             panel.permissions_open = false;
             panel.worktree_open = false;
             panel.backends_open = false;
+            panel.models_open = false;
             panel.hide_scrollbar();
             panel.flush_all_streams();
             panel.clear_render_caches();
@@ -602,6 +603,7 @@ impl App {
         panel.permissions_open = false;
         panel.worktree_open = false;
         panel.backends_open = false;
+        panel.models_open = false;
         panel.provider = None;
         panel.auto_resume_request = None;
         panel.follow_up_opening = None;
@@ -1293,7 +1295,8 @@ impl App {
                 let prompt_closed = panel.cancel_workspace_prompt();
                 let overlay_closed = std::mem::take(&mut panel.permissions_open)
                     | std::mem::take(&mut panel.worktree_open)
-                    | std::mem::take(&mut panel.backends_open);
+                    | std::mem::take(&mut panel.backends_open)
+                    | std::mem::take(&mut panel.models_open);
                 if prompt_closed || overlay_closed {
                     self.request_redraw();
                 }
@@ -1389,6 +1392,31 @@ impl App {
             {
                 self.choose_agent_backend(backend);
             }
+            self.request_redraw();
+            return true;
+        }
+        if panel.models_open {
+            let hit = panel.hits.iter().find_map(|(rect, hit)| match hit {
+                Hit::ChooseModel(id) if rect.contains(x, y) => Some(Hit::ChooseModel(id.clone())),
+                Hit::ChooseEffort(effort) if rect.contains(x, y) => {
+                    Some(Hit::ChooseEffort(effort.clone()))
+                }
+                Hit::More if rect.contains(x, y) => Some(Hit::More),
+                _ => None,
+            });
+            match hit {
+                Some(Hit::ChooseModel(id)) => {
+                    panel.models_open = false;
+                    panel.choose_model(id);
+                }
+                Some(Hit::ChooseEffort(effort)) => {
+                    panel.models_open = false;
+                    panel.choose_effort(effort);
+                }
+                Some(Hit::More) => panel.next_page(),
+                _ => panel.models_open = false,
+            }
+            self.persist_agent_preferences();
             self.request_redraw();
             return true;
         }
@@ -1596,6 +1624,7 @@ impl App {
                 Hit::TogglePermissions => {
                     panel.worktree_open = false;
                     panel.backends_open = false;
+                    panel.models_open = false;
                     panel.permissions_open = true;
                     self.focus = Focus::Agent;
                 }
@@ -1603,12 +1632,21 @@ impl App {
                 Hit::ToggleBackends => {
                     panel.permissions_open = false;
                     panel.worktree_open = false;
+                    panel.models_open = false;
                     panel.backends_open = true;
+                    self.focus = Focus::Agent;
+                }
+                Hit::ToggleModels => {
+                    panel.permissions_open = false;
+                    panel.worktree_open = false;
+                    panel.backends_open = false;
+                    panel.models_open = true;
                     self.focus = Focus::Agent;
                 }
                 Hit::ToggleWorktrees => {
                     panel.permissions_open = false;
                     panel.backends_open = false;
+                    panel.models_open = false;
                     panel.worktree_open = true;
                     self.focus = Focus::Agent;
                     self.refresh_agent_worktrees();
@@ -1881,8 +1919,10 @@ impl App {
         next.worktree_creating = panel.worktree_creating;
         next.worktree_open = false;
         next.backends_open = false;
+        next.models_open = false;
         next.show_tab(Tab::Chat);
         panel.backends_open = false;
+        panel.models_open = false;
         panel.show_tab(Tab::Chat);
         let mut old = std::mem::replace(panel, next);
         old.clear_render_caches();

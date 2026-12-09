@@ -13,6 +13,7 @@ pub(super) fn draw_session_controls(
     const SIDE_INSET: f32 = 6.0;
     const TRAILING_INSET: f32 = 10.0;
 
+    panel.model_button = None;
     let p = &*app.palette;
     let enabled = !panel.models().is_empty();
     let (x, y) = app.mouse();
@@ -32,7 +33,14 @@ pub(super) fn draw_session_controls(
         (arrow_x + TRAILING_INSET - rect.x).min(rect.w),
         rect.h,
     );
-    draw_button(frame, p, rect, rect, enabled && rect.contains(x, y), false);
+    draw_button(
+        frame,
+        p,
+        rect,
+        rect,
+        enabled && rect.contains(x, y),
+        panel.models_open,
+    );
     ui_text_small(
         frame,
         app,
@@ -51,7 +59,8 @@ pub(super) fn draw_session_controls(
         rect,
     );
     if enabled && rect.w > 0.0 {
-        panel.hits.push((rect, Hit::Show(Tab::Models)));
+        panel.model_button = Some(rect);
+        panel.hits.push((rect, Hit::ToggleModels));
     }
 }
 
@@ -80,6 +89,9 @@ pub(super) fn draw_composer(
         && !panel.history_field_focused();
     let has_permissions = panel.plan_only || panel.has_permission_control();
     let has_models = panel.has_model_control();
+    if !has_models {
+        panel.model_button = None;
+    }
     let composer_pad = 10.0;
     let composer_pad_y = 8.0;
     let images_h = if panel.images.is_empty() {

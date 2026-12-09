@@ -108,6 +108,7 @@ impl App {
                 peer.permissions_open = false;
                 peer.worktree_open = false;
                 peer.backends_open = false;
+                peer.models_open = false;
                 peer.cancel_workspace_prompt();
                 peer.hide_scrollbar();
                 peer.flush_all_streams();
@@ -129,6 +130,7 @@ impl App {
         {
             active.permissions_open = false;
             active.backends_open = false;
+            active.models_open = false;
             active.cancel_workspace_prompt();
             let caption_bottom = self.layout.top_bar.bottom();
             peer.hits.extend(

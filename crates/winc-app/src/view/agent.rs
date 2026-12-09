@@ -18,7 +18,9 @@ pub(in crate::view) use icon::draw_agent_mark;
 use composer::draw_composer;
 use header::{draw_caption, draw_session_header};
 use interactions::{draw_approval, draw_elicitation};
-use overlays::{draw_backends, draw_permissions, draw_workspace_prompt, draw_worktrees};
+use overlays::{
+    draw_backends, draw_models, draw_permissions, draw_workspace_prompt, draw_worktrees,
+};
 use status::{draw_session_usage, draw_status};
 use transcript::draw_chat;
 use workspaces::draw_workspace_tabs;
@@ -471,6 +473,10 @@ fn draw_panel(
         );
     } else if panel.backends_open {
         draw_backends(app, frame, panel, body, backend_button);
+    } else if panel.models_open {
+        if let Some(button) = panel.model_button {
+            draw_models(app, frame, panel, body, button);
+        }
     } else if focused && app.ime.field_preedit.is_empty() {
         let choices: Vec<_> = panel.completion.items().collect();
         let total = choices.len();

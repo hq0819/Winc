@@ -298,12 +298,12 @@ fn codex_remembers_previous_session_model_across_new_resumed_and_reopened_sessio
     }
 
     // User chooses o3 / medium in s1.
-    click(&mut app, &|h| matches!(h, Hit::Show(Tab::Models)));
+    click(&mut app, &|h| matches!(h, Hit::ToggleModels));
     click(
         &mut app,
         &|h| matches!(h, Hit::ChooseModel(id) if id == "o3"),
     );
-    click(&mut app, &|h| matches!(h, Hit::Show(Tab::Models)));
+    click(&mut app, &|h| matches!(h, Hit::ToggleModels));
     click(
         &mut app,
         &|h| matches!(h, Hit::ChooseEffort(e) if e == "medium"),
@@ -342,12 +342,12 @@ fn codex_remembers_previous_session_model_across_new_resumed_and_reopened_sessio
     }
 
     // Changing s2 to gpt-5 / low does not mutate s1's pinned model.
-    click(&mut app, &|h| matches!(h, Hit::Show(Tab::Models)));
+    click(&mut app, &|h| matches!(h, Hit::ToggleModels));
     click(
         &mut app,
         &|h| matches!(h, Hit::ChooseModel(id) if id == "gpt-5"),
     );
-    click(&mut app, &|h| matches!(h, Hit::Show(Tab::Models)));
+    click(&mut app, &|h| matches!(h, Hit::ToggleModels));
     click(
         &mut app,
         &|h| matches!(h, Hit::ChooseEffort(e) if e == "low"),

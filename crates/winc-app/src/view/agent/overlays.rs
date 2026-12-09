@@ -513,3 +513,99 @@ pub(super) fn draw_backends(
         }
     }
 }
+
+/// 模型/推理强度下拉框：锚定在输入框底部的模型按钮上方，向上展开。
+pub(super) fn draw_models(
+    app: &App,
+    frame: &mut Frame<'_>,
+    panel: &mut Panel,
+    body: Rect,
+    button: Rect,
+) {
+    const PADDING: f32 = 4.0;
+    const ROW_HEIGHT: f32 = 30.0;
+
+    if button.w <= 0.0 || button.h <= 0.0 {
+        return;
+    }
+    let mut rows: Vec<(String, Hit, bool)> = panel
+        .models()
+        .iter()
+        .map(|model| {
+            let label = if model.is_default {
+                t!("agent-model-default", name = model.name.as_str())
+            } else {
+                model.name.clone()
+            };
+            (
+                label,
+                Hit::ChooseModel(model.id.clone()),
+                panel.model().is_some_and(|current| current.id == model.id),
+            )
+        })
+        .collect();
+    if let Some(model) = panel.model() {
+        rows.extend(model.efforts.iter().map(|effort| {
+            (
+                format!("{} · {}", t!("agent-effort"), effort),
+                Hit::ChooseEffort(effort.clone()),
+                panel.effort() == Some(effort),
+            )
+        }));
+    }
+    if panel.more() {
+        rows.push((t!("agent-more").into(), Hit::More, false));
+    }
+    if rows.is_empty() {
+        return;
+    }
+    let p = &*app.palette;
+    let label_width = rows
+        .iter()
+        .map(|(label, ..)| frame.measure_compat(AgentFont::Ui, app.fonts.ui, label))
+        .fold(0.0, f32::max);
+    let width = (label_width + 56.0).clamp(140.0, (body.w - 2.0 * BUTTON_GAP).max(140.0));
+    let height = rows.len() as f32 * ROW_HEIGHT + 2.0 * PADDING;
+    let x = button.x.clamp(body.x, (body.right() - width).max(body.x));
+    let room = (button.y - BUTTON_GAP - body.y).max(0.0);
+    let menu = Rect::new(
+        x,
+        (button.y - BUTTON_GAP - height).max(body.y),
+        width,
+        height.min(room),
+    );
+    if menu.h < PADDING {
+        return;
+    }
+    surface(frame, menu, p.popup_bg, p.border, RADIUS_ROW + 4.0, body);
+    let (mx, my) = app.mouse();
+    for (index, (label, hit, selected)) in rows.into_iter().enumerate() {
+        let row = Rect::new(
+            menu.x + PADDING,
+            menu.y + PADDING + index as f32 * ROW_HEIGHT,
+            (menu.w - 2.0 * PADDING).max(0.0),
+            ROW_HEIGHT,
+        )
+        .intersect(menu);
+        if row.h <= 0.0 {
+            break;
+        }
+        draw_button(
+            frame,
+            p,
+            row,
+            menu,
+            app.cursor_inside() && row.contains(mx, my),
+            selected,
+        );
+        let text = row.inset(SIDEBAR_GAP, 0.0);
+        let label = if selected {
+            format!("✓  {label}")
+        } else {
+            label
+        };
+        let label = ellipsize(frame, &label, app.fonts.ui, text.w);
+        ui_text(frame, app, text.x, text, &label, p.text, row);
+        panel.hits.push((row, hit));
+    }
+}

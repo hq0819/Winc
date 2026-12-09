@@ -163,7 +163,7 @@ fn antigravity_renders_modes_models_tier_and_elicitation_dialog() {
         panel
             .hits
             .iter()
-            .any(|(_, hit)| matches!(hit, Hit::Show(Tab::Models)))
+            .any(|(_, hit)| matches!(hit, Hit::ToggleModels))
     );
 
     // Open mode popup and pick "auto".
@@ -237,7 +237,11 @@ fn antigravity_renders_modes_models_tier_and_elicitation_dialog() {
                 },
             ],
         }));
-    paint(&mut app);
+    if std::env::var_os("WINC_SNAPSHOT_DIR").is_some() {
+        crate::app::snapshot::shoot(&mut app, "agent-elicitation");
+    } else {
+        paint(&mut app);
+    }
     let opt_rect = app
         .agent
         .as_ref()
@@ -355,7 +359,10 @@ fn acp_preferences_save_per_agent_and_restore_on_new_session() {
 
     click(&mut app, &|h| matches!(h, Hit::TogglePermissions));
     click(&mut app, &|h| matches!(h, Hit::SetMode(id) if id == "auto"));
-    click(&mut app, &|h| matches!(h, Hit::Show(Tab::Models)));
+    click(&mut app, &|h| matches!(h, Hit::ToggleModels));
+    if std::env::var_os("WINC_SNAPSHOT_DIR").is_some() {
+        crate::app::snapshot::shoot(&mut app, "agent-model-dropdown");
+    }
     click(
         &mut app,
         &|h| matches!(h, Hit::ChooseModel(id) if id == "gemini-4-neon"),
@@ -366,7 +373,7 @@ fn acp_preferences_save_per_agent_and_restore_on_new_session() {
         current_model: Some("gemini-4-neon".into()),
         current_effort: Some("high".into()),
     });
-    click(&mut app, &|h| matches!(h, Hit::Show(Tab::Models)));
+    click(&mut app, &|h| matches!(h, Hit::ToggleModels));
     click(
         &mut app,
         &|h| matches!(h, Hit::ChooseEffort(effort) if effort == "low"),
@@ -444,7 +451,7 @@ fn acp_preferences_save_per_agent_and_restore_on_new_session() {
         &mut app,
         &|h| matches!(h, Hit::SetMode(id) if id == "acceptEdits"),
     );
-    click(&mut app, &|h| matches!(h, Hit::Show(Tab::Models)));
+    click(&mut app, &|h| matches!(h, Hit::ToggleModels));
     click(
         &mut app,
         &|h| matches!(h, Hit::ChooseModel(id) if id == "claude-sonnet-4"),

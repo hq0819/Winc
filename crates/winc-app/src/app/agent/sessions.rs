@@ -523,6 +523,7 @@ impl Panel {
     }
 
     pub(super) fn show_tab(&mut self, tab: Tab) {
+        self.models_open = false;
         if tab != Tab::Chat {
             self.flush_all_streams();
             self.clear_render_caches();
