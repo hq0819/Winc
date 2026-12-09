@@ -422,48 +422,65 @@ impl App {
             return;
         };
         let title = t!("agent-notification-completed").to_owned();
+        #[cfg(windows)]
+        let style = crate::windows::NotificationStyle {
+            background: self.palette.group_bg,
+            border: self.palette.border,
+            title: self.palette.text,
+            body: self.palette.text_muted,
+            accent: self.palette.accent,
+        };
+        #[cfg(not(windows))]
         let open = t!("agent-notification-open").to_owned();
         for notice in notices {
             let proxy = proxy.clone();
             let title = title.clone();
-            let open = open.clone();
             let body = notice.body.clone();
-            let _ = std::thread::Builder::new()
-                .name("agent-notification".into())
-                .spawn(move || {
-                    #[cfg(target_os = "macos")]
-                    {
-                        // Register the sender before show() can look for the "use_default" app.
-                        static REGISTERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                        if !*REGISTERED
-                            .get_or_init(|| notify_rust::set_application("com.deeix.winc").is_ok())
+            // Windows 的系统 Toast 只能显示在右下角；这里自己画在右上角。
+            #[cfg(windows)]
+            crate::windows::show_notification(&title, &body, style, proxy, notice);
+            #[cfg(not(windows))]
+            {
+                let open = open.clone();
+                let _ = std::thread::Builder::new()
+                    .name("agent-notification".into())
+                    .spawn(move || {
+                        #[cfg(target_os = "macos")]
                         {
-                            return;
-                        }
-                    }
-                    let Ok(handle) = notify_rust::Notification::new()
-                        .appname("Winc")
-                        .summary(&title)
-                        .body(&body)
-                        .action("default", &open)
-                        .show()
-                    else {
-                        return;
-                    };
-                    let _ =
-                        handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
-                            let open = match response {
-                                notify_rust::NotificationResponse::Default => true,
-                                notify_rust::NotificationResponse::Action(action) => {
-                                    action == "default"
-                                }
-                                _ => false,
-                            };
-                            if open {
-                                let _ = proxy.send_event(UserEvent::AgentNotification(notice));
+                            // Register the sender before show() can look for the "use_default" app.
+                            static REGISTERED: std::sync::OnceLock<bool> =
+                                std::sync::OnceLock::new();
+                            if !*REGISTERED.get_or_init(|| {
+                                notify_rust::set_application("com.deeix.winc").is_ok()
+                            }) {
+                                return;
                             }
-                        });
-                });
+                        }
+                        let Ok(handle) = notify_rust::Notification::new()
+                            .appname("Winc")
+                            .summary(&title)
+                            .body(&body)
+                            .action("default", &open)
+                            .show()
+                        else {
+                            return;
+                        };
+                        let _ = handle.wait_for_response(
+                            |response: &notify_rust::NotificationResponse| {
+                                let open = match response {
+                                    notify_rust::NotificationResponse::Default => true,
+                                    notify_rust::NotificationResponse::Action(action) => {
+                                        action == "default"
+                                    }
+                                    _ => false,
+                                };
+                                if open {
+                                    let _ = proxy.send_event(UserEvent::AgentNotification(notice));
+                                }
+                            },
+                        );
+                    });
+            }
         }
     }
 
