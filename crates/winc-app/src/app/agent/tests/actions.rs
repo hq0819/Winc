@@ -753,10 +753,7 @@ fn startup_history_opens_the_most_recent_conversation() {
         .expect("history request");
     app.agent.as_mut().unwrap().event(Event::History(
         hist_req,
-        vec![
-            session("latest", "Most recent"),
-            session("older", "Older"),
-        ],
+        vec![session("latest", "Most recent"), session("older", "Older")],
         None,
     ));
     let resume = commands
