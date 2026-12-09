@@ -55,6 +55,7 @@ struct PendingElicitation {
 struct ActiveTurn {
     key: TurnKey,
     message: Option<String>,
+    thought: Option<String>,
     next_message: usize,
     tools: HashMap<String, Item>,
     cancel_deadline: Option<Instant>,
@@ -65,6 +66,7 @@ impl ActiveTurn {
         Self {
             key,
             message: None,
+            thought: None,
             next_message: 0,
             tools: HashMap::new(),
             cancel_deadline: None,
@@ -628,11 +630,33 @@ impl<'a> AcpClient<'a> {
                     prefix(text, MAX_TEXT).into(),
                 ));
             }
+            Some("agent_thought_chunk") => {
+                let Some(text) = content_text(&update["content"]) else {
+                    return;
+                };
+                let id = if let Some(id) = update["messageId"].as_str() {
+                    format!("thought:{id}")
+                } else {
+                    turn.thought
+                        .get_or_insert_with(|| {
+                            turn.next_message += 1;
+                            format!("thought-local:{}", turn.next_message)
+                        })
+                        .clone()
+                };
+                events.push(Event::Delta(
+                    turn.key.clone(),
+                    id,
+                    DeltaKind::Commentary,
+                    prefix(text, MAX_TEXT).into(),
+                ));
+            }
             Some("tool_call" | "tool_call_update") => {
                 let Some(id) = update["toolCallId"].as_str() else {
                     return;
                 };
                 turn.message = None;
+                turn.thought = None;
                 if !turn.tools.contains_key(id) && turn.tools.len() >= 128 {
                     return;
                 }

@@ -43,6 +43,17 @@ fn prompt_response_finishes_the_turn_after_streamed_updates() {
     client
         .receive(
             json!({"method":"session/update","params":{"sessionId":"s","update":{
+                "sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"thinking"}
+            }}}),
+            &mut events,
+        )
+        .unwrap();
+    assert!(
+        matches!(events.last(), Some(Event::Delta(_, _, DeltaKind::Commentary, text)) if text == "thinking")
+    );
+    client
+        .receive(
+            json!({"method":"session/update","params":{"sessionId":"s","update":{
                 "sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"answer"}
             }}}),
             &mut events,

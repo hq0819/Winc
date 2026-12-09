@@ -395,3 +395,14 @@ fn split_maximizes_agent_and_restores_the_previous_layout() {
         assert_eq!(app.layout.top_bar, original_top_bar);
     }
 }
+
+#[test]
+fn startup_opens_the_agent_history_tab_when_a_workspace_is_restored() {
+    let dir = test_temp_dir("startup-agent-history");
+    let mut app = app_in_dir(&dir);
+    app.open_agent_history_on_startup();
+    let panel = app.agent.as_ref().expect("agent panel");
+    assert!(panel.shown);
+    assert!(panel.tab == Tab::History);
+    let _ = std::fs::remove_dir_all(dir);
+}

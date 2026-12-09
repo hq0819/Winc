@@ -13,6 +13,7 @@ pub(super) struct LoadingSession {
     in_user_phase: bool,
     user_message_id: Option<String>,
     agent_message_id: Option<String>,
+    thought_message_id: Option<String>,
     next_local_id: usize,
     tool_indices: HashMap<String, (usize, usize)>,
     pub(super) deferred_events: Vec<Event>,
@@ -27,6 +28,7 @@ impl LoadingSession {
             in_user_phase: false,
             user_message_id: None,
             agent_message_id: None,
+            thought_message_id: None,
             next_local_id: 0,
             tool_indices: HashMap::new(),
             deferred_events: Vec::new(),
@@ -119,10 +121,48 @@ impl LoadingSession {
                     self.in_user_phase = true;
                     self.user_message_id = msg_id.map(str::to_owned);
                     self.agent_message_id = None;
+                    self.thought_message_id = None;
                 }
             }
             Some("agent_thought_chunk") => {
+                let Some(text) = content_text(&update["content"]) else {
+                    return;
+                };
                 self.in_user_phase = false;
+                let msg_id = update["messageId"].as_str().filter(|id| !id.is_empty());
+                let turn_idx = self.ensure_turn(session);
+                let Some(rel) = self.rel_index(turn_idx) else {
+                    return;
+                };
+                let append_existing = self.turns[rel]
+                    .items
+                    .last()
+                    .is_some_and(|item| item.kind == ItemKind::Commentary)
+                    && match (self.thought_message_id.as_deref(), msg_id) {
+                        (Some(prev), Some(curr)) => prev == curr,
+                        (None, None) => true,
+                        _ => false,
+                    };
+                if append_existing {
+                    let item = self.turns[rel].items.last_mut().expect("thought item");
+                    item.text
+                        .push_str(prefix(text, MAX_TEXT.saturating_sub(item.text.len())));
+                } else {
+                    let item_id = match msg_id {
+                        Some(id) => format!("thought:{id}"),
+                        None => {
+                            self.next_local_id += 1;
+                            format!("thought-local:{}", self.next_local_id)
+                        }
+                    };
+                    self.thought_message_id = msg_id.map(str::to_owned);
+                    self.turns[rel].items.push(make_item(
+                        item_id,
+                        ItemKind::Commentary,
+                        prefix(text, MAX_TEXT).into(),
+                    ));
+                }
+                self.agent_message_id = None;
             }
             Some("agent_message_chunk") => {
                 let Some(text) = content_text(&update["content"]) else {
@@ -170,6 +210,7 @@ impl LoadingSession {
                 };
                 self.in_user_phase = false;
                 self.agent_message_id = None;
+                self.thought_message_id = None;
                 let (rel, i_idx) = if let Some(&(t_idx, i_idx)) = self.tool_indices.get(tool_id) {
                     let Some(rel) = self.rel_index(t_idx) else {
                         return;
@@ -234,6 +275,50 @@ impl LoadingSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loading_session_keeps_agent_thoughts() {
+        let mut loading = LoadingSession::new(1);
+        loading.record_update(
+            "s1",
+            &json!({
+                "sessionUpdate": "user_message_chunk",
+                "messageId": "u1",
+                "content": { "type": "text", "text": "go" }
+            }),
+        );
+        loading.record_update(
+            "s1",
+            &json!({
+                "sessionUpdate": "agent_thought_chunk",
+                "messageId": "t1",
+                "content": { "type": "text", "text": "first " }
+            }),
+        );
+        loading.record_update(
+            "s1",
+            &json!({
+                "sessionUpdate": "agent_thought_chunk",
+                "messageId": "t1",
+                "content": { "type": "text", "text": "second" }
+            }),
+        );
+        loading.record_update(
+            "s1",
+            &json!({
+                "sessionUpdate": "agent_message_chunk",
+                "messageId": "a1",
+                "content": { "type": "text", "text": "done" }
+            }),
+        );
+        let (turns, _deferred, _trimmed) = loading.finish();
+        let items = &turns[0].items;
+        assert_eq!(items.len(), 3);
+        assert_eq!(items[0].kind, ItemKind::User);
+        assert_eq!(items[1].kind, ItemKind::Commentary);
+        assert_eq!(items[1].text, "first second");
+        assert_eq!(items[2].kind, ItemKind::Message);
+    }
 
     #[test]
     fn loading_session_keeps_user_images() {

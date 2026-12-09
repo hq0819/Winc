@@ -360,6 +360,7 @@ pub fn run() {
             None => {}
         }
         app.open_diffs(&args.diffs);
+        app.open_agent_history_on_startup();
     }
 
     winc.add(key, app);

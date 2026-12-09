@@ -521,6 +521,24 @@ impl App {
         }
     }
 
+    /// 启动时直接打开 Agent 面板的历史会话页，省掉每次手动点开。
+    pub(crate) fn open_agent_history_on_startup(&mut self) {
+        if self.editor.workspace.is_none() {
+            return;
+        }
+        if !self.agent.as_ref().is_some_and(|panel| panel.shown) {
+            self.toggle_agent();
+        }
+        if let Some(panel) = &mut self.agent {
+            panel.show_tab(Tab::History);
+        }
+        // 面板打开即可，启动后的键盘输入仍交给编辑器；点进面板后再切换焦点。
+        if self.focus == Focus::Agent {
+            self.focus = Focus::Editor;
+        }
+        self.request_redraw();
+    }
+
     pub(super) fn toggle_agent(&mut self) {
         if !self.agent_enabled() {
             self.flash(t!("agent-disabled"));
