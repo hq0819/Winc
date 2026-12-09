@@ -313,10 +313,12 @@ fn item(value: &Value) -> Option<Item> {
 
 /// Decodes an inline base64 image part from a user message.
 fn image_part(part: &Value) -> Option<std::sync::Arc<[u8]>> {
-    if part["type"].as_str() != Some("image") {
+    if !matches!(part["type"].as_str(), Some("image" | "input_image")) {
         return None;
     }
-    let url = part["url"].as_str()?;
+    let url = part["url"]
+        .as_str()
+        .or_else(|| part["image_url"].as_str())?;
     let data = url.strip_prefix("data:image/")?;
     let (encoding, data) = data.split_once(";base64,")?;
     if encoding.is_empty() || data.len() > MAX_IMAGE_BYTES.div_ceil(3) * 4 {

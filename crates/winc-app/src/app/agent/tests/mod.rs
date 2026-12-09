@@ -178,7 +178,7 @@ fn diff_questions_keep_editor_focus_and_run_in_an_independent_fifo() {
                 status: String::new(),
                 files: Vec::new(),
                 file_stats: Vec::new(),
-            images: Vec::new(),
+                images: Vec::new(),
             },
             true,
         ),

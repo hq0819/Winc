@@ -445,16 +445,15 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
                 .intersect(area);
                 match &layout.body {
                     Body::Lines(lines) => {
-                        let text_top = row_top + layout.user_images;
-                        if layout.user_image_count > 0 {
+                        let text_top = row_top + layout.user_image_height;
+                        if !layout.user_image_slots.is_empty() {
                             draw_user_images(
                                 app,
                                 actions.frame,
                                 previews,
+                                &layout.user_image_slots,
                                 block.x + card_pad_x(card.item.kind),
                                 row_top,
-                                layout.user_image_tile,
-                                layout.user_image_count,
                                 clip,
                             );
                         }
@@ -689,40 +688,35 @@ pub(super) fn draw_chat(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, are
     panel.table_hits = text.table_hits;
 }
 
-/// Draws the square image strip above a user message, fitting each image inside its tile.
-#[allow(clippy::too_many_arguments)]
+/// Draws the image strip above a user message, each image fitted to its planned slot.
 fn draw_user_images(
     app: &App,
     frame: &mut Frame<'_>,
     previews: &[Option<winc_preview::image::Pixels>],
+    slots: &[UserImageSlot],
     x: f32,
     y: f32,
-    tile: f32,
-    count: usize,
     clip: Rect,
 ) {
     let p = &*app.palette;
-    let mut left = x;
-    for preview in previews.iter().flatten().take(count) {
-        let slot = Rect::new(left, y, tile, tile);
-        surface(frame, slot, p.editor_bg, p.border.alpha(0.5), RADIUS_ROW, clip);
-        let scale = tile / preview.width.max(preview.height).max(1) as f32;
-        let width = preview.width as f32 * scale;
-        let height = preview.height as f32 * scale;
-        let fit = Rect::new(
-            slot.x + (slot.w - width) / 2.0,
-            slot.y + (slot.h - height) / 2.0,
-            width,
-            height,
-        );
-        frame.pixels_scaled(
+    for slot in slots {
+        let Some(preview) = previews.get(slot.index).and_then(Option::as_ref) else {
+            continue;
+        };
+        let fit = Rect::new(x + slot.x, y, slot.width, slot.height);
+        let hit = fit.intersect(clip);
+        if hit.w <= 0.0 || hit.h <= 0.0 {
+            continue;
+        }
+        surface(
+            frame,
             fit,
-            preview.width,
-            preview.height,
-            &preview.rgba,
-            slot.intersect(clip),
+            p.editor_bg,
+            p.border.alpha(0.5),
+            RADIUS_ROW,
+            clip,
         );
-        left += tile + USER_IMAGE_GAP;
+        frame.pixels_scaled(fit, preview.width, preview.height, &preview.rgba, hit);
     }
 }
 

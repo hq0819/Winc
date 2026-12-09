@@ -756,7 +756,7 @@ fn antigravity_discovers_and_opens_historical_sessions() {
                     status: String::new(),
                     files: Vec::new(),
                     file_stats: Vec::new(),
-                images: Vec::new(),
+                    images: Vec::new(),
                 },
                 Item {
                     id: "a1".into(),
@@ -766,7 +766,7 @@ fn antigravity_discovers_and_opens_historical_sessions() {
                     status: String::new(),
                     files: Vec::new(),
                     file_stats: Vec::new(),
-                images: Vec::new(),
+                    images: Vec::new(),
                 },
             ],
         }],
@@ -800,7 +800,7 @@ fn user_message_bubble_has_symmetric_vertical_padding() {
             status: String::new(),
             files: Vec::new(),
             file_stats: Vec::new(),
-        images: Vec::new(),
+            images: Vec::new(),
         },
         true,
     ));
@@ -1271,7 +1271,7 @@ fn long_user_message_expands_and_collapses_without_truncating_copy() {
             status: String::new(),
             files: Vec::new(),
             file_stats: Vec::new(),
-        images: Vec::new(),
+            images: Vec::new(),
         },
         true,
     ));

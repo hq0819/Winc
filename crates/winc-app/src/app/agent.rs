@@ -1379,10 +1379,8 @@ impl App {
         }
         if panel.backends_open {
             panel.backends_open = false;
-            if let Some(Hit::ChooseBackend(backend)) = panel
-                .hits
-                .iter()
-                .find_map(|(rect, hit)| match hit {
+            if let Some(Hit::ChooseBackend(backend)) =
+                panel.hits.iter().find_map(|(rect, hit)| match hit {
                     Hit::ChooseBackend(backend) if rect.contains(x, y) => {
                         Some(Hit::ChooseBackend(*backend))
                     }

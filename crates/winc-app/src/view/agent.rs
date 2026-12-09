@@ -42,7 +42,7 @@ const USER_MESSAGE_PAD_X: f32 = CARD_PAD + 5.0;
 const CARD_GAP: f32 = SIDEBAR_GAP;
 const CONTENT_TOP: f32 = SIDEBAR_LIST_GAP;
 const USER_MESSAGE_PAD_Y: f32 = SIDEBAR_GAP;
-const USER_IMAGE_TILE: f32 = 116.0;
+const USER_IMAGE_MAX_HEIGHT: f32 = 160.0;
 const USER_IMAGE_GAP: f32 = 6.0;
 const MESSAGE_FOOTER: f32 = 16.0;
 const STATUS_TOP_GAP: f32 = SIDEBAR_GAP + SIDEBAR_LIST_GAP;
@@ -700,12 +700,18 @@ pub(crate) struct CardLayout {
     user_overflow: bool,
     user_preview_rows: usize,
     /// Height of the image strip plus the gap above the text; 0 without images.
-    user_images: f32,
-    /// Side of each square image tile.
-    user_image_tile: f32,
-    /// Number of decodable image tiles in the strip.
-    user_image_count: usize,
+    user_image_height: f32,
+    /// Placement of the images in the strip, relative to the content's left edge.
+    user_image_slots: Vec<UserImageSlot>,
     body: Body,
+}
+
+/// One image above a user message: which preview to draw and where.
+pub(crate) struct UserImageSlot {
+    index: usize,
+    x: f32,
+    width: f32,
+    height: f32,
 }
 
 impl CardLayout {
@@ -828,7 +834,7 @@ fn content_top(kind: ItemKind) -> f32 {
 fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
     let pad_x = card_pad_x(card.item.kind);
     let user = card.item.kind == ItemKind::User;
-    let (width, image_tile, image_count) = if user {
+    let (width, image_slots, image_height) = if user {
         let limit = if width < 360.0 {
             width - 12.0
         } else {
@@ -840,33 +846,31 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
             .lines()
             .map(|line| frame.measure_compat(AgentFont::Ui, app.fonts.ui, line))
             .fold(0.0, f32::max);
-        let (image_width, image_tile, image_count) = user_image_strip(
-            card.image_previews(),
-            (limit - 2.0 * pad_x).max(4.0),
-        );
+        let (image_width, image_slots, image_row_height) = if card.item.images.is_empty() {
+            (0.0, Vec::new(), 0.0)
+        } else {
+            user_image_layout(card.image_previews(), (limit - 2.0 * pad_x).max(4.0))
+        };
+        // The image strip sits above the text; the gap between them only exists
+        // when there is text to separate it from.
+        let image_height = if image_slots.is_empty() {
+            0.0
+        } else if card.item.text.trim().is_empty() {
+            image_row_height
+        } else {
+            image_row_height + USER_IMAGE_GAP
+        };
         (
             (text_width + 2.0 * pad_x)
                 .max(image_width + 2.0 * pad_x)
                 .ceil()
                 .max(80.0)
                 .min(limit.max(4.0)),
-            image_tile,
-            image_count,
+            image_slots,
+            image_height,
         )
     } else {
-        (width, 0.0, 0)
-    };
-    // The image strip sits above the text; the gap between them only exists when
-    // there is text to separate it from.
-    let image_height = if image_count > 0 {
-        image_tile
-            + if card.item.text.trim().is_empty() {
-                0.0
-            } else {
-                USER_IMAGE_GAP
-            }
-    } else {
-        0.0
+        (width, Vec::new(), 0.0)
     };
     let user_preview_rows = if user {
         app.config.agent_user_message_preview_lines()
@@ -988,25 +992,58 @@ fn layout_card(frame: &mut Frame<'_>, app: &App, card: &mut Card, width: f32) {
         expanded: card.expanded,
         user_overflow,
         user_preview_rows,
-        user_images: image_height,
-        user_image_tile: image_tile,
-        user_image_count: image_count,
+        user_image_height: image_height,
+        user_image_slots: image_slots,
         body,
     });
 }
 
-/// Returns the image strip width, square tile size, and tile count for a user message.
-fn user_image_strip(
+/// Places a user message's images in a row: each scales to at most
+/// [`USER_IMAGE_MAX_HEIGHT`] tall, and the whole row shrinks to fit `max_width`.
+fn user_image_layout(
     previews: &[Option<winc_preview::image::Pixels>],
     max_width: f32,
-) -> (f32, f32, usize) {
-    let count = previews.iter().filter(|preview| preview.is_some()).count();
+) -> (f32, Vec<UserImageSlot>, f32) {
+    let mut slots = Vec::new();
+    let mut sum_width = 0.0;
+    let mut row_height: f32 = 0.0;
+    for (index, preview) in previews.iter().enumerate() {
+        let Some(preview) = preview else {
+            continue;
+        };
+        let (width, height) = (preview.width.max(1) as f32, preview.height.max(1) as f32);
+        let scale = (USER_IMAGE_MAX_HEIGHT / height).min(max_width / width);
+        let (width, height) = (width * scale, height * scale);
+        sum_width += width;
+        row_height = row_height.max(height);
+        slots.push(UserImageSlot {
+            index,
+            x: 0.0,
+            width,
+            height,
+        });
+    }
+    let count = slots.len();
     if count == 0 {
-        return (0.0, 0.0, 0);
+        return (0.0, slots, 0.0);
     }
     let gaps = USER_IMAGE_GAP * (count - 1) as f32;
-    let tile = USER_IMAGE_TILE.min(((max_width - gaps) / count as f32).max(24.0));
-    (tile * count as f32 + gaps, tile, count)
+    let mut total = sum_width + gaps;
+    if total > max_width && sum_width > 0.0 {
+        let shrink = ((max_width - gaps) / sum_width).max(0.0);
+        for slot in &mut slots {
+            slot.width *= shrink;
+            slot.height *= shrink;
+        }
+        row_height *= shrink;
+        total = sum_width * shrink + gaps;
+    }
+    let mut x = 0.0;
+    for slot in &mut slots {
+        slot.x = x;
+        x += slot.width + USER_IMAGE_GAP;
+    }
+    (total, slots, row_height)
 }
 
 struct SelectionPaint {

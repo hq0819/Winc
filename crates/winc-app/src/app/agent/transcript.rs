@@ -5,9 +5,7 @@ const STREAM_FADE_LINGER: Duration = Duration::from_millis(320);
 
 /// Bytes a card contributes to the transcript memory budget.
 fn item_bytes(item: &Item) -> usize {
-    item.text.len()
-        + item.output.len()
-        + item.images.iter().map(|image| image.len()).sum::<usize>()
+    item.text.len() + item.output.len() + item.images.iter().map(|image| image.len()).sum::<usize>()
 }
 
 #[derive(Clone, Copy)]
@@ -967,7 +965,7 @@ impl Transcript {
                         status: String::new(),
                         files: Vec::new(),
                         file_stats: Vec::new(),
-                    images: Vec::new(),
+                        images: Vec::new(),
                     },
                     false,
                 ));
