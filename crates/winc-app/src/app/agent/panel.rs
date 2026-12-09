@@ -1098,16 +1098,10 @@ impl Panel {
         }
     }
 
+    /// 只有等待用户回答的审批或提问会阻止切换后端；正在运行的回合会随面板一起挂起，
+    /// 切回来时继续处理，因此不影响用户先换个后端新建会话。
     pub(crate) fn backend_switch_blocked(&self) -> bool {
-        let initializing_new_session = self.opening.is_some_and(|opening| opening.is_new)
-            && self.conversations.values().all(|session| {
-                session.running.is_none()
-                    && session.send_request.is_none()
-                    && session.compact_request.is_none()
-            })
-            && self.approvals.is_empty()
-            && self.elicitations.is_empty();
-        self.any_active() && !initializing_new_session
+        !self.approvals.is_empty() || !self.elicitations.is_empty()
     }
 
     pub(crate) fn can_send(&self) -> bool {

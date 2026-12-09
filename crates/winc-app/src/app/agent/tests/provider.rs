@@ -826,7 +826,7 @@ fn user_message_bubble_has_symmetric_vertical_padding() {
 }
 
 #[test]
-fn backend_picker_preserves_drafts_and_rejects_switching_during_a_turn() {
+fn backend_picker_preserves_drafts_and_parks_a_running_turn() {
     let (mut app, turn) = test_panel(0);
     let panel = app.agent.as_mut().unwrap();
     panel.field.set_text("codex draft");
@@ -853,8 +853,23 @@ fn backend_picker_preserves_drafts_and_rejects_switching_during_a_turn() {
     );
     panel.event(Event::TurnStarted(None, turn.clone()));
     app.choose_agent_backend(Backend::Claude);
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(panel.backend, Backend::Claude);
+    // The running Codex turn is parked with its panel instead of being lost.
+    assert!(
+        panel
+            .parked_backends
+            .get(&Backend::Codex)
+            .unwrap()
+            .current()
+            .unwrap()
+            .running
+            .is_some()
+    );
+    app.choose_agent_backend(Backend::Codex);
     let panel = app.agent.as_mut().unwrap();
-    assert_eq!(panel.backend, Backend::Codex);
+    assert_eq!(panel.field.text(), "codex draft");
+    assert!(panel.current().unwrap().running.is_some());
     panel.event(Event::TurnEnded(turn, TurnStatus::Completed));
 
     app.choose_agent_backend(Backend::Claude);
@@ -1394,4 +1409,23 @@ fn long_user_message_expands_and_collapses_without_truncating_copy() {
     app.config.agent_user_message_preview_lines = Some(8);
     paint(&mut app);
     assert_eq!(first(&app), (228.0, false));
+}
+
+#[test]
+fn backend_switches_while_a_turn_runs_and_parks_the_session() {
+    let (mut app, turn) = test_panel(0);
+    {
+        let panel = app.agent.as_mut().unwrap();
+        panel.backend = Backend::Claude;
+        panel.event(Event::TurnStarted(None, turn.clone()));
+        assert!(!panel.backend_switch_blocked());
+    }
+    app.choose_agent_backend(Backend::Codex);
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(panel.backend, Backend::Codex);
+    let parked = panel
+        .parked_backends
+        .get(&Backend::Claude)
+        .expect("claude panel is parked");
+    assert!(parked.current().unwrap().running.is_some());
 }
