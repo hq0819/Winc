@@ -3908,6 +3908,7 @@ dependencies = [
  "arboard",
  "block2 0.6.2",
  "chrono",
+ "clipboard-win",
  "cpui-icons",
  "cpui-render",
  "ed25519-dalek",

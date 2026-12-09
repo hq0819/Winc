@@ -244,6 +244,45 @@ pub fn decode_bytes(bytes: &[u8]) -> Result<Pixels, String> {
     decode(format, bytes, KEEP_MAX).map(|(pixels, _)| pixels)
 }
 
+/// 解码 Windows 剪贴板中的 DIB 位图（`CF_DIB` 或 `CF_DIBV5`，没有 BMP 文件头）。
+///
+/// 像素起点按「数据总长减去像素数据长度」推算：`BI_BITFIELDS` 的掩码可能紧跟在 40 字节的
+/// 信息头之后，也可能已经包含在 V4/V5 的信息头中，两种写法都能解码。
+///
+/// # Errors
+///
+/// 信息头无法识别、尺寸过大或像素数据不完整时返回原因。
+pub fn decode_clipboard_dib(dib: &[u8]) -> Result<Pixels, String> {
+    decode_dib(dib, clipboard_pixels_at(dib), false)
+}
+
+/// 返回 `dib` 中像素数据相对于开头的偏移：末尾正好是宽 × 高 × 步长的像素数据。
+///
+/// 信息头无法识别或长度不足时返回 `None`，由 [`decode_dib`] 按信息头的默认布局解码。
+fn clipboard_pixels_at(dib: &[u8]) -> Option<usize> {
+    let header = u32_at(dib, 0).ok()? as usize;
+    let (width, height, bits) = if header == 12 {
+        (
+            i32::from(u16_at(dib, 4).ok()?),
+            i32::from(u16_at(dib, 6).ok()?),
+            u16_at(dib, 10).ok()?,
+        )
+    } else if header >= 40 {
+        (
+            u32_at(dib, 4).ok()? as i32,
+            u32_at(dib, 8).ok()? as i32,
+            u16_at(dib, 14).ok()?,
+        )
+    } else {
+        return None;
+    };
+    let width = usize::try_from(width).ok()?;
+    let height = height.unsigned_abs() as usize;
+    let stride = width.checked_mul(usize::from(bits))?.div_ceil(32) * 4;
+    let pixels = stride.checked_mul(height)?;
+    dib.len().checked_sub(pixels).filter(|&at| at >= header)
+}
+
 /// 解码一张图，长边缩到不超过 `max`（像素，[`KEEP_MAX`] 或 [`FULL`]）；返回缩小后的图和原图的
 /// 大小。
 fn decode(format: &str, bytes: &[u8], max: u32) -> Result<(Pixels, (u32, u32)), String> {

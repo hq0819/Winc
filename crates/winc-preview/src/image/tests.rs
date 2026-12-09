@@ -124,6 +124,24 @@ fn dib_header(width: i32, height: i32, bits: u16, colors: usize) -> Vec<u8> {
     out
 }
 
+/// 构造 124 字节的 V5 信息头：32 位、不压缩、带 alpha 掩码（与截图工具写入剪贴板的一致）。
+fn dibv5_header(width: i32, height: i32) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&124u32.to_le_bytes());
+    out.extend_from_slice(&width.to_le_bytes());
+    out.extend_from_slice(&height.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&32u16.to_le_bytes());
+    // 压缩方式、图像大小、横竖分辨率、调色板数与重要颜色数。
+    out.extend_from_slice(&[0; 20]);
+    // 红、绿、蓝掩码不写（BI_RGB），alpha 掩码为 0xFF000000。
+    out.extend_from_slice(&[0; 12]);
+    out.extend_from_slice(&0xFF00_0000u32.to_le_bytes());
+    // 色彩空间、端点、伽马、渲染意图和配置文件。
+    out.extend_from_slice(&[0; 68]);
+    out
+}
+
 /// 位深为 0 时每行 0 字节，数据长度的检查通过：必须在按宽高分配像素之前拒绝。
 #[test]
 fn a_bmp_with_an_unsupported_depth_is_refused_before_decoding() {
@@ -200,6 +218,46 @@ fn bmp_ico_and_webp_decode() {
         "{center:?}"
     );
     assert!(picture.transparent);
+}
+
+#[test]
+fn clipboard_dibv5_decodes_with_the_mask_inside_the_header() {
+    // 2×1、32 位、BI_RGB：掩码在 V5 头中，像素紧跟 124 字节的头（PixPin 等截图工具的写法）。
+    let mut dib = dibv5_header(2, 1);
+    dib.extend_from_slice(&[0, 0, 255, 255, 0, 255, 0, 128]);
+    let pixels = decode_clipboard_dib(&dib).unwrap();
+    assert_eq!((pixels.width, pixels.height), (2, 1));
+    assert_eq!(pixels.rgba.as_slice(), [255, 0, 0, 255, 0, 255, 0, 128]);
+}
+
+#[test]
+fn clipboard_dibv5_decodes_with_masks_after_the_header() {
+    // 有些程序在 V5 头之后又写一份掩码，像素数据开始得更晚。
+    let mut dib = dibv5_header(2, 1);
+    dib.extend_from_slice(&[0; 12]);
+    dib.extend_from_slice(&[0, 0, 255, 255, 0, 255, 0, 128]);
+    let pixels = decode_clipboard_dib(&dib).unwrap();
+    assert_eq!(pixels.rgba.as_slice(), [255, 0, 0, 255, 0, 255, 0, 128]);
+}
+
+#[test]
+fn clipboard_cf_dib_with_bitfields_decodes() {
+    // 40 字节的头 + 3 个颜色掩码 + 像素：Windows 上另一种常见的剪贴板格式。
+    let mut dib = dib_header(2, 1, 32, 0);
+    dib[16..20].copy_from_slice(&3u32.to_le_bytes());
+    for mask in [0x00FF_0000u32, 0x0000_FF00, 0x0000_00FF] {
+        dib.extend_from_slice(&mask.to_le_bytes());
+    }
+    dib.extend_from_slice(&[0, 0, 255, 255, 0, 255, 0, 255]);
+    let pixels = decode_clipboard_dib(&dib).unwrap();
+    assert_eq!(pixels.rgba.as_slice(), [255, 0, 0, 255, 0, 255, 0, 255]);
+}
+
+#[test]
+fn clipboard_dib_with_incomplete_pixels_is_refused() {
+    let mut dib = dibv5_header(2, 1);
+    dib.extend_from_slice(&[0; 7]);
+    assert!(decode_clipboard_dib(&dib).is_err());
 }
 
 #[test]

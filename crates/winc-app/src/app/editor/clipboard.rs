@@ -325,8 +325,9 @@ impl Clipboard {
 
     /// 返回剪贴板中的图片，还没有编码时不编码（见 [`ClipImage`]）；没有时返回 `None`。
     ///
-    /// macOS 上直接取出剪贴板中的 PNG（只有 TIFF 时由系统转换）；其他平台上 arboard 给出 RGBA
-    /// 像素。
+    /// macOS 上直接取出剪贴板中的 PNG（只有 TIFF 时由系统转换）；Windows 上优先按原始格式
+    /// 读取（见 `windows_clipboard_image`），失败时交给 arboard；其他平台由 arboard 给出
+    /// RGBA 像素。
     pub(in crate::app) fn image(&mut self) -> Option<ClipImage> {
         #[cfg(test)]
         {
@@ -336,7 +337,19 @@ impl Clipboard {
         {
             crate::macos::pasteboard_png().map(ClipImage::Png)
         }
-        #[cfg(all(not(test), not(target_os = "macos")))]
+        #[cfg(all(not(test), target_os = "windows"))]
+        {
+            if let Some(image) = windows_clipboard_image() {
+                return Some(image);
+            }
+            let image = self.system()?.get_image().ok()?;
+            Some(ClipImage::Rgba {
+                width: image.width,
+                height: image.height,
+                bytes: image.bytes.into_owned(),
+            })
+        }
+        #[cfg(all(not(test), not(target_os = "macos"), not(target_os = "windows")))]
         {
             let image = self.system()?.get_image().ok()?;
             Some(ClipImage::Rgba {
@@ -374,4 +387,40 @@ impl Clipboard {
         }
         self.system.as_mut()
     }
+}
+
+/// 直接读取 Windows 剪贴板中的图片。
+///
+/// `arboard` 经 `image` 解码 `CF_DIBV5`：带 alpha 掩码的截图会被改写成 `BI_BITFIELDS`，
+/// 而 `image` 0.25.7 起会跳过信息头之后的 12 字节掩码。多数截图程序的掩码已经包含在
+/// V5 信息头里，像素数据因此少了 12 字节，解码失败。这里按原始格式读取：注册格式
+/// `PNG` 原样返回，`CF_DIBV5`、`CF_DIB` 由预览的解码器按数据长度定位像素。
+#[cfg(all(not(test), target_os = "windows"))]
+fn windows_clipboard_image() -> Option<ClipImage> {
+    use clipboard_win::formats::{CF_DIB, CF_DIBV5};
+    use clipboard_win::raw;
+
+    let mut data = Vec::new();
+    {
+        let _clipboard = clipboard_win::Clipboard::new_attempts(5).ok()?;
+        if let Some(format) = clipboard_win::register_format("PNG") {
+            let format = u32::from(format);
+            if raw::is_format_avail(format) {
+                let mut png = Vec::new();
+                if raw::get_vec(format, &mut png).is_ok() {
+                    return Some(ClipImage::Png(png));
+                }
+            }
+        }
+        let format = [CF_DIBV5, CF_DIB]
+            .into_iter()
+            .find(|&format| raw::is_format_avail(format))?;
+        raw::get_vec(format, &mut data).ok()?;
+    }
+    let pixels = winc_preview::image::decode_clipboard_dib(&data).ok()?;
+    Some(ClipImage::Rgba {
+        width: pixels.width as usize,
+        height: pixels.height as usize,
+        bytes: pixels.rgba,
+    })
 }
