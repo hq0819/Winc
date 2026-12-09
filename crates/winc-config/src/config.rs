@@ -252,6 +252,12 @@ pub struct Config {
     pub agent_show_pet: Option<bool>,
     /// 已发送的用户消息默认展示的最大行数。
     pub agent_user_message_preview_lines: Option<usize>,
+    /// 自动压缩阈值：上下文用量达到模型窗口的这个百分比时，发送下一条消息前先压缩。
+    ///
+    /// 默认为 [`Config::AGENT_AUTO_COMPACT_PERCENT`]，可用范围见
+    /// [`Config::AGENT_AUTO_COMPACT_PERCENT_RANGE`]。后端没有报告窗口大小时，按
+    /// [`Config::AGENT_AUTO_COMPACT_FALLBACK_TOKENS`] 兜底。
+    pub agent_auto_compact_percent: Option<f32>,
     /// Explicit path to the Codex executable, from user settings only.
     pub agent_executable: Option<String>,
     /// 终端的等宽字体，写法同 [`Config::editor_font`]；未设置时与编辑区相同。
@@ -795,6 +801,21 @@ impl Config {
     pub fn agent_user_message_preview_lines(&self) -> usize {
         self.agent_user_message_preview_lines
             .unwrap_or(Self::AGENT_USER_MESSAGE_PREVIEW_LINES)
+    }
+
+    /// 自动压缩默认在上下文用量达到窗口的这个百分比时触发。
+    pub const AGENT_AUTO_COMPACT_PERCENT: f32 = 90.0;
+
+    /// 自动压缩阈值的可调范围（百分比）。
+    pub const AGENT_AUTO_COMPACT_PERCENT_RANGE: std::ops::RangeInclusive<f32> = 50.0..=95.0;
+
+    /// 后端没有报告上下文窗口时，用量超过这个 token 数仍会先压缩。
+    pub const AGENT_AUTO_COMPACT_FALLBACK_TOKENS: u64 = 400_000;
+
+    /// 当前的自动压缩阈值（窗口用量的百分比）。
+    pub fn agent_auto_compact_percent(&self) -> f32 {
+        self.agent_auto_compact_percent
+            .unwrap_or(Self::AGENT_AUTO_COMPACT_PERCENT)
     }
 
     /// 编辑区字号的合法范围（点）。

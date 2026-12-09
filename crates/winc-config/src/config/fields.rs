@@ -722,6 +722,30 @@ const AGENT: &[Field] = &[
                 .map(|lines| Json::Number(lines as f64))
         },
     },
+    Field {
+        key: "autoCompactPercent",
+        read: |config, value, name, problems| {
+            config.agent_auto_compact_percent = read_number(
+                value,
+                name,
+                Config::AGENT_AUTO_COMPACT_PERCENT_RANGE,
+                t!("settings-agent-auto-compact-percent"),
+                problems,
+            )
+            .filter(|value| {
+                if value.fract() != 0.0 {
+                    problems.push(t!(
+                        "config-not-integer",
+                        name = name,
+                        value = value.to_string()
+                    ));
+                    return false;
+                }
+                true
+            });
+        },
+        write: |config| config.agent_auto_compact_percent.map(number),
+    },
     string_field!("executable", agent_executable),
 ];
 

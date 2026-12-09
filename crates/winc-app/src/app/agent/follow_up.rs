@@ -122,6 +122,7 @@ impl App {
         self.agent.get_or_insert_with(|| {
             let mut panel = Panel::new();
             panel.shown = false;
+            panel.set_auto_compact_percent(self.config.agent_auto_compact_percent());
             Box::new(panel)
         });
         if self

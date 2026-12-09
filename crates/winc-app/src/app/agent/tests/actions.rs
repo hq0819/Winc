@@ -492,8 +492,8 @@ fn automatic_compaction_retries_an_acp_queue_item_only_on_explicit_send() {
     ));
     panel.event(Event::Tokens(
         previous.clone(),
-        900_000,
-        400_001,
+        1_000_000,
+        900_001,
         Some(1_000_000),
     ));
     panel.field.set_text("queued task");
@@ -540,23 +540,61 @@ fn automatic_compaction_retries_an_acp_queue_item_only_on_explicit_send() {
 }
 
 #[test]
-fn automatic_compaction_uses_current_usage_and_requires_backend_support() {
-    for (supported, used) in [(true, 0), (true, 400_000), (false, 500_000)] {
+fn automatic_compaction_uses_the_configured_share_of_the_window() {
+    for (percent, used, window, compact) in [
+        (90.0, 899_999, Some(1_000_000u64), false),
+        (90.0, 900_001, Some(1_000_000), true),
+        (50.0, 500_001, Some(1_000_000), true),
+        (90.0, 400_001, None, true),
+        (90.0, 399_999, None, false),
+    ] {
         let (mut app, turn) = test_panel(0);
         let (provider, commands, _) = RecordingProvider::new();
         let panel = app.agent.as_mut().unwrap();
         panel.provider = Some(Box::new(provider));
-        panel.capabilities.compact = supported;
+        panel.capabilities.compact = true;
+        panel.auto_compact_percent = percent;
         panel.workspace_prompt_required = false;
-        panel.event(Event::Tokens(turn, 1_000_000, used, Some(1_000_000)));
-        panel
-            .field
-            .set_text("\n  send directly\n\n  keep this indentation\n \t");
+        panel.event(Event::Tokens(turn, 1_000_000, used, window));
+        panel.field.set_text("send directly");
         panel.send();
-        assert!(
-            matches!(&commands.borrow()[..], [(_, Command::Send { text, .. })] if text == "send directly\n\n  keep this indentation")
+        assert_eq!(
+            matches!(&commands.borrow()[..], [(_, Command::Compact(_))]),
+            compact,
+            "percent={percent} used={used} window={window:?}"
         );
     }
+}
+
+#[test]
+fn automatic_compaction_requires_backend_support() {
+    let (mut app, turn) = test_panel(0);
+    let (provider, commands, _) = RecordingProvider::new();
+    let panel = app.agent.as_mut().unwrap();
+    panel.provider = Some(Box::new(provider));
+    panel.capabilities.compact = false;
+    panel.workspace_prompt_required = false;
+    panel.event(Event::Tokens(turn, 950_000, 950_000, Some(1_000_000)));
+    panel
+        .field
+        .set_text("\n  send directly\n\n  keep this indentation\n \t");
+    panel.send();
+    assert!(
+        matches!(&commands.borrow()[..], [(_, Command::Send { text, .. })] if text == "send directly\n\n  keep this indentation")
+    );
+}
+
+#[test]
+fn auto_compact_setting_reaches_the_agent_panel() {
+    use crate::layout::Setting;
+
+    let (mut app, _) = test_panel(0);
+    app.settings_adjust(Setting::AgentAutoCompactPercent, true);
+    assert_eq!(app.config.agent_auto_compact_percent(), 91.0);
+    assert_eq!(
+        app.agent.as_ref().unwrap().auto_compact_percent,
+        app.config.agent_auto_compact_percent()
+    );
 }
 
 #[test]

@@ -520,6 +520,8 @@ pub(crate) struct Panel {
     pub(crate) composer_input_drawn: f32,
     /// 输入框上沿的拖动热区。
     pub(crate) composer_resize: Option<Rect>,
+    /// 自动压缩阈值（上下文用量占模型窗口的百分比），由配置同步而来。
+    pub(crate) auto_compact_percent: f32,
     pub(crate) text_hits: Vec<TextHit>,
     pub(crate) table_hits: Vec<(Rect, [usize; 3])>,
     pub(crate) selection: Option<TextSelection>,
@@ -603,6 +605,7 @@ impl Panel {
             composer_input_height: None,
             composer_input_drawn: 0.0,
             composer_resize: None,
+            auto_compact_percent: winc_config::Config::AGENT_AUTO_COMPACT_PERCENT,
             text_hits: Vec::new(),
             table_hits: Vec::new(),
             selection: None,
@@ -646,6 +649,14 @@ impl Panel {
             timer_wake: None,
             copied: None,
             access_seq: 0,
+        }
+    }
+
+    /// 同步配置里的自动压缩阈值；停放在这个面板下的其他后端面板一并更新。
+    pub(crate) fn set_auto_compact_percent(&mut self, percent: f32) {
+        self.auto_compact_percent = percent;
+        for panel in self.parked_backends.values_mut() {
+            panel.set_auto_compact_percent(percent);
         }
     }
 
@@ -1418,10 +1429,15 @@ impl Panel {
             return None;
         }
         let (_, used, window) = session.tokens;
-        if used <= 400_000
-            && !window
-                .is_some_and(|window| window > 0 && u128::from(used) * 10 > u128::from(window) * 9)
-        {
+        let over_threshold = match window.filter(|&window| window > 0) {
+            // 有窗口时按配置的百分比判断；没有窗口时退回固定 token 数兜底。
+            Some(window) => {
+                let percent = self.auto_compact_percent.max(0.0).round() as u128;
+                u128::from(used) * 100 > u128::from(window) * percent
+            }
+            None => used > winc_config::Config::AGENT_AUTO_COMPACT_FALLBACK_TOKENS,
+        };
+        if !over_threshold {
             return None;
         }
         if self.capabilities.compact {

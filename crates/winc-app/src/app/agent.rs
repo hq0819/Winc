@@ -283,6 +283,7 @@ impl App {
             self.connect_agent();
         }
         self.ensure_agent_peer();
+        self.sync_agent_auto_compact();
     }
 
     /// Returns the Agent state retained for one worktree, including parked running sessions.
@@ -584,6 +585,7 @@ impl App {
                 panel
             });
             panel.shown = true;
+            panel.set_auto_compact_percent(self.config.agent_auto_compact_percent());
             if let Some(height) = composer_height {
                 panel.composer_input_height = Some(height);
             }
@@ -868,9 +870,21 @@ impl App {
     }
 
     pub(super) fn poll_agent(&mut self) {
+        self.sync_agent_auto_compact();
         let focused = self.window.focused && self.focus == Focus::Agent && !self.settings.open;
         self.poll_agent_pane(focused);
         self.with_agent_peer(|app| app.poll_agent_pane(false));
+    }
+
+    /// 把配置里的自动压缩阈值同步到当前、副屏和停放的面板。
+    pub(in crate::app) fn sync_agent_auto_compact(&mut self) {
+        let percent = self.config.agent_auto_compact_percent();
+        if let Some(panel) = &mut self.agent {
+            panel.set_auto_compact_percent(percent);
+        }
+        if let Some(peer) = &mut self.agent_split.peer {
+            peer.set_auto_compact_percent(percent);
+        }
     }
 
     fn poll_agent_pane(&mut self, focused: bool) {
@@ -2027,6 +2041,7 @@ impl App {
         next.shown = panel.shown;
         next.width = panel.width;
         next.composer_input_height = panel.composer_input_height;
+        next.auto_compact_percent = panel.auto_compact_percent;
         next.maximized = panel.maximized;
         next.workspace_root = panel.workspace_root.clone();
         next.git_repo = panel.git_repo.clone();

@@ -35,6 +35,21 @@ fn max_loaded_tabs_is_an_integer_within_range() {
     }
 }
 
+#[test]
+fn auto_compact_percent_is_an_integer_within_range() {
+    let (config, problems) = Config::parse(r#"{"agent":{"autoCompactPercent":80}}"#);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(config.agent_auto_compact_percent, Some(80.0));
+    assert_eq!(Config::default().agent_auto_compact_percent(), 90.0);
+    assert_eq!(Config::parse(&config.to_json()).0, config);
+    for value in ["49", "96", "80.5"] {
+        let text = format!(r#"{{"agent":{{"autoCompactPercent":{value}}}}}"#);
+        let (config, problems) = Config::parse(&text);
+        assert_eq!(config.agent_auto_compact_percent, None, "{value}");
+        assert!(!problems.is_empty(), "{value}");
+    }
+}
+
 /// `editor.smoothCaretMovement` 读三个取值，其他值报告问题并忽略。
 #[test]
 fn smooth_caret_movement_reads_its_values() {
@@ -454,6 +469,7 @@ fn round_trips_through_json() {
         agent_expand_process: Some(false),
         agent_show_pet: Some(false),
         agent_user_message_preview_lines: Some(9),
+        agent_auto_compact_percent: Some(75.0),
         agent_executable: Some("/opt/homebrew/bin/codex".to_owned()),
         terminal_font: Some("Menlo".to_owned()),
         terminal_size: Some(12.0),

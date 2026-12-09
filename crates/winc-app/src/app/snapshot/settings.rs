@@ -343,6 +343,11 @@ fn settings_keyboard_walks_every_item_and_adjusts() {
     app.settings_step(true);
     assert_eq!(app.config.agent_user_message_preview_lines(), 6);
     app.settings_move(false);
+    assert_eq!(app.settings.selected, Setting::AgentAutoCompactPercent);
+    assert_eq!(app.setting_value(Setting::AgentAutoCompactPercent).0, "90%");
+    app.settings_step(true);
+    assert_eq!(app.config.agent_auto_compact_percent(), 91.0);
+    app.settings_move(false);
     assert_eq!(app.settings.selected, Setting::AgentExpandProcess);
     assert_eq!(app.focus, Focus::Settings);
     app.settings_move(false);

@@ -89,6 +89,7 @@ impl App {
             peer.plan_only = true;
             peer.permissions = active.permissions;
             peer.composer_input_height = active.composer_input_height;
+            peer.auto_compact_percent = active.auto_compact_percent;
             peer.apply_saved_preferences(&self.state);
             peer
         });

@@ -76,6 +76,10 @@ impl App {
                 self.config.agent_user_message_preview_lines() as f32,
                 Config::AGENT_USER_MESSAGE_PREVIEW_LINES_RANGE,
             ),
+            Setting::AgentAutoCompactPercent => (
+                self.config.agent_auto_compact_percent(),
+                Config::AGENT_AUTO_COMPACT_PERCENT_RANGE,
+            ),
             Setting::GitScanDepth => (
                 self.repository_scan_depth() as f32,
                 Config::REPOSITORY_SCAN_DEPTH_RANGE,
@@ -88,7 +92,11 @@ impl App {
         };
 
         (
-            format!("{value:.0}"),
+            if setting == Setting::AgentAutoCompactPercent {
+                format!("{value:.0}%")
+            } else {
+                format!("{value:.0}")
+            },
             value <= *range.start(),
             value >= *range.end(),
         )
@@ -160,6 +168,12 @@ impl App {
                     Some(
                         step(current, up, Config::AGENT_USER_MESSAGE_PREVIEW_LINES_RANGE) as usize,
                     );
+            }
+            Setting::AgentAutoCompactPercent => {
+                let current = self.config.agent_auto_compact_percent();
+                self.config.agent_auto_compact_percent =
+                    Some(step(current, up, Config::AGENT_AUTO_COMPACT_PERCENT_RANGE));
+                self.sync_agent_auto_compact();
             }
             // 加深后查找新增的层；减少层数不移除已列出的仓库。
             Setting::GitScanDepth => {

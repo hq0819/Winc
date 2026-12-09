@@ -360,6 +360,7 @@ impl SettingsPage {
                     t!("agent-title"),
                     vec![
                         S::AgentExpandProcess,
+                        S::AgentAutoCompactPercent,
                         S::AgentUserMessagePreviewLines,
                         S::AgentShowPet,
                     ],
@@ -506,7 +507,8 @@ impl Setting {
             | S::RemoteModule
             | S::AgentExpandProcess
             | S::AgentShowPet
-            | S::AgentUserMessagePreviewLines => SettingsPage::Modules,
+            | S::AgentUserMessagePreviewLines
+            | S::AgentAutoCompactPercent => SettingsPage::Modules,
             S::RemoteRememberPasswords => SettingsPage::Remote,
             S::Version | S::Updates | S::ReleaseNotes | S::Website | S::Repository => {
                 SettingsPage::About
