@@ -409,6 +409,18 @@ fn startup_opens_the_agent_history_tab_when_a_workspace_is_restored() {
 }
 
 #[test]
+fn context_usage_does_not_reserve_an_empty_status_row() {
+    let (mut app, turn) = test_panel(0);
+    paint(&mut app);
+    let plain = app.agent.as_ref().unwrap().viewport.y;
+
+    let panel = app.agent.as_mut().unwrap();
+    panel.event(Event::Tokens(turn, 98_900, 98_900, Some(1_000_000)));
+    paint(&mut app);
+    assert_eq!(app.agent.as_ref().unwrap().viewport.y, plain);
+}
+
+#[test]
 fn context_usage_ring_sits_left_of_the_permission_picker() {
     let (mut app, turn) = test_panel(0);
     let panel = app.agent.as_mut().unwrap();
