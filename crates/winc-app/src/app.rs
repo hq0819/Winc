@@ -862,6 +862,11 @@ enum Drag {
         scale: f32,
     },
     AgentDivider(f32),
+    /// 拖动 Agent 输入框的上沿；`start_y` 是按下处，`start_h` 是按下时的输入框高度。
+    AgentComposer {
+        start_y: f32,
+        start_h: f32,
+    },
     /// 拖动设置卡片的标题行；`grab` 是按下处相对卡片左上角的位置。
     SettingsCard {
         grab: (f32, f32),

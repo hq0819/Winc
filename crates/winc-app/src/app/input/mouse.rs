@@ -107,6 +107,9 @@ impl App {
         if matches!(self.pointer.drag, Drag::Splitter { .. }) {
             self.remember_panel_width();
         }
+        if matches!(self.pointer.drag, Drag::AgentComposer { .. }) {
+            self.remember_agent_composer_height();
+        }
         if matches!(self.pointer.drag, Drag::ImageResize) {
             self.finish_image_resize();
         }

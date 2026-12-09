@@ -107,7 +107,12 @@ pub(super) fn draw_composer(
     };
     let input_width = (body.w - 2.0 * composer_pad - pet_space).max(0.0);
     let wrap = wrap_area_field(app, frame, input_width, &mut panel.field, focused);
-    let input_h = (wrap.lines().clamp(2, 3) as f32 * fields::AREA_LINE).max(pet_size);
+    let auto_input_h = (wrap.lines().clamp(2, 3) as f32 * fields::AREA_LINE).max(pet_size);
+    let max_input_h = (body.h * 0.65).max(auto_input_h).max(fields::AREA_LINE);
+    let input_h = panel.composer_input_height.map_or(auto_input_h, |height| {
+        height.clamp(fields::AREA_LINE, max_input_h)
+    });
+    panel.composer_input_drawn = input_h;
     let has_attachment = !panel.attachments.is_empty();
     let has_context = has_attachment || panel.standalone;
     let context_h = if has_context {
@@ -118,6 +123,7 @@ pub(super) fn draw_composer(
     let composer_h =
         input_h + BUTTON_SMALL + 2.0 * composer_pad_y + SIDEBAR_LIST_GAP + context_h + images_h;
     let composer = Rect::new(body.x, body.bottom() - composer_h, body.w, composer_h);
+    panel.composer_resize = Some(Rect::new(composer.x, composer.y - 3.0, composer.w, 6.0));
     let footer = Rect::new(
         composer.x + composer_pad,
         composer.bottom() - BUTTON_SMALL - composer_pad_y,
@@ -314,6 +320,19 @@ pub(super) fn draw_composer(
         RADIUS_ROW + 3.0,
         body,
     );
+    // 输入框上沿是拖动热区，悬停时显示一小段提手，提示这里能上下拖动。
+    if panel
+        .composer_resize
+        .is_some_and(|rect| rect.contains(x, y))
+    {
+        let grip = Rect::new(
+            composer.x + (composer.w - 40.0) / 2.0,
+            composer.y - 1.5,
+            40.0,
+            3.0,
+        );
+        frame.rect_clipped(grip, 1.5, p.border.alpha(0.9), body);
+    }
     if has_models {
         draw_session_controls(app, frame, panel, model_control, &model_text);
     }

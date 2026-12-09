@@ -406,3 +406,29 @@ fn startup_opens_the_agent_history_tab_when_a_workspace_is_restored() {
     assert!(panel.tab == Tab::History);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn agent_composer_can_be_resized_from_its_top_edge() {
+    use winit::event::MouseButton;
+
+    let (mut app, _) = test_panel(0);
+    app.agent.as_mut().unwrap().field.set_text("draft");
+    paint(&mut app);
+    let (resize, before) = {
+        let panel = app.agent.as_ref().unwrap();
+        (
+            panel.composer_resize.expect("resize handle"),
+            panel.composer_input_drawn,
+        )
+    };
+    let (x, y) = (resize.x + resize.w / 2.0, resize.y + resize.h / 2.0);
+    app.on_mouse_move(x, y);
+    app.on_mouse_down(MouseButton::Left);
+    assert!(matches!(app.pointer.drag, Drag::AgentComposer { .. }));
+    app.on_mouse_move(x, y - 40.0);
+    app.on_mouse_up(MouseButton::Left);
+    paint(&mut app);
+    let panel = app.agent.as_ref().unwrap();
+    assert!(panel.composer_input_drawn >= before + 30.0);
+    assert_eq!(app.state.agent_composer_height, panel.composer_input_height);
+}

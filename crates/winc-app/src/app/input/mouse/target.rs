@@ -1084,6 +1084,18 @@ impl App {
             self.set_cursor_icon(CursorIcon::EwResize);
             return;
         }
+        if matches!(self.pointer.drag, Drag::AgentComposer { .. })
+            || (!self.covered_by_overlay(x, y)
+                && self.agent.as_ref().is_some_and(|panel| {
+                    panel.shown
+                        && panel
+                            .composer_resize
+                            .is_some_and(|rect| rect.contains(x, y))
+                }))
+        {
+            self.set_cursor_icon(CursorIcon::NsResize);
+            return;
+        }
         // 新建工作树对话框打开时只判断对话框自身：
         // 名称输入框上显示文本光标（I 形），其余位置显示箭头。
         if self.overlays.form_dialog.is_some() {

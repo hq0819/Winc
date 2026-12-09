@@ -88,6 +88,7 @@ impl App {
             peer.backend = active.backend;
             peer.plan_only = true;
             peer.permissions = active.permissions;
+            peer.composer_input_height = active.composer_input_height;
             peer.apply_saved_preferences(&self.state);
             peer
         });

@@ -577,12 +577,16 @@ impl App {
             }
         } else {
             let backend = self.saved_agent_backend();
+            let composer_height = self.state.agent_composer_height;
             let panel = self.agent.get_or_insert_with(|| {
                 let mut panel = Box::new(Panel::new());
                 panel.backend = backend;
                 panel
             });
             panel.shown = true;
+            if let Some(height) = composer_height {
+                panel.composer_input_height = Some(height);
+            }
             panel.permissions = self.state.agent_permissions;
             panel.apply_saved_preferences(&self.state);
             if panel.provider.is_none() {
@@ -1496,6 +1500,16 @@ impl App {
             self.request_redraw();
             return true;
         }
+        if panel
+            .composer_resize
+            .is_some_and(|rect| rect.contains(x, y))
+        {
+            self.pointer.drag = Drag::AgentComposer {
+                start_y: y,
+                start_h: panel.composer_input_drawn,
+            };
+            return true;
+        }
         if self.config.agent_show_pet.unwrap_or(false)
             && self.agent_pet.rect.contains(x, y)
             && !panel
@@ -1880,6 +1894,31 @@ impl App {
         }
     }
 
+    /// 上下拖动 Agent 输入框的上沿；向上拖变高，最多占面板高度的 65%。
+    pub(in crate::app) fn resize_agent_composer(&mut self, y: f32, start_y: f32, start_h: f32) {
+        const MIN_HEIGHT: f32 = 20.0;
+        let Some(panel) = &mut self.agent else {
+            return;
+        };
+        let max = (panel.rects.body.h * 0.65).max(MIN_HEIGHT);
+        let height = (start_h + start_y - y).clamp(MIN_HEIGHT, max).round();
+        if panel.composer_input_height != Some(height) {
+            panel.composer_input_height = Some(height);
+            self.request_redraw();
+        }
+    }
+
+    pub(in crate::app) fn remember_agent_composer_height(&mut self) {
+        let Some(height) = self
+            .agent
+            .as_ref()
+            .and_then(|panel| panel.composer_input_height)
+        else {
+            return;
+        };
+        self.update_state(move |state| state.agent_composer_height = Some(height));
+    }
+
     fn agent_available_width(&self) -> f32 {
         let left = (self.layout.sidebar.right() + ISLAND_GAP).max(ISLAND_MARGIN);
         (self.layout.window.right() - ISLAND_MARGIN - left).max(0.0)
@@ -1987,6 +2026,7 @@ impl App {
         next.rects = panel.rects;
         next.shown = panel.shown;
         next.width = panel.width;
+        next.composer_input_height = panel.composer_input_height;
         next.maximized = panel.maximized;
         next.workspace_root = panel.workspace_root.clone();
         next.git_repo = panel.git_repo.clone();

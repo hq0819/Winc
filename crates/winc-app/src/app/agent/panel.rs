@@ -514,6 +514,12 @@ pub(crate) struct Panel {
     pub(crate) viewport: Rect,
     pub(crate) queue_viewport: Rect,
     pub(crate) queue_scroll: f32,
+    /// 用户拖动的输入框高度（逻辑像素）；`None` 时按内容在 2–3 行之间自动调整。
+    pub(crate) composer_input_height: Option<f32>,
+    /// 上一帧输入框的实际高度，拖动时作为起点。
+    pub(crate) composer_input_drawn: f32,
+    /// 输入框上沿的拖动热区。
+    pub(crate) composer_resize: Option<Rect>,
     pub(crate) text_hits: Vec<TextHit>,
     pub(crate) table_hits: Vec<(Rect, [usize; 3])>,
     pub(crate) selection: Option<TextSelection>,
@@ -594,6 +600,9 @@ impl Panel {
             viewport: Rect::default(),
             queue_viewport: Rect::default(),
             queue_scroll: 0.0,
+            composer_input_height: None,
+            composer_input_drawn: 0.0,
+            composer_resize: None,
             text_hits: Vec::new(),
             table_hits: Vec::new(),
             selection: None,
