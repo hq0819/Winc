@@ -831,8 +831,7 @@ impl Config {
 
     /// 当前的流式输出速度（百分比）。
     pub fn agent_stream_speed(&self) -> f32 {
-        self.agent_stream_speed
-            .unwrap_or(Self::AGENT_STREAM_SPEED)
+        self.agent_stream_speed.unwrap_or(Self::AGENT_STREAM_SPEED)
     }
 
     /// 编辑区字号的合法范围（点）。

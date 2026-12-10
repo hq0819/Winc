@@ -193,8 +193,7 @@ impl App {
                     current - STREAM_SPEED_STEP
                 };
                 let range = Config::AGENT_STREAM_SPEED_RANGE;
-                self.config.agent_stream_speed =
-                    Some(next.clamp(*range.start(), *range.end()));
+                self.config.agent_stream_speed = Some(next.clamp(*range.start(), *range.end()));
                 self.sync_agent_stream_speed();
             }
             // 加深后查找新增的层；减少层数不移除已列出的仓库。
