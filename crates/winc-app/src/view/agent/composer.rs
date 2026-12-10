@@ -7,6 +7,8 @@ use crate::app::agent::pet::{FIELD_GAP, SIZE};
 const USAGE_RING: f32 = 11.0;
 /// 圆环和用量文字之间的间距。
 const USAGE_GAP: f32 = 6.0;
+/// 队列上方提示行的高度。
+const QUEUE_HINT: f32 = 16.0;
 
 pub(super) fn draw_session_controls(
     app: &App,
@@ -297,7 +299,8 @@ pub(super) fn draw_composer(
     let context = Rect::new(footer.x, footer.y - context_h, footer.w, footer.h);
     let context_end = (context.right() - pet_space).max(context.x);
     let queue_count = panel.queued().count();
-    let queue_content_h = queue_count as f32 * BUTTON;
+    let queue_hint = if queue_count > 0 { QUEUE_HINT } else { 0.0 };
+    let queue_content_h = queue_count as f32 * BUTTON + queue_hint;
     let queue_h = (queue_content_h + SIDEBAR_GAP).min((composer.y - top).max(0.0) * 0.35);
     let queue_h = if queue_count > 0 { queue_h } else { 0.0 };
     panel.queue_scroll = panel
@@ -389,9 +392,38 @@ pub(super) fn draw_composer(
         frame.rect_clipped_compat(queue, p.group_bg, RADIUS_TAB, body);
         let bottom = Rect::new(queue.x, queue.bottom() - RADIUS_TAB, queue.w, RADIUS_TAB);
         frame.rect_clipped_compat(bottom, p.group_bg, 0.0, body);
+        // 队列上方的小提示：Ctrl+Enter 可以立即发送队首消息。
+        let hint = t!("agent-queue-send-now-hint");
+        let hint_w = frame
+            .measure_compat(AgentFont::Ui, app.fonts.ui_small, &hint)
+            .min((queue.w - 2.0 * composer_pad).max(0.0));
+        if hint_w > 0.0 {
+            let hint_rect = Rect::new(
+                (queue.right() - composer_pad - hint_w).max(queue.x + composer_pad),
+                queue.y,
+                hint_w,
+                queue_hint,
+            );
+            let text = ellipsize(frame, &hint, app.fonts.ui_small, hint_rect.w);
+            ui_text_small(
+                frame,
+                app,
+                hint_rect.x,
+                hint_rect,
+                &text,
+                p.text_dim,
+                hint_rect,
+            );
+        }
         let entries: Vec<_> = panel.queued().map(|entry| entry.text.clone()).collect();
         let queue_enabled = !panel.editing_queue();
         let queue_send = queue_enabled && (!panel.busy() || panel.supports_steer());
+        let rows_clip = Rect::new(
+            queue.x,
+            queue.y + queue_hint,
+            queue.w,
+            (queue.h - queue_hint).max(0.0),
+        );
         let mut actions = Actions {
             app,
             frame,
@@ -400,10 +432,14 @@ pub(super) fn draw_composer(
         for (index, text) in entries.iter().enumerate() {
             let row = Rect::new(
                 queue.x + composer_pad,
-                queue.y + SIDEBAR_LIST_GAP + index as f32 * BUTTON - panel.queue_scroll,
+                queue.y + queue_hint + SIDEBAR_LIST_GAP + index as f32 * BUTTON
+                    - panel.queue_scroll,
                 (queue.w - 2.0 * composer_pad).max(0.0),
                 BUTTON,
             );
+            if row.y < rows_clip.y || row.bottom() > rows_clip.bottom() {
+                continue;
+            }
             if index > 0 {
                 let mut dash_x = row.x;
                 while dash_x < row.right() {
@@ -411,13 +447,10 @@ pub(super) fn draw_composer(
                         Rect::new(dash_x, row.y, (row.right() - dash_x).min(3.0), 1.0),
                         p.border.alpha(0.25),
                         0.0,
-                        queue,
+                        rows_clip,
                     );
                     dash_x += 6.0;
                 }
-            }
-            if row.y < queue.y || row.bottom() > queue.bottom() {
-                continue;
             }
             let mut end = row.right();
             for (label, hit, enabled) in [

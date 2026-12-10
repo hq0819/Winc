@@ -739,7 +739,8 @@ fn startup_history_opens_the_most_recent_conversation() {
         panel.provider = Some(Box::new(provider));
         panel.connection = Connection::Ready;
         panel.auto_open_latest = true;
-        panel.show_tab(Tab::History);
+        panel.show_tab(Tab::Chat);
+        panel.refresh_history();
     }
     let session = |id: &str, title: &str| Session {
         id: id.into(),

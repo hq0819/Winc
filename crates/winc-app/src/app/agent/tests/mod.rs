@@ -397,13 +397,13 @@ fn split_maximizes_agent_and_restores_the_previous_layout() {
 }
 
 #[test]
-fn startup_opens_the_agent_history_tab_when_a_workspace_is_restored() {
+fn startup_opens_the_agent_panel_and_the_latest_conversation() {
     let dir = test_temp_dir("startup-agent-history");
     let mut app = app_in_dir(&dir);
-    app.open_agent_history_on_startup();
+    app.open_agent_latest_on_startup();
     let panel = app.agent.as_ref().expect("agent panel");
     assert!(panel.shown);
-    assert!(panel.tab == Tab::History);
+    assert!(panel.tab == Tab::Chat);
     assert!(panel.auto_open_latest);
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -442,7 +442,7 @@ fn switching_projects_resets_the_agent_history_and_opens_the_latest_session() {
     let panel = app.agent.as_ref().unwrap();
     assert_eq!(panel.workspace_root.as_deref(), app.editor.root());
     assert!(panel.conversations.is_empty());
-    assert!(panel.tab == Tab::History);
+    assert!(panel.tab == Tab::Chat);
     assert!(panel.auto_open_latest);
 
     // 新项目的历史到达后，自动打开最近的一条（列表由新到旧）。

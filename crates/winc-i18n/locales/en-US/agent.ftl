@@ -113,6 +113,10 @@ agent-queue-now = Send now
 agent-queue-delete = Delete
 agent-queue-edit = Edit
 agent-queue-attachment = Attachment
+agent-queue-send-now-hint = { $platform ->
+    [macos] ⌘↩ to send now
+   *[other] Ctrl+Enter to send now
+}
 
 agent-quota-week = Weekly
 agent-quota-five = 5h

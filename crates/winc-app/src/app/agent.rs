@@ -539,8 +539,8 @@ impl App {
         }
     }
 
-    /// 启动时直接打开 Agent 面板的历史会话页，省掉每次手动点开。
-    pub(crate) fn open_agent_history_on_startup(&mut self) {
+    /// 启动时直接打开 Agent 面板，并在这之后打开最近一次会话（不先展示历史列表）。
+    pub(crate) fn open_agent_latest_on_startup(&mut self) {
         if self.editor.workspace.is_none() {
             return;
         }
@@ -549,7 +549,7 @@ impl App {
         }
         if let Some(panel) = &mut self.agent {
             panel.auto_open_latest = true;
-            panel.show_tab(Tab::History);
+            panel.show_tab(Tab::Chat);
         }
         // 面板打开即可，启动后的键盘输入仍交给编辑器；点进面板后再切换焦点。
         if self.focus == Focus::Agent {
@@ -641,7 +641,7 @@ impl App {
         self.connect_agent();
         if let Some(panel) = &mut self.agent {
             panel.auto_open_latest = true;
-            panel.show_tab(Tab::History);
+            panel.show_tab(Tab::Chat);
         }
     }
 
@@ -1845,7 +1845,7 @@ impl App {
                         self.connect_agent();
                         if let Some(panel) = &mut self.agent {
                             panel.auto_open_latest = true;
-                            panel.show_tab(Tab::History);
+                            panel.show_tab(Tab::Chat);
                         }
                     }
                 }

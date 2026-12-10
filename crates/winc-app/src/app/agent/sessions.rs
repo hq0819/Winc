@@ -293,13 +293,12 @@ impl Panel {
         }
         self.catalog.history_cursor = cursor.filter(|_| self.catalog.history.len() < MAX_HISTORY);
 
-        // 启动时历史第一页到达：直接打开最近一次会话（列表由新到旧）。
-        // 用户已经离开历史页（例如自己点过一项）时不再接管。
-        if reset && std::mem::take(&mut self.auto_open_latest) && self.tab == Tab::History {
+        // 启动或切换项目后历史第一页到达：直接打开最近一次会话（列表由新到旧），
+        // 不先停在历史列表。用户已经自己选中了会话时不再接管。
+        if reset && std::mem::take(&mut self.auto_open_latest) && self.selected.is_none() {
             match latest {
-                Some(id) if self.selected.as_deref() != Some(id.as_str()) => self.choose(id),
-                None if self.selected.is_none() => self.new_conversation(false),
-                _ => {}
+                Some(id) => self.choose(id),
+                None => self.new_conversation(false),
             }
         }
     }
@@ -373,6 +372,10 @@ impl Panel {
         if self.catalog.history_request == Some(id) {
             self.catalog.history_request = None;
             self.catalog.history_reset = false;
+            // 拉不到历史就不再等最近会话，按没有历史处理，开一个新的会话。
+            if std::mem::take(&mut self.auto_open_latest) && self.selected.is_none() {
+                self.new_conversation(false);
+            }
         }
         if self.catalog.model_request == Some(id) {
             self.catalog.model_request = None;
