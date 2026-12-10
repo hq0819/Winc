@@ -111,7 +111,12 @@ pub(super) fn draw_elicitation(
         return;
     };
     let p = app.palette.clone();
-    let head = Rect::new(area.x, area.y, area.w, TAB_HEIGHT);
+    // 提问不占满聊天区：限制最大宽度并居中，左右留出空白。
+    const QUESTION_MAX_WIDTH: f32 = 560.0;
+    let inset = 12.0;
+    let width = ((area.w - 2.0 * inset).min(QUESTION_MAX_WIDTH)).max(4.0);
+    let x = area.x + (area.w - width) * 0.5;
+    let head = Rect::new(x, area.y, width, TAB_HEIGHT);
     let top = head.bottom() + SIDEBAR_LIST_GAP;
     let viewport = Rect::new(area.x, top, area.w, (area.bottom() - top).max(0.0));
     ui_text(
@@ -129,7 +134,9 @@ pub(super) fn draw_elicitation(
         return;
     }
 
-    let width = (viewport.w - 8.0).max(4.0);
+    // 选项和输入框在问题标题下再缩进一级，形成层次。
+    let option_x = x + 8.0;
+    let option_w = (width - 16.0).max(4.0);
     let mut hits = std::mem::take(&mut panel.hits);
     let scroll = panel.scroll;
     let (mx, my) = app.mouse();
@@ -148,7 +155,7 @@ pub(super) fn draw_elicitation(
             for line in wrap_text(message, width, |text| {
                 frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, text)
             }) {
-                let row = Rect::new(viewport.x, y, width, ROW);
+                let row = Rect::new(x, y, width, ROW);
                 if row.bottom() > viewport.y && row.y < viewport.bottom() {
                     ui_text_small(
                         frame,
@@ -166,11 +173,45 @@ pub(super) fn draw_elicitation(
         }
 
         let field_count = draft.request.fields.len();
+        // 只有带选项的字段算一道“问题”；同一题后的 Other/补充输入不编号、不加分隔线。
+        let question_total = (draft.request.fields.iter())
+            .filter(|field| {
+                matches!(
+                    &field.kind,
+                    ElicitationFieldKind::SingleSelect(_)
+                        | ElicitationFieldKind::MultiSelect(_)
+                        | ElicitationFieldKind::Boolean
+                )
+            })
+            .count();
+        let mut question_no = 0;
         for field_index in 0..field_count {
+            let numbered = matches!(
+                &draft.request.fields[field_index].kind,
+                ElicitationFieldKind::SingleSelect(_)
+                    | ElicitationFieldKind::MultiSelect(_)
+                    | ElicitationFieldKind::Boolean
+            );
+            if numbered {
+                question_no += 1;
+                if question_no > 1 {
+                    y += SIDEBAR_GAP;
+                    let separator = Rect::new(x, y, width, 1.0);
+                    if separator.y >= viewport.y && separator.y < viewport.bottom() {
+                        frame.rect_clipped(separator, 0.0, p.border.alpha(0.55), viewport);
+                    }
+                    y += SIDEBAR_GAP;
+                }
+            }
             let title = if draft.request.fields[field_index].required {
                 format!("{} *", draft.request.fields[field_index].title)
             } else {
                 draft.request.fields[field_index].title.clone()
+            };
+            let title = if numbered && question_total > 1 {
+                format!("{question_no}. {title}")
+            } else {
+                title
             };
             let description = draft.request.fields[field_index].description.clone();
             let is_text = matches!(
@@ -180,7 +221,7 @@ pub(super) fn draw_elicitation(
             for line in wrap_text(&title, width, |text| {
                 frame.measure_compat(AgentFont::Ui, app.fonts.ui, text)
             }) {
-                let row = Rect::new(viewport.x, y, width, ROW);
+                let row = Rect::new(x, y, width, ROW);
                 if row.bottom() > viewport.y && row.y < viewport.bottom() {
                     ui_text(
                         frame,
@@ -198,7 +239,7 @@ pub(super) fn draw_elicitation(
                 for line in wrap_text(&description, width, |text| {
                     frame.measure_compat(AgentFont::Ui, app.fonts.ui_small, text)
                 }) {
-                    let row = Rect::new(viewport.x, y, width, ROW - 2.0);
+                    let row = Rect::new(x, y, width, ROW - 2.0);
                     if row.bottom() > viewport.y && row.y < viewport.bottom() {
                         ui_text_small(
                             frame,
@@ -220,7 +261,7 @@ pub(super) fn draw_elicitation(
                     for option in &options {
                         let selected =
                             draft.single[field_index].as_deref() == Some(option.value.as_str());
-                        let text_w = (width - 34.0).max(4.0);
+                        let text_w = (option_w - 34.0).max(4.0);
                         let label_lines: Vec<String> = wrap_text(&option.label, text_w, |t| {
                             frame.measure_compat(AgentFont::Ui, app.fonts.ui, t)
                         })
@@ -241,7 +282,7 @@ pub(super) fn draw_elicitation(
                             + desc_lines.len() as f32 * (ROW - 2.0)
                             + 10.0)
                             .max(TREE_ROW + 4.0);
-                        let card = Rect::new(viewport.x, y, width, h);
+                        let card = Rect::new(option_x, y, option_w, h);
                         let hit = card.intersect(viewport);
                         if hit.h > 0.0 && hit.w > 0.0 {
                             let hovered = app.cursor_inside() && hit.contains(mx, my);
@@ -295,7 +336,7 @@ pub(super) fn draw_elicitation(
                 ElicitationFieldKind::MultiSelect(options) => {
                     for option in &options {
                         let selected = draft.multi[field_index].iter().any(|v| v == &option.value);
-                        let text_w = (width - 34.0).max(4.0);
+                        let text_w = (option_w - 34.0).max(4.0);
                         let label_lines: Vec<String> = wrap_text(&option.label, text_w, |t| {
                             frame.measure_compat(AgentFont::Ui, app.fonts.ui, t)
                         })
@@ -316,7 +357,7 @@ pub(super) fn draw_elicitation(
                             + desc_lines.len() as f32 * (ROW - 2.0)
                             + 10.0)
                             .max(TREE_ROW + 4.0);
-                        let card = Rect::new(viewport.x, y, width, h);
+                        let card = Rect::new(option_x, y, option_w, h);
                         let hit = card.intersect(viewport);
                         if hit.h > 0.0 && hit.w > 0.0 {
                             let hovered = app.cursor_inside() && hit.contains(mx, my);
@@ -368,7 +409,7 @@ pub(super) fn draw_elicitation(
                 }
                 ElicitationFieldKind::Boolean => {
                     let selected = draft.bools[field_index];
-                    let card = Rect::new(viewport.x, y, width, TREE_ROW + 6.0);
+                    let card = Rect::new(option_x, y, option_w, TREE_ROW + 6.0);
                     let hit = card.intersect(viewport);
                     if hit.h > 0.0 && hit.w > 0.0 {
                         let hovered = app.cursor_inside() && hit.contains(mx, my);
@@ -392,7 +433,7 @@ pub(super) fn draw_elicitation(
                     y += card.h + SIDEBAR_LIST_GAP;
                 }
                 ElicitationFieldKind::Text | ElicitationFieldKind::Number { .. } => {
-                    let box_rect = Rect::new(viewport.x, y, width, TREE_ROW + 8.0);
+                    let box_rect = Rect::new(option_x, y, option_w, TREE_ROW + 8.0);
                     let hit = box_rect.intersect(viewport);
                     let field_focused = app_focused && draft.focused_field == Some(field_index);
                     if hit.h > 0.0 && hit.w > 0.0 {
@@ -436,12 +477,12 @@ pub(super) fn draw_elicitation(
     }
 
     // 问题、选项、自定义输入之后才是决定按钮，按阅读顺序排列并右对齐。
-    let separator = Rect::new(viewport.x, y + 2.0, width, 1.0);
+    let separator = Rect::new(x, y + 2.0, width, 1.0);
     if separator.y >= viewport.y && separator.y < viewport.bottom() {
         frame.rect_clipped(separator, 0.0, p.border.alpha(0.5), viewport);
     }
     let action_row = Rect::new(
-        viewport.x,
+        x,
         separator.bottom() + SIDEBAR_LIST_GAP,
         width,
         BUTTON_SMALL,
