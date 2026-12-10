@@ -146,6 +146,7 @@ menu-git-push = Push
 menu-git-continue = Continue
 menu-git-show-diff = Show Diff
 menu-git-open-file = Open File
+menu-diff-open-source = Open Source File
 menu-git-pull-rebase = Pull with Rebase
 menu-git-pull-merge = Pull with Merge
 menu-git-pull-mode = { $detail } · { $mode }

@@ -705,9 +705,9 @@ pub fn terminal_menu(
 }
 
 /// 返回差异标签里文字的菜单项：右侧（`right`）是剪切、复制、粘贴，光标在改动上
-/// （`on_hunk`）时还有「回滚这处改动」；左侧只读，只有复制。差异是 Git 中的版本（`blame`）时
-/// 最后是同时开关两侧的「逐行追溯」。
-pub fn diff_menu(right: bool, on_hunk: bool, blame: bool) -> Vec<MenuEntry> {
+/// （`on_hunk`）时还有「回滚这处改动」；左侧只读，只有复制。`source` 为真时（差异对应磁盘上的
+/// 文件）有「跳转到源文件」。差异是 Git 中的版本（`blame`）时最后是同时开关两侧的「逐行追溯」。
+pub fn diff_menu(right: bool, on_hunk: bool, blame: bool, source: bool) -> Vec<MenuEntry> {
     use MenuCommand::*;
     use MenuEntry::{Item, Separator};
 
@@ -722,6 +722,9 @@ pub fn diff_menu(right: bool, on_hunk: bool, blame: bool) -> Vec<MenuEntry> {
     } else {
         vec![Item(Copy, true)]
     };
+    if source {
+        menu.push(Item(DiffOpenSource, true));
+    }
     if blame {
         menu.extend([Separator, Item(ToggleBlame, true)]);
     }

@@ -210,15 +210,25 @@ fn diff_text_clicks_and_cursors_work_like_the_editor() {
     assert_eq!(view.read_selected().unwrap(), "let value_9 = 9;\n");
     let point = at(&app, LEFT, 9, 3, false);
     right_click(&mut app, point);
-    // 左侧选区可以复制、打开逐行追溯，或发起只读追问。
+    // 左侧选区可以复制、跳到源文件、打开逐行追溯，或发起只读追问。
     let menu = [
         (MenuCommand::Copy, true),
+        (MenuCommand::DiffOpenSource, true),
         (MenuCommand::ToggleBlame, true),
         (MenuCommand::AskAgent, true),
     ];
     assert_eq!(menu_commands(&app), menu);
     let view = app.editor.active().unwrap().diff.as_deref().unwrap();
     assert_eq!(view.read_selected().unwrap(), "let value_9 = 9;\n");
+    let row = view.row_of(LEFT, 9);
+    let expected = view.line_at(RIGHT, row).unwrap_or(9);
+
+    // 跳转到源文件：切到文件本身的标签，光标落在同一处对应的行。
+    app.run_menu_command(MenuCommand::DiffOpenSource);
+    let doc = app.editor.active().unwrap();
+    assert!(doc.diff.is_none());
+    assert_eq!(doc.path.as_deref(), Some(file.as_path()));
+    assert_eq!(doc.text().line_of(doc.selection.head), expected);
 }
 
 /// 只读差异快照中的查找规则：替换快捷键只打开查找；预填规则与编辑器相同；长匹配横向

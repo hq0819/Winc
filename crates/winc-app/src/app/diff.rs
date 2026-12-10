@@ -909,6 +909,68 @@ impl App {
             .position(|h| h.new.contains(&line) || (h.new.is_empty() && h.new.start == line))
     }
 
+    /// 从差异视图跳到磁盘上的源文件，定位到当前行对应的位置。
+    ///
+    /// 右侧可编辑时按源文档的光标定位；只读一侧按点击位置的那一行，映射到另一侧对应的行。
+    pub(in crate::app) fn open_diff_source(&mut self) {
+        let Some(index) = self.editor.active else {
+            return;
+        };
+        let Some(view) = self.editor.documents[index].diff.as_deref() else {
+            return;
+        };
+        let Some(path) = view.disk_path().map(Path::to_path_buf) else {
+            return;
+        };
+        let new_side = view.new.path.as_deref() == Some(path.as_path());
+        let line = self.diff_source_line(index, new_side);
+        self.open_path(&path);
+        match line {
+            Some(line) => self.jump_to(line, 0, 0),
+            None => self.focus = Focus::Editor,
+        }
+    }
+
+    /// 返回差异光标处对应到目标侧（磁盘文件所在的一侧）的行号。
+    fn diff_source_line(&self, index: usize, new_side: bool) -> Option<usize> {
+        let doc = self.editor.documents.get(index)?;
+        let view = doc.diff.as_deref()?;
+        let (side, line) = if view.editing {
+            let path = view.new.path.as_deref()?;
+            let source = (self.editor.documents.iter())
+                .find(|doc| doc.path.as_deref() == Some(path))?;
+            (RIGHT, source.text().line_of(source.selection.to()))
+        } else {
+            let selection = view.read_selection?;
+            (
+                selection.side,
+                view.side(selection.side).text.line_of(selection.range.1),
+            )
+        };
+        let target = if new_side { RIGHT } else { LEFT };
+        if side == target {
+            return Some(line);
+        }
+        let row = view.row_of(side, line);
+        if let Some(mapped) = view.line_at(target, row) {
+            return Some(mapped);
+        }
+        // 改动行在另一侧没有对齐的行：退到这段改动在目标侧的开头。
+        view.hunks
+            .iter()
+            .find(|hunk| {
+                let range = if side == LEFT { &hunk.old } else { &hunk.new };
+                range.contains(&line) || (range.is_empty() && range.start == line)
+            })
+            .map(|hunk| {
+                if target == RIGHT {
+                    hunk.new.start
+                } else {
+                    hunk.old.start
+                }
+            })
+    }
+
     /// 当前标签是差异、其右侧对应的文档被改动或光标移动之后调用：重新比较并滚动到光标处。
     pub(in crate::app) fn diff_source_changed(&mut self) {
         let Some(index) = self.editor.active else {

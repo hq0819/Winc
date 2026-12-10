@@ -187,6 +187,8 @@ impl App {
                 if self.editor.active().map(|d| d.id) == Some(id) {
                     if command == MenuCommand::AskAgent {
                         self.open_diff_question();
+                    } else if command == MenuCommand::DiffOpenSource {
+                        self.open_diff_source();
                     } else if let Some(action) = command.action() {
                         self.run_action(action);
                     }

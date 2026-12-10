@@ -398,6 +398,8 @@ pub enum MenuCommand {
     GitShowDiff,
     /// 提交视图里的文件：在编辑区打开文件本身。
     GitOpenFile,
+    /// 差异视图：跳到磁盘上的源文件，定位到当前行对应的位置。
+    DiffOpenSource,
     /// 提交视图里的文件：回滚这一个文件（先确认）。
     GitRollbackFile,
     /// 提交视图：储藏选中的文件（先输入说明）。
@@ -722,6 +724,7 @@ impl MenuCommand {
             MenuCommand::GitSkip => t!("menu-git-skip"),
             MenuCommand::GitShowDiff => t!("menu-git-show-diff"),
             MenuCommand::GitOpenFile => t!("menu-git-open-file"),
+            MenuCommand::DiffOpenSource => t!("menu-diff-open-source"),
             MenuCommand::GitRollbackFile => t!("menu-git-roll-back"),
             MenuCommand::GitStashFiles => t!("menu-git-stash-files"),
             MenuCommand::GitIgnore(kind) => kind.label(),

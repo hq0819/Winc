@@ -136,6 +136,7 @@ menu-git-push = 推送
 menu-git-continue = 继续
 menu-git-show-diff = 显示差异
 menu-git-open-file = 打开文件
+menu-diff-open-source = 跳转到源文件
 menu-git-pull-rebase = 拉取并变基
 menu-git-pull-merge = 拉取并合并
 menu-git-pull-mode = { $detail } · { $mode }
