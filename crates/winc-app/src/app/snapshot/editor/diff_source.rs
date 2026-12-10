@@ -1,5 +1,6 @@
 //! 差异右键菜单的「跳转到源文件」。
 
+use super::*;
 use winc_core::Lines;
 use winc_editor::diff_view::{DiffSide, DiffView, LEFT, ReadSelection};
 
