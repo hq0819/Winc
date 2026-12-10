@@ -907,10 +907,9 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             let rect = app.terminal_hovered_hit(hit)?;
             Some((rect, t!("workspace-tip-close-tab").to_owned()))
         }
-        Hover::TerminalHeader(hit @ crate::app::terminal::HeaderHit::Tab(i))
-            if app.terminal_tab_list().is_some() =>
-        {
+        Hover::TerminalHeader(hit @ crate::app::terminal::HeaderHit::Tab(i)) => {
             let rect = app.terminal_hovered_hit(hit)?;
+            // 标签栏较窄时名字会被截短，悬停显示完整名称。
             Some((rect, app.terminal_hovered_tab(i)?.label().to_owned()))
         }
         Hover::TerminalHeader(hit @ crate::app::terminal::HeaderHit::ShellMenu) => {

@@ -711,6 +711,7 @@ impl Hover {
             Hover::TreeTool(_)
                 | Hover::TerminalHeader(
                     terminal::HeaderHit::New
+                        | terminal::HeaderHit::Tab(_)
                         | terminal::HeaderHit::Close(_)
                         | terminal::HeaderHit::SearchClose
                         | terminal::HeaderHit::Position

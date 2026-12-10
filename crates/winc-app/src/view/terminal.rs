@@ -1055,15 +1055,21 @@ fn draw_terminal_tab(
             color,
         );
     }
-    // 左上角的圆点：未查看的命令结束时为强调色，命令失败时为红色；否则标签内有程序运行时为灰色。
+    // 左上角的圆点：未查看的命令结束时为强调色，命令失败时为红色；否则标签内有程序运行时为绿色。
     let dot = match tab.unseen {
         Some(true) => Some(p.error),
         Some(false) => Some(p.accent),
-        None => tab.busy().map(|_| p.text_dim),
+        None => tab.busy().map(|_| p.git_added),
     };
     if let Some(dot) = dot {
-        let at = Rect::new(rect.x + 3.0, rect.y + 3.0, 5.0, 5.0);
-        frame.rect_clipped(at, 2.5, dot, clip);
+        // 运行中的绿点稍大一些，在标签底色上更显眼。
+        let (size, inset) = if tab.unseen.is_none() {
+            (6.0, 2.5)
+        } else {
+            (5.0, 3.0)
+        };
+        let at = Rect::new(rect.x + inset, rect.y + inset, size, size);
+        frame.rect_clipped(at, size / 2.0, dot, clip);
     }
     let close = workspace::top_bar::tab_close(rect);
     if active || hovered {
