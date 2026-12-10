@@ -25,6 +25,7 @@ terminal-process-exited = Process exited (exit code { $code })
 terminal-disconnected = Terminal connection lost
 terminal-preparing = Preparing the terminal on { $host }…
 terminal-restart = Restart
+terminal-stop = Stop
 terminal-restart-confirm = Restart this terminal?
 terminal-restart-confirm-detail = The connection to this terminal was lost. Restarting ends any programs still running in it.
 terminal-restart-confirm-action = Restart

@@ -25,6 +25,7 @@ terminal-process-exited = 进程已退出（退出码 { $code }）
 terminal-disconnected = 终端连接已断开
 terminal-preparing = 正在准备 { $host } 上的终端…
 terminal-restart = 重新启动
+terminal-stop = 停止
 terminal-restart-confirm = 要重新启动此终端吗？
 terminal-restart-confirm-detail = 此终端的连接已断开，重新启动将结束其中仍在运行的程序。
 terminal-restart-confirm-action = 重新启动

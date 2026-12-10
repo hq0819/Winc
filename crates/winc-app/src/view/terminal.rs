@@ -848,7 +848,7 @@ pub(super) fn run_menu_width(name: f32, room: f32) -> Option<f32> {
 }
 
 fn run_menu_space(name: f32, room: f32, title: f32) -> Option<f32> {
-    let buttons = (BUTTON + TAB_GAP) * 2.0;
+    let buttons = (BUTTON + TAB_GAP) * 3.0;
     // 向上取整：绘制时从按钮宽度减回文字宽度，浮点误差不能让放得下的名字被截短。
     let full = name.min(RUN_NAME_MAX).ceil() + RUN_NAME_CHROME;
     [full, BUTTON]
@@ -856,12 +856,12 @@ fn run_menu_space(name: f32, room: f32, title: f32) -> Option<f32> {
         .find(|menu| room - menu - buttons >= title)
 }
 
-/// 运行配置的按钮在标签栏上的位置（配置名，运行，停止）。
+/// 运行配置的按钮在标签栏上的位置（配置名，运行，重新启动，停止）。
 ///
 /// 还没有配置时只有运行按钮，点击后生成配置文件；没有打开目录、目录在远端主机上或太窄时没有按钮。
-/// 停止按钮只在运行时出现。竖向模式靠左排列，配置名和运行按钮位置固定；横向模式靠右排列，
-/// 停止按钮出现时向左让位。
-fn run_buttons(app: &App, frame: &mut Frame<'_>, left: f32, end: f32, y: f32) -> Option<[Rect; 3]> {
+/// 重新启动和停止按钮只在选中的终端还在运行时出现。竖向模式靠左排列，配置名和运行按钮位置固定；
+/// 横向模式靠右排列，这两个按钮出现时向左让位。
+fn run_buttons(app: &App, frame: &mut Frame<'_>, left: f32, end: f32, y: f32) -> Option<[Rect; 4]> {
     app.editor
         .root()
         .filter(|root| !winc_backend::is_remote(root))?;
@@ -881,40 +881,44 @@ fn run_buttons(app: &App, frame: &mut Frame<'_>, left: f32, end: f32, y: f32) ->
         } else {
             (RUN_TABS_MIN, last)
         };
-        return (end - left - BUTTON >= title).then_some([button; 3]);
+        return (end - left - BUTTON >= title).then_some([button; 4]);
     };
+    let running = app.selected_terminal_running();
+    let share = app.terminal.strip.stop_share(running);
     let name = frame.measure(Font::ui(app.fonts.ui), &config.name);
+    let slot = TAB_GAP + BUTTON;
     if vertical {
         let full = run_menu_space(name, end - left, 0.0)?;
-        let stop_share = app.terminal.strip.stop_share(app.run_config_running());
-        let spare = (1.0 - stop_share) * (BUTTON + TAB_GAP);
+        let spare = (1.0 - share) * 2.0 * slot;
         let top = run_menu_width(name, end - left + spare).unwrap_or(BUTTON);
         let width = top + (full - top) * shown;
         let menu = Rect::new(left, y, width, BUTTON);
         let start = Rect::new(menu.right() + TAB_GAP, y, BUTTON, BUTTON);
-        let stop = Rect::new(start.right() + TAB_GAP, y, BUTTON, BUTTON);
-        let end_x = start.right() + stop_share * (TAB_GAP + BUTTON);
+        let restart = Rect::new(start.right() + TAB_GAP, y, BUTTON, BUTTON);
+        let stop = Rect::new(restart.right() + TAB_GAP, y, BUTTON, BUTTON);
+        let end_x = start.right() + share * 2.0 * slot;
         let shift = (end - end_x).max(0.0) * (1.0 - shown);
-        return Some([menu, start, stop].map(|rect| Rect {
+        return Some([menu, start, restart, stop].map(|rect| Rect {
             x: rect.x + shift,
             ..rect
         }));
     }
-    // 停止按钮出现、消失时，运行按钮、配置名和标签跟着滑动。
-    let share = app.terminal.strip.stop_share(app.run_config_running());
-    let start = Rect::new(last.x - share * (TAB_GAP + BUTTON), y, BUTTON, BUTTON);
-    // `run_menu_width` 按运行、停止两个按钮算：没有停止按钮时多出一个的位置。
-    let spare = (1.0 - share) * (BUTTON + TAB_GAP);
+    // 重新启动、停止按钮出现、消失时，运行按钮、配置名和标签跟着滑动。
+    let stop = last;
+    let restart = Rect::new(stop.x - share * slot, y, BUTTON, BUTTON);
+    let start = Rect::new(restart.x - share * slot, y, BUTTON, BUTTON);
+    // `run_menu_width` 按运行、重新启动、停止三个按钮算：两个按钮都隐藏时多出两个位置。
+    let spare = (1.0 - share) * 2.0 * slot;
     let menu = run_menu_width(name, end - left + spare)?;
     let menu = Rect::new(start.x - TAB_GAP - menu, y, menu, BUTTON);
-    Some([menu, start, last])
+    Some([menu, start, restart, stop])
 }
 
-/// 绘制运行配置的按钮：配置名和下拉箭头，运行（运行中是重新运行），停止（运行中才有）。
+/// 绘制运行配置的按钮：配置名和下拉箭头，运行，重新启动、停止（选中的终端运行时才有）。
 fn draw_run_buttons(
     app: &App,
     frame: &mut Frame<'_>,
-    [menu, start, stop]: [Rect; 3],
+    [menu, start, restart, stop]: [Rect; 4],
     header: Rect,
     hits: &mut Vec<(Rect, HeaderHit)>,
 ) {
@@ -931,7 +935,7 @@ fn draw_run_buttons(
         hits.push((start, HeaderHit::Run(RunButton::Start)));
         return;
     };
-    let running = app.run_config_running();
+    let running = app.selected_terminal_running();
     let open = app.overlays.menu_button == Some(MenuButton::RunConfigs);
 
     draw_button(frame, p, menu, header, hovered(RunButton::Menu), open);
@@ -951,22 +955,23 @@ fn draw_run_buttons(
     icons::chevron(frame, arrow, 8.0, icons::Direction::Down, color, menu);
     hits.push((menu, HeaderHit::Run(RunButton::Menu)));
 
+    // 运行：始终针对下拉框选中的配置；已在运行时重新运行。
     draw_button(frame, p, start, header, hovered(RunButton::Start), false);
-    if running {
-        icons::refresh(frame, center(start), p.git_added, header);
-    } else {
-        icons::play(frame, center(start), p.git_added, header);
-    }
+    icons::play(frame, center(start), p.git_added, header);
     hits.push((start, HeaderHit::Run(RunButton::Start)));
 
-    // 淡出期间不再响应点击。
+    // 重新启动、停止针对当前选中的终端，淡出期间不再响应点击。
     let share = app.terminal.strip.stop_share(running);
     frame.with_opacity(share, |frame| {
+        let on = running && hovered(RunButton::Restart);
+        draw_button(frame, p, restart, header, on, false);
+        icons::refresh(frame, center(restart), p.git_added, header);
         let on = running && hovered(RunButton::Stop);
         draw_button(frame, p, stop, header, on, false);
         icons::stop(frame, center(stop), p.error, header);
     });
     if running {
+        hits.push((restart, HeaderHit::Run(RunButton::Restart)));
         hits.push((stop, HeaderHit::Run(RunButton::Stop)));
     }
 }

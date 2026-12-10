@@ -202,9 +202,10 @@ impl App {
         self.clock(TAB_SLIDE)
     }
 
-    /// 绘制标签栏前调用：配置开始或结束运行时启动停止按钮的淡入、淡出，首次绘制时直接到位。
+    /// 绘制标签栏前调用：选中的终端开始或结束运行时启动重新启动、停止按钮的淡入、淡出，
+    /// 首次绘制时直接到位。
     pub(crate) fn note_stop_button(&mut self) {
-        let running = self.run_config_running();
+        let running = self.selected_terminal_running();
         if self
             .terminal
             .strip

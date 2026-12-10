@@ -1215,6 +1215,8 @@ impl Winc {
             Some(folder) => app.open_folder_now(folder),
             None => app.start_with_new_file(),
         }
+        // 和启动时一样打开 Agent 的历史会话页；没有打开目录时该调用不做任何事。
+        app.open_agent_history_on_startup();
         app.set_activation(token);
         app.resumed(event_loop);
         self.refresh_shared();

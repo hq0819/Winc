@@ -989,16 +989,11 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             let label = match button {
                 RunButton::Menu => t!("terminal-run-select").to_owned(),
                 RunButton::Start if app.run.list.is_empty() => t!("terminal-run-add").to_owned(),
-                RunButton::Start if app.run_config_running() => {
-                    with_key(t!("terminal-run-again"), Some(Action::RunConfiguration))
-                }
                 RunButton::Start => {
                     with_key(t!("cmd-run-configuration"), Some(Action::RunConfiguration))
                 }
-                RunButton::Stop => with_key(
-                    t!("cmd-stop-configuration"),
-                    Some(Action::StopConfiguration),
-                ),
+                RunButton::Restart => t!("terminal-restart").to_owned(),
+                RunButton::Stop => t!("terminal-stop").to_owned(),
             };
             Some((rect, label))
         }

@@ -164,7 +164,8 @@ fn run_buttons_give_way_to_the_tabs() {
         run_menu_width(9999.0, 1000.0),
         run_menu_width(200.0, 1000.0)
     );
-    assert_eq!(run_menu_width(50.0, 350.0), Some(crate::theme::BUTTON));
+    // 运行、重新启动、停止三个按钮之外，还要放得下最小宽度。
+    assert_eq!(run_menu_width(50.0, 370.0), Some(crate::theme::BUTTON));
     assert_eq!(run_menu_width(50.0, 300.0), None);
     // 绘制时减去边距后仍然不窄于名字，不会把放得下的名字截短。
     for name in [24.0, 24.1, 24.3, 24.7, 31.333_334, 57.2, 99.99] {

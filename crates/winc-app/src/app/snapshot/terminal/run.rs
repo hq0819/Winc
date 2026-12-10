@@ -86,14 +86,15 @@ fn the_buttons_show_in_the_panel_only_with_configurations() {
     clean(&dir);
 }
 
-/// 点运行不移动焦点；不在运行时点不到停止，运行中才可以点。
+/// 点运行不移动焦点；选中的终端在运行时才能点重新启动、停止。
 #[test]
 fn the_panel_buttons_run_and_stop_without_moving_the_focus() {
     let (mut app, dir, log) = app_with_configs("run-click");
     app.new_terminal_tab_in(Vec::new());
     app.relayout();
     app.focus = Focus::Editor;
-    assert!(run_button(&mut app, RunButton::Stop).is_none());
+    // 默认 shell 也是一个正在运行的终端。
+    assert!(run_button(&mut app, RunButton::Restart).is_some());
     let start = run_button(&mut app, RunButton::Start).unwrap();
     click(&mut app, start);
     app.relayout();
@@ -422,20 +423,35 @@ fn exits_are_reported_only_when_unseen() {
     clean(&dir);
 }
 
-/// 没有运行时没有停止按钮，运行按钮紧贴右侧的拆分按钮；运行时多一个停止按钮。
+/// 选中的终端在运行时才有重新启动、停止按钮；停止在最右端，没有时运行按钮贴上去。
 #[test]
-fn the_stop_button_appears_only_while_running() {
+fn restart_and_stop_appear_only_while_the_selected_terminal_runs() {
     let (mut app, dir, _log) = app_with_configs("run-stop-button");
     let hit = |app: &App, want: HeaderHit| {
         let hits = &app.hits.terminal;
         hits.iter().find(|(_, h)| *h == want).map(|(rect, _)| *rect)
     };
     let start = HeaderHit::Run(RunButton::Start);
+    let restart = HeaderHit::Run(RunButton::Restart);
     let stop = HeaderHit::Run(RunButton::Stop);
     app.new_terminal_tab_in(Vec::new());
     paint(&mut app);
-    assert!(hit(&app, stop).is_none());
+    // 默认 shell 正在运行：两个按钮都出现。
+    let shell_stop = hit(&app, stop).unwrap();
+    let shell_restart = hit(&app, restart).unwrap();
     let position = hit(&app, HeaderHit::Split).unwrap();
+    assert_eq!(position.x - shell_stop.right(), crate::theme::TAB_GAP);
+    assert_eq!(shell_stop.x - shell_restart.right(), crate::theme::TAB_GAP);
+
+    // shell 退出后没有运行的终端：两个按钮隐藏，运行按钮贴到最右端。
+    let shell = app.terminal.tab().unwrap().id;
+    app.terminal_message(FromHelper::Exited {
+        tab: shell,
+        code: 0,
+    });
+    paint(&mut app);
+    assert!(hit(&app, stop).is_none());
+    assert!(hit(&app, restart).is_none());
     let idle = hit(&app, start).unwrap();
     assert_eq!(position.x - idle.right(), crate::theme::TAB_GAP);
 
@@ -444,7 +460,9 @@ fn the_stop_button_appears_only_while_running() {
     let running = hit(&app, stop).unwrap();
     assert_eq!(position.x - running.right(), crate::theme::TAB_GAP);
     let moved = hit(&app, start).unwrap();
-    assert_eq!(running.x - moved.right(), crate::theme::TAB_GAP);
+    let restart_rect = hit(&app, restart).unwrap();
+    assert_eq!(restart_rect.x - moved.right(), crate::theme::TAB_GAP);
+    assert_eq!(running.x - restart_rect.right(), crate::theme::TAB_GAP);
     clean(&dir);
 }
 
@@ -488,7 +506,7 @@ fn vertical_tabs_keep_run_controls_on_the_left_and_panel_controls_on_the_right()
     }
 }
 
-/// 停止按钮淡入、淡出，运行按钮跟着滑动；消失的过程中已经点不了。
+/// 重新启动、停止按钮淡入、淡出，运行按钮跟着滑动；消失的过程中已经点不了。
 #[test]
 fn the_stop_button_fades_and_the_run_button_slides() {
     use std::time::Duration;
@@ -498,19 +516,27 @@ fn the_stop_button_fades_and_the_run_button_slides() {
         hits.iter().find(|(_, h)| *h == want).map(|(rect, _)| *rect)
     };
     let start = HeaderHit::Run(RunButton::Start);
+    let restart = HeaderHit::Run(RunButton::Restart);
     let stop = HeaderHit::Run(RunButton::Stop);
     app.new_terminal_tab_in(Vec::new());
+    // 先让默认 shell 退出：没有运行的终端，两个按钮不占位置。
+    let shell = app.terminal.tab().unwrap().id;
+    app.terminal_message(FromHelper::Exited {
+        tab: shell,
+        code: 0,
+    });
     paint(&mut app);
     let idle = hit(&app, start).unwrap().x;
-    let moved = idle - crate::theme::BUTTON - crate::theme::TAB_GAP;
+    let moved = idle - 2.0 * (crate::theme::BUTTON + crate::theme::TAB_GAP);
 
-    // 开始运行，动画走到一半：运行按钮在两个位置之间，停止按钮已经能点。
+    // 开始运行，动画走到一半：运行按钮在两个位置之间，重新启动、停止已经能点。
     app.terminal.strip.frozen = Some(Duration::from_millis(60));
     run_current(&mut app);
     paint(&mut app);
     let x = hit(&app, start).unwrap().x;
     assert!(moved < x && x < idle, "{moved} < {x} < {idle}");
     assert!(hit(&app, stop).is_some());
+    assert!(hit(&app, restart).is_some());
     assert!(app.terminal.strip.animating());
 
     clean(&dir);
@@ -524,13 +550,14 @@ fn the_stop_button_fades_and_the_run_button_slides() {
     assert_eq!(hit(&app, start).unwrap().x, moved);
     let id = app.terminal.tab().unwrap().id;
 
-    // 运行结束，动画走到一半：运行按钮往回滑，停止按钮已经点不了。
+    // 运行结束，动画走到一半：运行按钮往回滑，重新启动、停止已经点不了。
     app.terminal.strip.frozen = Some(Duration::from_millis(60));
     app.terminal_message(FromHelper::Exited { tab: id, code: 0 });
     paint(&mut app);
     let x = hit(&app, start).unwrap().x;
     assert!(moved < x && x < idle, "{moved} < {x} < {idle}");
     assert!(hit(&app, stop).is_none());
+    assert!(hit(&app, restart).is_none());
     clean(&dir);
 }
 

@@ -27,14 +27,16 @@ use crate::app::{App, UserEvent};
 /// 传给辅助进程的环境变量，每项是（键，值）。
 type Env = Vec<(Vec<u8>, Vec<u8>)>;
 
-/// 终端面板标签栏上运行配置的三个按钮。
+/// 终端面板标签栏上运行配置的按钮。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RunButton {
     /// 配置名和下拉箭头。
     Menu,
-    /// 运行；运行中是重新运行。
+    /// 运行下拉框选中的配置；已在运行时重新运行。
     Start,
-    /// 停止。
+    /// 重新启动当前选中的终端。
+    Restart,
+    /// 停止当前选中的终端。
     Stop,
 }
 
@@ -351,6 +353,13 @@ impl App {
         (self.run.current()).is_some_and(|config| self.running_config(&config.name).is_some())
     }
 
+    /// 当前选中的终端是否还在运行：shell 或运行配置启动的程序。
+    ///
+    /// 标签结束（shell 退出、辅助进程断开）后为 `false`，重新启动和停止按钮随之隐藏。
+    pub(crate) fn selected_terminal_running(&self) -> bool {
+        !self.terminal.crashed && self.terminal.tab().is_some_and(|tab| tab.ended.is_none())
+    }
+
     /// 运行当前选中的配置，已在运行时结束后重新运行；还没有配置时打开配置文件。
     pub(in crate::app) fn run_current_config(&mut self) {
         if self.remote_has_no_run_configs() {
@@ -482,6 +491,23 @@ impl App {
         self.request_redraw();
     }
 
+    /// 停止当前选中的终端，标签保留。
+    pub(in crate::app) fn stop_terminal_tab(&mut self) {
+        let t = &mut self.terminal;
+        let Some(tab) = t.tab_mut() else {
+            return;
+        };
+        if tab.ended.is_some() {
+            return;
+        }
+        let id = tab.id;
+        tab.stopped = true;
+        tab.rerun = false;
+        if let Some(client) = &t.client {
+            client.send(&ToHelper::Stop { tab: id });
+        }
+    }
+
     /// 停止当前选中的配置，标签保留。
     pub(in crate::app) fn stop_current_config(&mut self) {
         let Some((at, index)) =
@@ -514,7 +540,8 @@ impl App {
                 app.open_button_menu(MenuButton::RunConfigs, MenuTarget::RunConfigs, at);
             }),
             RunButton::Start => self.run_current_config(),
-            RunButton::Stop => self.stop_current_config(),
+            RunButton::Restart => self.request_terminal_restart(),
+            RunButton::Stop => self.stop_terminal_tab(),
         }
     }
 
