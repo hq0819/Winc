@@ -8,10 +8,10 @@
 
 use std::time::{Duration, Instant};
 
-pub(super) const STREAM_BASE_COLS_PER_SEC: f32 = 240.0;
-pub(super) const STREAM_MAX_COLS_PER_SEC: f32 = 640.0;
-pub(super) const STREAM_RAMP_THRESHOLD: f32 = 300.0;
-pub(super) const STREAM_RAMP_GAIN: f32 = 0.35;
+pub(super) const STREAM_BASE_COLS_PER_SEC: f32 = 420.0;
+pub(super) const STREAM_MAX_COLS_PER_SEC: f32 = 1400.0;
+pub(super) const STREAM_RAMP_THRESHOLD: f32 = 240.0;
+pub(super) const STREAM_RAMP_GAIN: f32 = 0.8;
 pub(super) const STREAM_NEWLINE_COLS: f32 = 14.0;
 pub(super) const STREAM_BATCH_INTERVAL: Duration = Duration::from_millis(50);
 
