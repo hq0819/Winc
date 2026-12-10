@@ -14,6 +14,9 @@ const FONT_WEIGHT_STEP: u16 = 100;
 /// 设置页中等待模型响应的时间每次调整的量（秒）：取自调参，逐秒调整过细。
 const AI_TIMEOUT_STEP: u64 = 10;
 
+/// 设置页中流式输出速度每次调整的量（百分比）。
+const STREAM_SPEED_STEP: f32 = 10.0;
+
 /// 把 `value` 加 1（`up` 为 `true`）或减 1，结果限制在 `range` 之内。
 pub(super) fn step(value: f32, up: bool, range: RangeInclusive<f32>) -> f32 {
     let next = if up { value + 1.0 } else { value - 1.0 };
@@ -80,6 +83,10 @@ impl App {
                 self.config.agent_auto_compact_percent(),
                 Config::AGENT_AUTO_COMPACT_PERCENT_RANGE,
             ),
+            Setting::AgentStreamSpeed => (
+                self.config.agent_stream_speed(),
+                Config::AGENT_STREAM_SPEED_RANGE,
+            ),
             Setting::GitScanDepth => (
                 self.repository_scan_depth() as f32,
                 Config::REPOSITORY_SCAN_DEPTH_RANGE,
@@ -92,7 +99,10 @@ impl App {
         };
 
         (
-            if setting == Setting::AgentAutoCompactPercent {
+            if matches!(
+                setting,
+                Setting::AgentAutoCompactPercent | Setting::AgentStreamSpeed
+            ) {
                 format!("{value:.0}%")
             } else {
                 format!("{value:.0}")
@@ -174,6 +184,18 @@ impl App {
                 self.config.agent_auto_compact_percent =
                     Some(step(current, up, Config::AGENT_AUTO_COMPACT_PERCENT_RANGE));
                 self.sync_agent_auto_compact();
+            }
+            Setting::AgentStreamSpeed => {
+                let current = self.config.agent_stream_speed();
+                let next = if up {
+                    current + STREAM_SPEED_STEP
+                } else {
+                    current - STREAM_SPEED_STEP
+                };
+                let range = Config::AGENT_STREAM_SPEED_RANGE;
+                self.config.agent_stream_speed =
+                    Some(next.clamp(*range.start(), *range.end()));
+                self.sync_agent_stream_speed();
             }
             // 加深后查找新增的层；减少层数不移除已列出的仓库。
             Setting::GitScanDepth => {

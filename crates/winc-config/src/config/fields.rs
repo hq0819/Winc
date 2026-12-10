@@ -746,6 +746,30 @@ const AGENT: &[Field] = &[
         },
         write: |config| config.agent_auto_compact_percent.map(number),
     },
+    Field {
+        key: "streamSpeed",
+        read: |config, value, name, problems| {
+            config.agent_stream_speed = read_number(
+                value,
+                name,
+                Config::AGENT_STREAM_SPEED_RANGE,
+                t!("settings-agent-stream-speed"),
+                problems,
+            )
+            .filter(|value| {
+                if value.fract() != 0.0 {
+                    problems.push(t!(
+                        "config-not-integer",
+                        name = name,
+                        value = value.to_string()
+                    ));
+                    return false;
+                }
+                true
+            });
+        },
+        write: |config| config.agent_stream_speed.map(number),
+    },
     string_field!("executable", agent_executable),
 ];
 

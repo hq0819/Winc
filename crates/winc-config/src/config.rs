@@ -258,6 +258,11 @@ pub struct Config {
     /// [`Config::AGENT_AUTO_COMPACT_PERCENT_RANGE`]。后端没有报告窗口大小时，按
     /// [`Config::AGENT_AUTO_COMPACT_FALLBACK_TOKENS`] 兜底。
     pub agent_auto_compact_percent: Option<f32>,
+    /// 流式输出的速度（百分比）：100 为默认速度，越大出字越快。
+    ///
+    /// 默认为 [`Config::AGENT_STREAM_SPEED`]，可用范围见
+    /// [`Config::AGENT_STREAM_SPEED_RANGE`]。
+    pub agent_stream_speed: Option<f32>,
     /// Explicit path to the Codex executable, from user settings only.
     pub agent_executable: Option<String>,
     /// 终端的等宽字体，写法同 [`Config::editor_font`]；未设置时与编辑区相同。
@@ -816,6 +821,18 @@ impl Config {
     pub fn agent_auto_compact_percent(&self) -> f32 {
         self.agent_auto_compact_percent
             .unwrap_or(Self::AGENT_AUTO_COMPACT_PERCENT)
+    }
+
+    /// 流式输出的默认速度（百分比）。
+    pub const AGENT_STREAM_SPEED: f32 = 100.0;
+
+    /// 流式输出速度的可调范围（百分比）。
+    pub const AGENT_STREAM_SPEED_RANGE: std::ops::RangeInclusive<f32> = 50.0..=300.0;
+
+    /// 当前的流式输出速度（百分比）。
+    pub fn agent_stream_speed(&self) -> f32 {
+        self.agent_stream_speed
+            .unwrap_or(Self::AGENT_STREAM_SPEED)
     }
 
     /// 编辑区字号的合法范围（点）。

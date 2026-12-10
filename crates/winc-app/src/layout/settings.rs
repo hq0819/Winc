@@ -297,6 +297,8 @@ pub enum Setting {
     AgentUserMessagePreviewLines,
     /// 自动压缩阈值（`agent.autoCompactPercent`，模型窗口用量的百分比）。
     AgentAutoCompactPercent,
+    /// 流式输出速度（`agent.streamSpeed`，百分比）。
+    AgentStreamSpeed,
     /// 远程模块的开关。
     RemoteModule,
     /// 允许记住远程连接的 SSH 登录密码（`remote.rememberPasswords`）。
@@ -471,6 +473,7 @@ impl Setting {
             S::AgentShowPet => "agent.showPet",
             S::AgentUserMessagePreviewLines => "agent.userMessagePreviewLines",
             S::AgentAutoCompactPercent => "agent.autoCompactPercent",
+            S::AgentStreamSpeed => "agent.streamSpeed",
             S::RemoteModule => "remote.enabled",
             S::RemoteRememberPasswords => "remote.rememberPasswords",
             S::GitTree | S::FormatCommand(_) | S::FixCommand(_) | S::AddLanguage => return None,
@@ -616,6 +619,7 @@ impl Setting {
                 t!("settings-agent-user-message-preview-lines")
             }
             Setting::AgentAutoCompactPercent => t!("settings-agent-auto-compact-percent"),
+            Setting::AgentStreamSpeed => t!("settings-agent-stream-speed"),
             Setting::RemoteModule => t!("settings-remote-module"),
             Setting::RemoteRememberPasswords => t!("settings-remote-remember-passwords"),
             Setting::ExplorerMenu => t!("settings-explorer-menu"),
@@ -659,6 +663,7 @@ impl Setting {
             Setting::AgentAutoCompactPercent => {
                 Some(t!("settings-agent-auto-compact-percent-desc"))
             }
+            Setting::AgentStreamSpeed => Some(t!("settings-agent-stream-speed-desc")),
             Setting::SystemTitleBar => Some(t!("settings-system-title-bar-desc")),
             Setting::Zoom => Some(t!("settings-ui-zoom-desc")),
             Setting::AutoSave => Some(t!("settings-auto-save-desc")),
@@ -793,6 +798,7 @@ impl Setting {
             | Setting::GitScanDepth
             | Setting::AgentUserMessagePreviewLines
             | Setting::AgentAutoCompactPercent
+            | Setting::AgentStreamSpeed
             | Setting::AiTimeout => SettingControl::Stepper,
             Setting::Theme => SettingControl::Themes,
             Setting::LightTheme | Setting::DarkTheme => SettingControl::ThemeList,

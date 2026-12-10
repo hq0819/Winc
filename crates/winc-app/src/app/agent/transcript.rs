@@ -619,7 +619,12 @@ impl Transcript {
         cols
     }
 
-    pub(crate) fn advance_stream(&mut self, now: Instant, finished_turn: Option<&TurnKey>) -> bool {
+    pub(crate) fn advance_stream(
+        &mut self,
+        now: Instant,
+        finished_turn: Option<&TurnKey>,
+        speed: f32,
+    ) -> bool {
         if self.stream_queue.is_empty() {
             self.stream_last_tick = None;
             self.stream_last_emit = None;
@@ -636,9 +641,10 @@ impl Transcript {
         self.stream_last_tick = Some(now);
         let backlog = self.stream_backlog_cols();
         let extra = (backlog - stream::STREAM_RAMP_THRESHOLD).max(0.0) * stream::STREAM_RAMP_GAIN;
-        let rate = (stream::STREAM_BASE_COLS_PER_SEC + extra).clamp(
-            stream::STREAM_BASE_COLS_PER_SEC,
-            stream::STREAM_MAX_COLS_PER_SEC,
+        let speed = speed.clamp(0.1, 10.0);
+        let rate = ((stream::STREAM_BASE_COLS_PER_SEC + extra) * speed).clamp(
+            stream::STREAM_BASE_COLS_PER_SEC * speed,
+            stream::STREAM_MAX_COLS_PER_SEC * speed,
         );
         self.stream_budget = (self.stream_budget + rate * dt).min(rate * 0.20);
         if let Some(last_emit) = self.stream_last_emit {

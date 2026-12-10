@@ -1440,7 +1440,7 @@ fn batched_streaming_emits_in_micro_batches_and_maintains_incremental_line_conte
             .unwrap()
             .current_mut()
             .unwrap()
-            .advance_stream(t0 + Duration::from_millis(ms));
+            .advance_stream(t0 + Duration::from_millis(ms), 1.0);
         assert!(!changed);
         assert_eq!(
             app.agent.as_ref().unwrap().conversations["sample"]
@@ -1460,7 +1460,7 @@ fn batched_streaming_emits_in_micro_batches_and_maintains_incremental_line_conte
         .unwrap()
         .current_mut()
         .unwrap()
-        .advance_stream(t0 + Duration::from_millis(64));
+        .advance_stream(t0 + Duration::from_millis(64), 1.0);
     assert!(emitted);
     let len_after_second = app.agent.as_ref().unwrap().conversations["sample"]
         .transcript
@@ -1469,6 +1469,38 @@ fn batched_streaming_emits_in_micro_batches_and_maintains_incremental_line_conte
         .text
         .len();
     assert!(len_after_second > len_after_initial);
+}
+
+#[test]
+fn faster_stream_speed_releases_more_text_in_the_same_time() {
+    let mut lens = Vec::new();
+    for speed in [1.0, 4.0] {
+        let (mut app, turn) = test_panel(0);
+        app.config.ui_animations = Some(true);
+        let panel = app.agent.as_mut().unwrap();
+        panel.set_stream_speed(speed);
+        panel.event(Event::TurnStarted(None, turn.clone()));
+        panel.ingest_event(
+            Event::Delta(
+                turn,
+                "m1".into(),
+                DeltaKind::Message,
+                "Hello batched streaming world!\n".repeat(40),
+            ),
+            true,
+        );
+        let t0 = Instant::now();
+        app.advance_agent_stream(t0);
+        lens.push(
+            app.agent.as_ref().unwrap().conversations["sample"]
+                .transcript
+                .cards[0]
+                .item
+                .text
+                .len(),
+        );
+    }
+    assert!(lens[1] > lens[0], "{lens:?}");
 }
 
 #[test]

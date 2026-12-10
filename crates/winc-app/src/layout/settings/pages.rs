@@ -361,6 +361,7 @@ impl SettingsPage {
                     vec![
                         S::AgentExpandProcess,
                         S::AgentAutoCompactPercent,
+                        S::AgentStreamSpeed,
                         S::AgentUserMessagePreviewLines,
                         S::AgentShowPet,
                     ],
@@ -508,7 +509,8 @@ impl Setting {
             | S::AgentExpandProcess
             | S::AgentShowPet
             | S::AgentUserMessagePreviewLines
-            | S::AgentAutoCompactPercent => SettingsPage::Modules,
+            | S::AgentAutoCompactPercent
+            | S::AgentStreamSpeed => SettingsPage::Modules,
             S::RemoteRememberPasswords => SettingsPage::Remote,
             S::Version | S::Updates | S::ReleaseNotes | S::Website | S::Repository => {
                 SettingsPage::About

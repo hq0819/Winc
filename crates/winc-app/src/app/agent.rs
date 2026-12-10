@@ -851,11 +851,12 @@ impl App {
                 return;
             }
             let selected = panel.selected.as_deref().map(str::to_owned);
+            let speed = panel.stream_speed;
             let mut ready_to_dequeue = Vec::new();
             for (id, session) in &mut panel.conversations {
                 let had_pending = session.transcript.has_stream_pending();
                 if selected.as_deref() == Some(id.as_str()) {
-                    session.advance_stream(now);
+                    session.advance_stream(now, speed);
                 } else {
                     session.flush_stream();
                 }
@@ -911,6 +912,7 @@ impl App {
 
     pub(super) fn poll_agent(&mut self) {
         self.sync_agent_auto_compact();
+        self.sync_agent_stream_speed();
         let focused = self.window.focused && self.focus == Focus::Agent && !self.settings.open;
         self.poll_agent_pane(focused);
         self.with_agent_peer(|app| app.poll_agent_pane(false));
@@ -924,6 +926,17 @@ impl App {
         }
         if let Some(peer) = &mut self.agent_split.peer {
             peer.set_auto_compact_percent(percent);
+        }
+    }
+
+    /// 把配置里的流式输出速度同步到当前、副屏和停放的面板。
+    pub(in crate::app) fn sync_agent_stream_speed(&mut self) {
+        let speed = (self.config.agent_stream_speed() / 100.0).clamp(0.1, 10.0);
+        if let Some(panel) = &mut self.agent {
+            panel.set_stream_speed(speed);
+        }
+        if let Some(peer) = &mut self.agent_split.peer {
+            peer.set_stream_speed(speed);
         }
     }
 

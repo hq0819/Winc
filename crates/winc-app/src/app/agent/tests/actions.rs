@@ -598,6 +598,20 @@ fn auto_compact_setting_reaches_the_agent_panel() {
 }
 
 #[test]
+fn stream_speed_setting_reaches_the_agent_panel() {
+    use crate::layout::Setting;
+
+    let (mut app, _) = test_panel(0);
+    app.settings_adjust(Setting::AgentStreamSpeed, true);
+    assert_eq!(app.config.agent_stream_speed(), 110.0);
+    assert!(
+        (app.agent.as_ref().unwrap().stream_speed - 1.1).abs() < 1e-6,
+        "{}",
+        app.agent.as_ref().unwrap().stream_speed
+    );
+}
+
+#[test]
 fn p0_compact_button_slash_guard_and_card() {
     let (mut app, turn) = test_panel(0);
     let (provider, commands, _) = RecordingProvider::new();

@@ -164,8 +164,9 @@ impl Conversation {
         self.transcript.flush_stream(self.finished.as_ref())
     }
 
-    pub(crate) fn advance_stream(&mut self, now: Instant) -> bool {
-        self.transcript.advance_stream(now, self.finished.as_ref())
+    pub(crate) fn advance_stream(&mut self, now: Instant, speed: f32) -> bool {
+        self.transcript
+            .advance_stream(now, self.finished.as_ref(), speed)
     }
 }
 
@@ -520,6 +521,8 @@ pub(crate) struct Panel {
     pub(crate) composer_resize: Option<Rect>,
     /// 自动压缩阈值（上下文用量占模型窗口的百分比），由配置同步而来。
     pub(crate) auto_compact_percent: f32,
+    /// 流式输出速度倍率（1.0 为默认），由配置同步而来。
+    pub(crate) stream_speed: f32,
     pub(crate) text_hits: Vec<TextHit>,
     pub(crate) table_hits: Vec<(Rect, [usize; 3])>,
     pub(crate) selection: Option<TextSelection>,
@@ -606,6 +609,7 @@ impl Panel {
             composer_input_drawn: 0.0,
             composer_resize: None,
             auto_compact_percent: winc_config::Config::AGENT_AUTO_COMPACT_PERCENT,
+            stream_speed: 1.0,
             text_hits: Vec::new(),
             table_hits: Vec::new(),
             selection: None,
@@ -658,6 +662,14 @@ impl Panel {
         self.auto_compact_percent = percent;
         for panel in self.parked_backends.values_mut() {
             panel.set_auto_compact_percent(percent);
+        }
+    }
+
+    /// 同步配置里的流式输出速度倍率；停放在这个面板下的其他后端面板一并更新。
+    pub(crate) fn set_stream_speed(&mut self, speed: f32) {
+        self.stream_speed = speed.max(0.1);
+        for panel in self.parked_backends.values_mut() {
+            panel.set_stream_speed(speed);
         }
     }
 

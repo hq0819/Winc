@@ -50,6 +50,21 @@ fn auto_compact_percent_is_an_integer_within_range() {
     }
 }
 
+#[test]
+fn stream_speed_is_an_integer_within_range() {
+    let (config, problems) = Config::parse(r#"{"agent":{"streamSpeed":150}}"#);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(config.agent_stream_speed, Some(150.0));
+    assert_eq!(Config::default().agent_stream_speed(), 100.0);
+    assert_eq!(Config::parse(&config.to_json()).0, config);
+    for value in ["49", "301", "150.5"] {
+        let text = format!(r#"{{"agent":{{"streamSpeed":{value}}}}}"#);
+        let (config, problems) = Config::parse(&text);
+        assert_eq!(config.agent_stream_speed, None, "{value}");
+        assert!(!problems.is_empty(), "{value}");
+    }
+}
+
 /// `editor.smoothCaretMovement` 读三个取值，其他值报告问题并忽略。
 #[test]
 fn smooth_caret_movement_reads_its_values() {
@@ -470,6 +485,7 @@ fn round_trips_through_json() {
         agent_show_pet: Some(false),
         agent_user_message_preview_lines: Some(9),
         agent_auto_compact_percent: Some(75.0),
+        agent_stream_speed: Some(150.0),
         agent_executable: Some("/opt/homebrew/bin/codex".to_owned()),
         terminal_font: Some("Menlo".to_owned()),
         terminal_size: Some(12.0),
