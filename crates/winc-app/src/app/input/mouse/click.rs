@@ -41,6 +41,21 @@ impl App {
         {
             return;
         }
+        // 提交信息框的上沿：拖动调整高度，不进入输入框。
+        if button == MouseButton::Left
+            && !self.covered_by_overlay(x, y)
+            && self
+                .git
+                .commit
+                .message_resize
+                .is_some_and(|rect| rect.contains(x, y))
+        {
+            self.pointer.drag = Drag::CommitMessage {
+                start_y: y,
+                start_h: self.git.commit.message_drawn,
+            };
+            return;
+        }
 
         // 点在前台以外的窗格里：先把它换到前台，这次按下按它的位置处理。
         if let Some(pane) = self.background_pane_at(x, y)

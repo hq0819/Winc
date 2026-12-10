@@ -131,6 +131,9 @@ impl App {
             Drag::AgentComposer { start_y, start_h } => {
                 self.resize_agent_composer(y, start_y, start_h);
             }
+            Drag::CommitMessage { start_y, start_h } => {
+                self.resize_commit_message(y, start_y, start_h);
+            }
             Drag::SearchDialog { grab } => self.move_search_dialog(x, y, grab),
             Drag::SearchDialogEdge { edge, from, rect } => {
                 self.resize_search_dialog((x, y), edge, (from, rect));

@@ -120,9 +120,10 @@ const PUSH_GAP: f32 = 4.0;
 
 /// 「上一次提交」那一栏里「撤销」文字两侧的留白（逻辑像素），与悬停底色的圆角相当。
 const UNDO_PAD: f32 = 6.0;
-/// 提交卡片、说明条左右的边距（逻辑像素），和标题行的项目名、右端按钮对齐；卡片离视图底边
-/// 也取该值。
+/// 提交卡片、说明条左右的边距（逻辑像素），和标题行的项目名、右端按钮对齐。
 const MARGIN: f32 = 8.0;
+/// 提交卡片离视图底边（或「上一次提交」栏）的距离：比左右边距略大，不贴着底部。
+const CARD_BOTTOM_GAP: f32 = 16.0;
 /// 提交信息中一行的高度（逻辑像素），取多行输入框统一的行高。
 pub(crate) const MESSAGE_LINE: f32 = 20.0;
 /// 提交信息框内文字行与上下边框之间的留白（逻辑像素），与行数无关。
@@ -782,6 +783,12 @@ pub(crate) struct CommitState {
     pub message: TextField,
     /// 提交信息折行以后有几行（绘制前按框的宽度量出来），框的高度跟着它长。
     pub message_lines: usize,
+    /// 用户拖动提交信息框上沿后固定下来的高度（逻辑像素）；`None` 时按行数自动调整。
+    pub message_height: Option<f32>,
+    /// 上一帧提交信息框的实际高度，拖动时作为起点。
+    pub message_drawn: f32,
+    /// 提交信息框上沿的拖动热区。
+    pub message_resize: Option<Rect>,
     /// 行数变化后框高过渡的起始高度（逻辑像素）与时钟；不在过渡中时为 `None`。
     pub message_motion: Option<(f32, crate::app::animation::Clock)>,
     /// 提交按钮宽度变化（文字变了，例如按住 ⌥ 换成「提交并推送」）时过渡的起始宽度（逻辑像素，
@@ -1011,6 +1018,9 @@ impl Default for CommitState {
         CommitState {
             message: TextField::multiline(),
             message_lines: 1,
+            message_height: None,
+            message_drawn: 0.0,
+            message_resize: None,
             message_motion: None,
             button_motion: None,
             card: Slide::default(),
@@ -1306,11 +1316,20 @@ impl App {
         }
     }
 
-    /// 返回提交信息框按行数应有的高度（逻辑像素）：[`MESSAGE_MIN_LINES`] 行起，最多
-    /// [`MESSAGE_MAX_LINES`] 行；窗口较矮时缩小，为列表留出 [`LIST_MIN`]，但不少于一行。
+    /// 返回提交信息框应有的高度（逻辑像素）：用户拖动过时用拖动后的高度，否则按行数自动调整
+    /// （[`MESSAGE_MIN_LINES`] 行起，最多 [`MESSAGE_MAX_LINES`] 行）；窗口较矮时缩小，为列表
+    /// 留出 [`LIST_MIN`]，但不少于一行。
     fn commit_message_target(&self, panel_h: f32) -> f32 {
-        let lines = (self.git.commit.message_lines).clamp(MESSAGE_MIN_LINES, MESSAGE_MAX_LINES);
-        let want = lines as f32 * MESSAGE_LINE + 2.0 * MESSAGE_PAD;
+        let (min, max) = self.commit_message_limits(panel_h);
+        let want = self.git.commit.message_height.unwrap_or_else(|| {
+            let lines = (self.git.commit.message_lines).clamp(MESSAGE_MIN_LINES, MESSAGE_MAX_LINES);
+            lines as f32 * MESSAGE_LINE + 2.0 * MESSAGE_PAD
+        });
+        want.clamp(min, max)
+    }
+
+    /// 提交信息框允许的高度范围：至少一行，并给改动列表留出 [`LIST_MIN`]。
+    pub(in crate::app) fn commit_message_limits(&self, panel_h: f32) -> (f32, f32) {
         let fixed = SIDEBAR_HEADER
             + CONTEXT_ROW
             + self.commit_banner_height()
@@ -1318,9 +1337,22 @@ impl App {
             + FOOTER_GAP
             + FOOTER_H
             + CARD_INSET
-            + MARGIN;
+            + CARD_BOTTOM_GAP;
         let min = MESSAGE_LINE + 2.0 * MESSAGE_PAD;
-        want.min(panel_h - fixed - LIST_MIN).max(min)
+        (min, (panel_h - fixed - LIST_MIN).max(min))
+    }
+
+    /// 拖动提交信息框的上沿：`y` 是当前鼠标位置，`start_y` 是按下处，`start_h` 是按下时的高度。
+    pub(in crate::app) fn resize_commit_message(&mut self, y: f32, start_y: f32, start_h: f32) {
+        let panel_h = (self.layout.sidebar.bottom() - TOP_BAR_END).max(0.0);
+        let (min, max) = self.commit_message_limits(panel_h);
+        let height = (start_h + start_y - y).clamp(min, max).round();
+        if self.git.commit.message_height != Some(height) {
+            self.git.commit.message_height = Some(height);
+            self.git.commit.message_motion = None;
+            self.relayout();
+            self.request_redraw();
+        }
     }
 
     /// 记下提交信息折行后的行数 `lines`；行数变化时框高从当前高度过渡到新高度。
@@ -1479,5 +1511,35 @@ impl App {
             motion: clock.map(|clock| (from, clock)),
         };
         self.git.context_row.shown(target)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::snapshot::blank_app;
+
+    #[test]
+    fn commit_message_height_can_be_dragged_within_limits() {
+        let mut app = blank_app(false);
+        let panel_h = (app.layout.sidebar.bottom() - TOP_BAR_END).max(0.0);
+        let (min, max) = app.commit_message_limits(panel_h);
+        assert!(max >= min);
+        assert!(app.git.commit.message_height.is_none());
+
+        // 从一行高度往上拖 60 像素。
+        app.resize_commit_message(140.0, 200.0, min);
+        assert_eq!(
+            app.git.commit.message_height,
+            Some((min + 60.0).round().clamp(min, max))
+        );
+
+        // 向下拖过头时停在一行的高度。
+        app.resize_commit_message(10_000.0, 0.0, max);
+        assert_eq!(app.git.commit.message_height, Some(min));
+
+        // 往上拖过头时停在可用高度的上限。
+        app.resize_commit_message(0.0, 10_000.0, min);
+        assert_eq!(app.git.commit.message_height, Some(max.round()));
     }
 }

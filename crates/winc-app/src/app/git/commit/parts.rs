@@ -55,7 +55,7 @@ impl App {
         let card_share = self.commit_card_share();
         let (card, message, message_settled, amend, buttons) = if card_share > 0.0 {
             // 卡片的下沿与「上一次提交」一栏的上沿重合：栏内文字上方已留 4。
-            // 没有该栏时卡片离视图底部一个 `MARGIN`。
+            // 没有该栏时卡片离视图底部一个 `CARD_BOTTOM_GAP`。
             let bottom = undo.map_or(panel.bottom(), |(bar, ..)| bar.y + MARGIN * undo_share);
             let room = Rect::new(panel.x, panel.y, panel.w, (bottom - panel.y).max(0.0));
             self.commit_card_parts(room, inner_x, inner_w, card_share)
@@ -133,10 +133,10 @@ impl App {
         let amendable = self.commit_amendable() || self.git.commit.into.is_some();
         let top_row = if amendable { AMEND_TOP + AMEND_H } else { 0.0 };
         let card_h = top_row + message_h + FOOTER_GAP + FOOTER_H + CARD_INSET;
-        let sunk = (1.0 - share) * (card_h + MARGIN);
+        let sunk = (1.0 - share) * (card_h + CARD_BOTTOM_GAP);
         let card = Rect::new(
             inner_x,
-            panel.bottom() - MARGIN - card_h + sunk,
+            panel.bottom() - CARD_BOTTOM_GAP - card_h + sunk,
             inner_w,
             card_h,
         );

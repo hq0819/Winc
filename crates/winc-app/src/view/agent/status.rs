@@ -184,9 +184,15 @@ pub(super) fn draw_status(
             area,
         );
     } else {
+        // 正常完成后用绿点，与运行中的绿点一致、更容易看到。
+        let color = if panel.completed() {
+            p.git_added
+        } else {
+            p.text_dim
+        };
         frame.rect_clipped_compat(
             Rect::new(glyph.0 - 2.5, glyph.1 - 2.5, 5.0, 5.0),
-            p.text_dim,
+            color,
             2.5,
             area,
         );

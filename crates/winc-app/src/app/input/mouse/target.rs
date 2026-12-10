@@ -1096,6 +1096,17 @@ impl App {
             self.set_cursor_icon(CursorIcon::NsResize);
             return;
         }
+        if matches!(self.pointer.drag, Drag::CommitMessage { .. })
+            || (!self.covered_by_overlay(x, y)
+                && self
+                    .git
+                    .commit
+                    .message_resize
+                    .is_some_and(|rect| rect.contains(x, y)))
+        {
+            self.set_cursor_icon(CursorIcon::NsResize);
+            return;
+        }
         // 新建工作树对话框打开时只判断对话框自身：
         // 名称输入框上显示文本光标（I 形），其余位置显示箭头。
         if self.overlays.form_dialog.is_some() {

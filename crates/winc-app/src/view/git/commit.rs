@@ -71,6 +71,8 @@ const AMEND_END: f32 = 6.0;
 
 /// 绘制提交视图，返回提交信息里光标的矩形（窗口坐标，逻辑像素），供输入法定位候选框。
 pub(in crate::view) fn draw_commit(app: &mut App, frame: &mut Frame<'_>) -> Option<Rect> {
+    // 上一次画的拖动热区只在提交视图显示时有效。
+    app.git.commit.message_resize = None;
     // 提交信息框随内容长高：先按框的宽度折好行（框的宽度和高度无关，卡片和分支行同宽，卡片
     // 收起时也仍然折），框的高度按行数定，绘制时继续使用折好的行。
     app.track_history();
@@ -918,6 +920,21 @@ fn draw_card(
     field_box(app, frame, card, p.sidebar_bg, focused, false);
     // 框高过渡途中文字按过渡结束后的高度排版，只绘制在当前的框内，行的位置和滚动量不随框高变化。
     let rect = parts.message;
+    app.git.commit.message_drawn = rect.h;
+    app.git.commit.message_resize = Some(Rect::new(rect.x, rect.y - 3.0, rect.w, 6.0));
+    // 上沿是拖动热区，悬停或拖动时显示一小段提手。
+    let resizing = app.resizing_commit_message();
+    let (mx, my) = app.mouse();
+    if resizing
+        || app
+            .git
+            .commit
+            .message_resize
+            .is_some_and(|r| r.contains(mx, my))
+    {
+        let grip = Rect::new(rect.x + (rect.w - 40.0) / 2.0, rect.y - 1.5, 40.0, 3.0);
+        frame.rect_clipped(grip, 1.5, p.border.alpha(0.9), card);
+    }
     let area = message_area(app, parts.message_settled);
     let mut field = std::mem::take(&mut app.git.commit.message);
     // 占位文字只写快捷键：分支就在上面一行，长分支名写进来会被截掉。

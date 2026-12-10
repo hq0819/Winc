@@ -31,6 +31,8 @@ use crate::theme::SCROLLBAR_HIT;
 ///   面板或提交视图。
 pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
     panel::draw_view_tabs(app, frame);
+    // 提交信息框的拖动热区只在提交视图里有效，先清掉上一帧的记录。
+    app.git.commit.message_resize = None;
 
     if app.panels.sidebar.view == SidebarView::Search {
         let right = if app.editor.workspace.is_some() {

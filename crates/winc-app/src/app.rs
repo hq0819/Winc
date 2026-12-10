@@ -868,6 +868,11 @@ enum Drag {
         start_y: f32,
         start_h: f32,
     },
+    /// 拖动提交信息框的上沿；`start_y` 是按下处，`start_h` 是按下时的高度。
+    CommitMessage {
+        start_y: f32,
+        start_h: f32,
+    },
     /// 拖动设置卡片的标题行；`grab` 是按下处相对卡片左上角的位置。
     SettingsCard {
         grab: (f32, f32),
@@ -1420,6 +1425,11 @@ impl App {
     /// 是否正在用鼠标拖动（拖选文字、拖动分隔条等）。
     pub(crate) fn dragging(&self) -> bool {
         self.pointer.drag != Drag::None
+    }
+
+    /// 是否正在拖动提交信息框的上沿调整高度。
+    pub(crate) fn resizing_commit_message(&self) -> bool {
+        matches!(self.pointer.drag, Drag::CommitMessage { .. })
     }
 
     /// 是否按下主修饰键：macOS 上为 ⌘，其他系统上为 Ctrl（用于单击多选、比较、打开链接）。

@@ -1143,6 +1143,14 @@ impl Panel {
             .is_some_and(|s| s.running.is_some() && s.stop_request.is_none())
     }
 
+    /// 当前会话的最后一轮是否正常完成且没有在进行其他工作（状态点显示为绿色）。
+    pub(crate) fn completed(&self) -> bool {
+        self.connection == Connection::Ready
+            && self.current().is_some_and(|session| {
+                session.status == Some(TurnStatus::Completed) && session.running.is_none()
+            })
+    }
+
     pub(crate) fn approval(&self) -> Option<&Approval> {
         self.approvals
             .iter()

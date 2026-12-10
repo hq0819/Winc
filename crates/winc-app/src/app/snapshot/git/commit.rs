@@ -465,9 +465,9 @@ fn the_commit_message_grows_with_its_text_and_the_list_follows() {
     let one = app.commit_parts();
     let card = one.card.unwrap();
     assert_eq!(one.message.h, 2.0 * 20.0 + 4.0);
-    // 卡片离视图底部 8；下面有「上一次提交」一栏时贴着栏的上沿。
-    let floor = app.layout.sidebar.bottom() - 8.0;
-    let floor = one.undo.map_or(floor, |(bar, ..)| bar.y);
+    // 卡片离视图底部 16；下面有「上一次提交」一栏时在栏的上沿再让出 8。
+    let floor = app.layout.sidebar.bottom() - 16.0;
+    let floor = one.undo.map_or(floor, |(bar, ..)| bar.y - 8.0);
     assert_eq!(card.bottom(), floor);
     assert!(one.list.bottom() <= card.y);
     assert!(one.commit.y >= one.message.bottom());
