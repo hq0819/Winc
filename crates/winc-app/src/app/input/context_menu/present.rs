@@ -699,12 +699,7 @@ impl App {
                     .and_then(|doc| doc.diff.as_deref())
                     .and_then(|view| view.disk_path())
                     .is_some_and(|path| self.may_be_file(path));
-                let mut menu = diff_menu(
-                    right,
-                    self.diff_caret_hunk().is_some(),
-                    blame,
-                    source,
-                );
+                let mut menu = diff_menu(right, self.diff_caret_hunk().is_some(), blame, source);
                 if self.diff_question_context().is_some() {
                     menu.extend([
                         MenuEntry::Separator,

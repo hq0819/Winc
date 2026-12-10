@@ -937,8 +937,8 @@ impl App {
         let view = doc.diff.as_deref()?;
         let (side, line) = if view.editing {
             let path = view.new.path.as_deref()?;
-            let source = (self.editor.documents.iter())
-                .find(|doc| doc.path.as_deref() == Some(path))?;
+            let source =
+                (self.editor.documents.iter()).find(|doc| doc.path.as_deref() == Some(path))?;
             (RIGHT, source.text().line_of(source.selection.to()))
         } else {
             let selection = view.read_selection?;
