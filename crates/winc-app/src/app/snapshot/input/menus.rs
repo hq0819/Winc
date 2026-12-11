@@ -804,9 +804,9 @@ fn a_crowded_alert_puts_the_checkbox_on_its_own_row() {
     paint(&mut app);
     let parts = app.overlays.alert.as_ref().unwrap().parts.clone();
     let checkbox = parts.checkbox.expect("suppression checkbox");
-    // 按钮一行放不下勾选框时，勾选框占上面一行，不被按钮挤压。
+    // 按钮一行放不下勾选框时，勾选框占上面一行，宽度仍容得下文字。
     assert!(checkbox.bottom() <= parts.buttons[0].y);
-    assert!(checkbox.x < parts.buttons.last().unwrap().x);
+    assert!(checkbox.w > 60.0);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -170,7 +170,7 @@ fn run(
         )
     };
 
-    // 按正文折行后的行数决定窗口高度：默认两行的高度，最多 `MAX_BODY_LINES` 行，超出时末行省略。
+    // 按正文折行后的高度决定窗口高度：至少一行，最多 `MAX_BODY_LINES` 行，超出时末行省略。
     let pad = (PAD * scale).round() as i32;
     let title_h = (20.0 * scale).round() as i32;
     let gap = (5.0 * scale).round() as i32;
@@ -178,8 +178,9 @@ fn run(
     let icon_size = (ICON * scale).round() as i32;
     let body: Vec<u16> = body.encode_utf16().chain([0]).collect();
     let body_w = width - pad - (pad + icon_size + (ICON_GAP * scale).round() as i32);
-    let lines = unsafe { wrapped_lines(&body, body_font, body_w, line_h) }.clamp(1, MAX_BODY_LINES);
-    let height = (pad + title_h + gap + lines * line_h + pad).max((HEIGHT * scale).round() as i32);
+    let body_h =
+        unsafe { wrapped_height(&body, body_font, body_w) }.clamp(line_h, MAX_BODY_LINES * line_h);
+    let height = (pad + title_h + gap + body_h + pad).max((HEIGHT * scale).round() as i32);
     let (x, y) = top_right(width, scale);
 
     let state = Box::new(State {
@@ -272,12 +273,12 @@ fn dpi() -> u32 {
     unsafe { GetDpiForSystem() }.max(96)
 }
 
-/// 返回正文按 `width` 折行后的行数；测量失败时按三行处理。
-unsafe fn wrapped_lines(text: &[u16], font: HFONT, width: i32, line_h: i32) -> i32 {
+/// 返回正文按 `width` 折行后的高度（物理像素）；测量失败时按三行处理。
+unsafe fn wrapped_height(text: &[u16], font: HFONT, width: i32) -> i32 {
     // SAFETY: 屏幕 DC 在本次测量后立即释放；字体在窗口销毁前一直有效。
     let hdc = unsafe { GetDC(null_mut()) };
     if hdc.is_null() {
-        return 3;
+        return 3 * (BODY_LINE * 1.5) as i32;
     }
     let old = unsafe { SelectObject(hdc, font as _) };
     let mut rect = RECT {
@@ -298,7 +299,7 @@ unsafe fn wrapped_lines(text: &[u16], font: HFONT, width: i32, line_h: i32) -> i
         SelectObject(hdc, old);
         ReleaseDC(null_mut(), hdc);
     }
-    (((rect.bottom - rect.top) as f32 / line_h as f32).ceil() as i32).max(1)
+    rect.bottom - rect.top
 }
 
 /// 从本程序的可执行文件取应用图标；取不到时返回空，绘制时退回主题色圆点。
