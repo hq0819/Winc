@@ -19,10 +19,10 @@ use windows_sys::Win32::Graphics::Dwm::{
 };
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreateSolidBrush,
-    DEFAULT_CHARSET, DEFAULT_PITCH, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_WORDBREAK,
-    DeleteObject, DrawTextW, Ellipse, EndPaint, FF_DONTCARE, FillRect, FrameRect, GetStockObject,
-    HBRUSH, HFONT, NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, SelectObject, SetBkMode,
-    SetTextColor, TRANSPARENT,
+    DEFAULT_CHARSET, DEFAULT_PITCH, DT_CALCRECT, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE,
+    DT_WORD_ELLIPSIS, DT_WORDBREAK, DeleteObject, DrawTextW, Ellipse, EndPaint, FF_DONTCARE,
+    FillRect, FrameRect, GetDC, GetStockObject, HBRUSH, HFONT, NULL_PEN, OUT_DEFAULT_PRECIS,
+    PAINTSTRUCT, ReleaseDC, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
@@ -43,9 +43,12 @@ use crate::winc::WindowProxy;
 
 /// 通知在屏幕上停留的时间。
 const VISIBLE: Duration = Duration::from_secs(6);
-/// 通知窗口的逻辑尺寸。
+/// 通知窗口的逻辑尺寸；高度至少这么高，正文更长时按行数加高。
 const WIDTH: f32 = 360.0;
 const HEIGHT: f32 = 84.0;
+/// 正文一行的高度（逻辑像素）和最多显示的行数；超出时最后一行用省略号。
+const BODY_LINE: f32 = 17.0;
+const MAX_BODY_LINES: i32 = 5;
 /// 距工作区边缘的间距（逻辑像素）。
 const MARGIN: f32 = 16.0;
 /// 卡片内边距（逻辑像素）。
@@ -106,8 +109,6 @@ fn run(
 ) {
     let scale = (dpi() as f32 / 96.0).max(1.0);
     let width = (WIDTH * scale).round() as i32;
-    let height = (HEIGHT * scale).round() as i32;
-    let (x, y) = top_right(width, scale);
 
     let class_name: Vec<u16> = "WincNotification\0".encode_utf16().collect();
     let face: Vec<u16> = "Microsoft YaHei UI\0".encode_utf16().collect();
@@ -169,9 +170,21 @@ fn run(
         )
     };
 
+    // 按正文折行后的行数决定窗口高度：默认两行的高度，最多 `MAX_BODY_LINES` 行，超出时末行省略。
+    let pad = (PAD * scale).round() as i32;
+    let title_h = (20.0 * scale).round() as i32;
+    let gap = (5.0 * scale).round() as i32;
+    let line_h = (BODY_LINE * scale).round() as i32;
+    let icon_size = (ICON * scale).round() as i32;
+    let body: Vec<u16> = body.encode_utf16().chain([0]).collect();
+    let body_w = width - pad - (pad + icon_size + (ICON_GAP * scale).round() as i32);
+    let lines = unsafe { wrapped_lines(&body, body_font, body_w, line_h) }.clamp(1, MAX_BODY_LINES);
+    let height = (pad + title_h + gap + lines * line_h + pad).max((HEIGHT * scale).round() as i32);
+    let (x, y) = top_right(width, scale);
+
     let state = Box::new(State {
         title: title.encode_utf16().chain([0]).collect(),
-        body: body.encode_utf16().chain([0]).collect(),
+        body,
         proxy,
         notice,
         title_font,
@@ -257,6 +270,35 @@ fn run(
 fn dpi() -> u32 {
     // SAFETY: 没有参数；只读取系统 DPI。
     unsafe { GetDpiForSystem() }.max(96)
+}
+
+/// 返回正文按 `width` 折行后的行数；测量失败时按三行处理。
+unsafe fn wrapped_lines(text: &[u16], font: HFONT, width: i32, line_h: i32) -> i32 {
+    // SAFETY: 屏幕 DC 在本次测量后立即释放；字体在窗口销毁前一直有效。
+    let hdc = unsafe { GetDC(null_mut()) };
+    if hdc.is_null() {
+        return 3;
+    }
+    let old = unsafe { SelectObject(hdc, font as _) };
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: 0,
+    };
+    // SAFETY: `text` 以 NUL 结尾；`rect` 是有效的栈变量，只用来量高度。
+    unsafe {
+        DrawTextW(
+            hdc,
+            text.as_ptr(),
+            -1,
+            &mut rect,
+            DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX,
+        );
+        SelectObject(hdc, old);
+        ReleaseDC(null_mut(), hdc);
+    }
+    (((rect.bottom - rect.top) as f32 / line_h as f32).ceil() as i32).max(1)
 }
 
 /// 从本程序的可执行文件取应用图标；取不到时返回空，绘制时退回主题色圆点。
@@ -461,7 +503,7 @@ unsafe fn paint(hwnd: HWND) {
             state.body.as_ptr(),
             -1,
             &mut body_rect,
-            DT_WORDBREAK | DT_END_ELLIPSIS | DT_NOPREFIX,
+            DT_WORDBREAK | DT_WORD_ELLIPSIS | DT_NOPREFIX,
         );
         EndPaint(hwnd, &ps);
     }

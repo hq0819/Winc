@@ -100,6 +100,7 @@ agent-empty-chat = Start a conversation with { $name }
 agent-standalone = Standalone chat
 agent-image-too-large = The clipboard image exceeds 5 MiB.
 agent-image-invalid = Could not read the clipboard image.
+agent-image-preview-failed = Could not open the image preview: { $error }
 agent-permission-ask = Request approval
 agent-permission-auto = Approve for me
 agent-permission-full = Full access

@@ -344,6 +344,8 @@ pub struct Config {
     pub git_inline_blame: Option<bool>,
     /// 是否在提交视图的更改下方列出最近的提交和提交图，默认为否。
     pub git_commit_history: Option<bool>,
+    /// 是否在提交视图底部列出当前仓库的各个工作树，默认为是。
+    pub git_show_worktrees: Option<bool>,
     /// 是否在提交视图中显示各文件和各组的增删行数，默认为是。
     pub git_line_counts: Option<bool>,
     /// 是否定时在后台获取远程仓库的更新，默认为否：获取会连接远程，需要认证的远程可能每次都

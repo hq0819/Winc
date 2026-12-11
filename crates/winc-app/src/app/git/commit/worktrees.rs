@@ -63,7 +63,7 @@ impl App {
 
     /// 返回工作树一组不在过渡中时的高度（逻辑像素）。
     fn worktree_settled_height(&self) -> f32 {
-        if !self.git_has_worktrees() {
+        if !self.git_show_worktrees() || !self.git_has_worktrees() {
             return 0.0;
         }
         if self.git.commit.worktrees.open {

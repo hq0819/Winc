@@ -59,6 +59,7 @@ impl App {
             Setting::SystemProxy => self.config.system_proxy != Some(false),
             Setting::GitInlineBlame => self.config.git_inline_blame != Some(false),
             Setting::GitCommitHistory => self.config.git_commit_history == Some(true),
+            Setting::GitWorktrees => self.config.git_show_worktrees != Some(false),
             Setting::GitLineCounts => self.config.git_line_counts != Some(false),
             Setting::GitAutoFetch => self.config.git_auto_fetch == Some(true),
             Setting::GitGenerateCommitMessage => {
@@ -184,6 +185,7 @@ impl App {
             Setting::GitCombinedDiff => self.config.git_combined_diff = Some(on),
             Setting::GitInlineBlame => self.config.git_inline_blame = Some(on),
             Setting::GitCommitHistory => self.config.git_commit_history = Some(on),
+            Setting::GitWorktrees => self.config.git_show_worktrees = Some(on),
             Setting::GitLineCounts => self.config.git_line_counts = Some(on),
             Setting::GitAutoFetch => self.config.git_auto_fetch = Some(on),
             Setting::GitGenerateCommitMessage => self.config.git_generate_commit_message = Some(on),

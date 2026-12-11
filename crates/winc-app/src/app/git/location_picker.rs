@@ -126,6 +126,11 @@ impl App {
         usable.count() >= 2
     }
 
+    /// 提交视图底部是否显示工作树一组（`git.showWorktrees`，默认显示）。
+    pub(crate) fn git_show_worktrees(&self) -> bool {
+        self.config.git_show_worktrees != Some(false)
+    }
+
     /// 面板是否正在列出仓库。
     pub(crate) fn picker_lists_repositories(&self) -> bool {
         self.picker_lists_locations() && self.git.location_all

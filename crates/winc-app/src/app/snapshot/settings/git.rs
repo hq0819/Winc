@@ -32,6 +32,7 @@ fn the_git_page_is_listed_only_when_the_module_is_on() {
         Setting::GitTree,
         Setting::GitLineCounts,
         Setting::GitCommitHistory,
+        Setting::GitWorktrees,
         Setting::GitGenerateCommitMessage,
         Setting::GitCombinedDiff,
         Setting::DiffInline,
@@ -67,6 +68,14 @@ fn the_git_page_is_listed_only_when_the_module_is_on() {
     assert!(app.switch_on(Setting::GitTree));
     app.settings_toggle(Setting::GitTree);
     assert!(app.git.commit.flat() && !app.state.commit_tree);
+    // 工作树一组默认显示，设置关闭后隐藏。
+    assert!(app.switch_on(Setting::GitWorktrees));
+    app.settings_toggle(Setting::GitWorktrees);
+    assert_eq!(app.config.git_show_worktrees, Some(false));
+    assert!(!app.git_show_worktrees());
+    app.settings_toggle(Setting::GitWorktrees);
+    assert_eq!(app.config.git_show_worktrees, Some(true));
+    assert!(app.git_show_worktrees());
     // 配置文件中打开「暂存区布局」后，提交视图随之切换。
     assert!(!app.git.commit.staging());
     let mut config = app.config.clone();

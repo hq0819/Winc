@@ -399,6 +399,8 @@ pub(crate) enum Hit {
     Decide(u64, ApprovalDecision),
     Detach(usize),
     RemoveImage(usize),
+    /// 双击输入框里的图片缩略图，打开预览。
+    PreviewImage(usize),
     StartReview(winc_agent::ReviewTarget),
     Compact,
     RevertAll,

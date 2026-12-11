@@ -60,6 +60,8 @@ pub(super) fn draw_images_strip(
         );
         icons::close(frame, center(remove), 8.0, p.text, remove);
         panel.hits.push((remove, Hit::RemoveImage(index)));
+        // 关闭按钮先记，点击时优先命中；缩略图其余部分用于双击预览。
+        panel.hits.push((preview, Hit::PreviewImage(index)));
         x += size + BUTTON_GAP;
     }
 }

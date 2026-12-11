@@ -1138,6 +1138,37 @@ fn pasted_image_appears_in_the_composer_and_can_be_removed() {
 }
 
 #[test]
+fn double_clicking_a_composer_image_opens_a_preview() {
+    let (mut app, _) = test_panel(0);
+    app.focus = Focus::Agent;
+    let png = winc_editor::paste::encode_png(1, 1, &[255, 0, 0, 255]).unwrap();
+    let panel = app.agent.as_mut().unwrap();
+    panel.accepts_images = true;
+    assert!(panel.push_image_bytes(png));
+    paint(&mut app);
+    let preview = app
+        .agent
+        .as_ref()
+        .unwrap()
+        .hits
+        .iter()
+        .find_map(|(rect, hit)| matches!(hit, Hit::PreviewImage(0)).then_some(*rect))
+        .expect("image thumbnail hit");
+    let (x, y) = (preview.x + preview.w / 2.0, preview.y + preview.h / 2.0);
+    assert!(app.agent_click(x, y));
+    assert!(app.agent_click(x, y));
+    let opened = app
+        .editor
+        .active()
+        .and_then(|document| document.path.clone())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "png"));
+    assert!(
+        opened.is_some(),
+        "double click should open the image preview"
+    );
+}
+
+#[test]
 fn renders_streamed_code_and_exposes_approval_actions() {
     let mut app = blank_app(false);
     app.toggle_agent();

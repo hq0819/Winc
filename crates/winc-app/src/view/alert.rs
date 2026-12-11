@@ -41,6 +41,8 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         .max(160.0)
         .round();
     let text_w = width - 2.0 * PAD;
+    // 按钮一行放不下勾选框时，勾选框单独占上面一行，避免被挤得显示不全。
+    let stacked = suppression_stacked(frame, size, alert, text_w);
 
     let message: Vec<String> = lines(frame, size, &alert.message, text_w);
     let detail: Vec<String> = if alert.detail.is_empty() {
@@ -54,7 +56,8 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         } else {
             6.0 + detail.len() as f32 * (LINE - 2.0)
         };
-    let height = PAD + text_h + PAD + BUTTON_H + PAD;
+    let stacked_h = if stacked { BUTTON_H + BUTTON_GAP } else { 0.0 };
+    let height = PAD + text_h + PAD + BUTTON_H + stacked_h + PAD;
     let card = Rect::new(
         (window.x + (window.w - width) / 2.0).round(),
         (window.y + (window.h - height) / 2.0).round(),
@@ -68,8 +71,29 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     };
     frame.rect(window, p.scrim.alpha(p.scrim.a * fade));
     draw_moving_card(app, frame, Card::Alert, card, |app, frame| {
-        draw_contents(app, frame, card, (&message, &detail));
+        draw_contents(app, frame, card, (&message, &detail), stacked);
     });
+}
+
+/// 返回「不再询问」勾选框是否要单独占一行：按钮一行加上勾选框超过可用宽度时。
+fn suppression_stacked(frame: &mut Frame<'_>, size: f32, alert: &InAppAlert, text_w: f32) -> bool {
+    let Some(text) = alert.suppression.as_deref() else {
+        return false;
+    };
+    let checkbox = frame.measure(Font::ui(size), text) + 20.0;
+    checkbox + BUTTON_GAP + buttons_width(frame, size, alert) > text_w
+}
+
+/// 返回所有按钮加间距后的宽度（逻辑像素）。
+fn buttons_width(frame: &mut Frame<'_>, size: f32, alert: &InAppAlert) -> f32 {
+    let buttons: f32 = alert
+        .buttons
+        .iter()
+        .map(|button| {
+            (frame.measure(Font::ui(size), &button.title) + 2.0 * BUTTON_PAD).max(DIALOG_BUTTON_W)
+        })
+        .sum();
+    buttons + BUTTON_GAP * alert.buttons.len().saturating_sub(1) as f32
 }
 
 /// 绘制卡片 `card` 和其中的主句、说明、按钮、勾选框，并把各部分的位置记回提示框。
@@ -78,6 +102,7 @@ fn draw_contents(
     frame: &mut Frame<'_>,
     card: Rect,
     (message, detail): (&[String], &[String]),
+    stacked: bool,
 ) {
     let Some(alert) = app.overlays.alert.as_ref() else {
         return;
@@ -124,15 +149,19 @@ fn draw_contents(
         buttons.push(rect);
     }
 
-    // 勾选框在按钮那一行的左边。
+    // 勾选框在按钮那一行的左边；放不下时占按钮上面一行。
     let checkbox = alert.suppression.as_ref().map(|text| {
-        let w = frame.measure(Font::ui(size), text);
-        let row = Rect::new(
-            card.x + PAD,
-            row_y,
-            (w + 20.0).min(right - card.x - PAD),
-            BUTTON_H,
-        );
+        let w = frame.measure(Font::ui(size), text) + 20.0;
+        let row = if stacked {
+            Rect::new(
+                card.x + PAD,
+                row_y - BUTTON_H - BUTTON_GAP,
+                w.min(text_w),
+                BUTTON_H,
+            )
+        } else {
+            Rect::new(card.x + PAD, row_y, w.min(right - card.x - PAD), BUTTON_H)
+        };
         draw_check_option(app, frame, row, text, alert.checked);
         row
     });
@@ -150,14 +179,20 @@ fn natural_width(frame: &mut Frame<'_>, (size, small): (f32, f32), alert: &InApp
             .fold(0.0, f32::max)
     };
     let text = widest(size, &alert.message).max(widest(small, &alert.detail));
-    let buttons: f32 = (alert.buttons.iter())
-        .map(|b| (frame.measure(Font::ui(size), &b.title) + 2.0 * BUTTON_PAD).max(DIALOG_BUTTON_W))
-        .sum::<f32>()
-        + BUTTON_GAP * alert.buttons.len().saturating_sub(1) as f32;
-    let checkbox = (alert.suppression.as_deref()).map_or(0.0, |text| {
-        frame.measure(Font::ui(size), text) + 20.0 + 2.0 * BUTTON_GAP
-    });
-    text.max(buttons + checkbox)
+    let buttons = buttons_width(frame, size, alert);
+    let checkbox = alert
+        .suppression
+        .as_deref()
+        .map_or(0.0, |text| frame.measure(Font::ui(size), text) + 20.0);
+    // 放得下时让勾选框和按钮同一行，卡片按两者的总宽加宽；放不下时勾选框换到上面一行。
+    let together = buttons
+        + if checkbox > 0.0 {
+            BUTTON_GAP + checkbox
+        } else {
+            0.0
+        };
+    let inline = (together <= DIALOG_W - 2.0 * PAD).then_some(together);
+    text.max(buttons).max(checkbox).max(inline.unwrap_or(0.0))
 }
 
 /// 按宽度 `width` 折好 `text`：先按换行符分段，每段再折行；空行保留。

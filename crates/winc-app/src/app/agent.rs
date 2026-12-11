@@ -1123,6 +1123,33 @@ impl App {
         true
     }
 
+    /// 双击输入框里的图片缩略图：写到临时文件，在图片预览标签中打开。
+    fn preview_agent_image(&mut self, index: usize) {
+        let Some(png) = self
+            .agent
+            .as_ref()
+            .and_then(|panel| panel.images.get(index))
+            .map(|image| image.png.clone())
+        else {
+            return;
+        };
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        png.hash(&mut hasher);
+        let dir = std::env::temp_dir().join("winc-agent-images");
+        let path = dir.join(format!(
+            "{}-{:016x}.png",
+            std::process::id(),
+            hasher.finish()
+        ));
+        let written = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, &png));
+        if let Err(error) = written {
+            self.flash(t!("agent-image-preview-failed", error = error.to_string()));
+            return;
+        }
+        self.preview_path(&path);
+    }
+
     pub(super) fn agent_send(&mut self) {
         if !self.ime.field_preedit.is_empty() || !self.agent_project_matches() {
             return;
@@ -1736,6 +1763,11 @@ impl App {
                 }
                 Hit::Detach(index) => panel.remove_attachment(index),
                 Hit::RemoveImage(index) => panel.remove_image(index),
+                Hit::PreviewImage(index) => {
+                    if self.click_count(x, y) >= 2 {
+                        self.preview_agent_image(index);
+                    }
+                }
                 Hit::StartReview(target) => {
                     panel.start_review(target);
                 }

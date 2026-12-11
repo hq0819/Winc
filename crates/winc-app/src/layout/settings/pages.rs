@@ -315,6 +315,7 @@ impl SettingsPage {
                         S::GitTree,
                         S::GitLineCounts,
                         S::GitCommitHistory,
+                        S::GitWorktrees,
                         S::GitGenerateCommitMessage,
                     ],
                 ),
@@ -495,7 +496,7 @@ impl Setting {
             S::GitInlineBlame | S::GitPullMode | S::GitConfirmPush | S::GitAutoFetch => {
                 SettingsPage::Git
             }
-            S::GitCommitHistory | S::GitLineCounts => SettingsPage::Git,
+            S::GitCommitHistory | S::GitLineCounts | S::GitWorktrees => SettingsPage::Git,
             S::GitRememberCredentials | S::GitTrustAllRepositories => SettingsPage::Git,
             S::GitGenerateCommitMessage => SettingsPage::Git,
             S::AiBaseUrl | S::AiApiKey | S::AiProtocol | S::AiModel | S::AiTimeout => {

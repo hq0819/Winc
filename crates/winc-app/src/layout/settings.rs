@@ -253,6 +253,8 @@ pub enum Setting {
     GitInlineBlame,
     /// 提交视图中的提交历史（`git.commitHistory`）。
     GitCommitHistory,
+    /// 提交视图底部的工作树一组（`git.showWorktrees`）。
+    GitWorktrees,
     /// 提交视图中的增删行数（`git.lineCounts`）。
     GitLineCounts,
     /// 定时在后台获取（`git.autoFetch`）。
@@ -453,6 +455,7 @@ impl Setting {
             S::GitTrustAllRepositories => "git.trustAllRepositories",
             S::GitInlineBlame => "git.inlineBlame",
             S::GitCommitHistory => "git.commitHistory",
+            S::GitWorktrees => "git.showWorktrees",
             S::GitLineCounts => "git.lineCounts",
             S::GitAutoFetch => "git.autoFetch",
             S::GitStagingArea => "git.stagingArea",
@@ -595,6 +598,7 @@ impl Setting {
             Setting::SystemProxy => t!("settings-system-proxy"),
             Setting::GitInlineBlame => t!("settings-git-inline-blame"),
             Setting::GitCommitHistory => t!("settings-git-commit-history"),
+            Setting::GitWorktrees => t!("settings-git-worktrees"),
             Setting::GitLineCounts => t!("settings-git-line-counts"),
             Setting::GitAutoFetch => t!("settings-git-auto-fetch"),
             Setting::GitTree => t!("settings-git-tree"),
@@ -741,6 +745,7 @@ impl Setting {
             Setting::SystemProxy => Some(t!("settings-system-proxy-desc")),
             Setting::GitInlineBlame => Some(t!("settings-git-inline-blame-desc")),
             Setting::GitCommitHistory => Some(t!("settings-git-commit-history-desc")),
+            Setting::GitWorktrees => Some(t!("settings-git-worktrees-desc")),
             Setting::GitLineCounts => Some(t!("settings-git-line-counts-desc")),
             Setting::GitAutoFetch => Some(t!("settings-git-auto-fetch-desc")),
             Setting::GitTree => Some(t!("settings-git-tree-desc")),
@@ -851,6 +856,7 @@ impl Setting {
             | Setting::SystemProxy
             | Setting::GitInlineBlame
             | Setting::GitCommitHistory
+            | Setting::GitWorktrees
             | Setting::GitLineCounts
             | Setting::GitAutoFetch
             | Setting::GitTree

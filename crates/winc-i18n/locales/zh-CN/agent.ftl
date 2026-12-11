@@ -97,6 +97,7 @@ agent-empty-chat = 开始与 { $name } 对话
 agent-standalone = 独立对话
 agent-image-too-large = 剪贴板图片超过 5 MiB。
 agent-image-invalid = 无法读取剪贴板图片。
+agent-image-preview-failed = 无法打开图片预览：{ $error }
 agent-permission-ask = 请求批准
 agent-permission-auto = 帮我批准
 agent-permission-full = 完全访问

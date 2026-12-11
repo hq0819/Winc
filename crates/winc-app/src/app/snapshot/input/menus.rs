@@ -781,6 +781,35 @@ fn alerts_without_a_system_dialog_are_drawn_in_the_window() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn a_crowded_alert_puts_the_checkbox_on_its_own_row() {
+    use crate::app::AlertButton;
+
+    let dir = sample_folder("alert-stacked");
+    let mut app = app_with(&dir.join("short.rs"), false);
+    paint(&mut app);
+    let buttons = vec![
+        AlertButton::new("添加到此项目"),
+        AlertButton::new("新窗口"),
+        AlertButton::new("此窗口"),
+        AlertButton::cancel("取消"),
+    ];
+    assert!(app.show_alert(
+        "要在何处打开「engnice-common」？",
+        "在此窗口中打开将关闭「ecp」及其标签页和终端。",
+        buttons,
+        Some(("不再询问", false)),
+        |_, _| None,
+    ));
+    paint(&mut app);
+    let parts = app.overlays.alert.as_ref().unwrap().parts.clone();
+    let checkbox = parts.checkbox.expect("suppression checkbox");
+    // 按钮一行放不下勾选框时，勾选框占上面一行，不被按钮挤压。
+    assert!(checkbox.bottom() <= parts.buttons[0].y);
+    assert!(checkbox.x < parts.buttons.last().unwrap().x);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 截图：窗口内绘制的提示框（关闭有未保存修改的标签时那样的三个按钮和「不再询问」）
 /// （`alert-light`、`alert-dark`），以及只有一句的关闭前确认（`alert-short-*`）。
 #[test]
