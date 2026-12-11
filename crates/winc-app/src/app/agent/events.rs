@@ -326,14 +326,20 @@ impl Panel {
                 if self.approvals.is_empty() {
                     self.scroll = 0.0;
                 }
+                // 新审批从顶部开始显示。
+                self.approval_scroll = 0.0;
                 self.approvals.push(approval);
             }
-            Event::ApprovalResolved(id) => self.approvals.retain(|approval| approval.id != id),
+            Event::ApprovalResolved(id) => {
+                self.approvals.retain(|approval| approval.id != id);
+                self.approval_scroll = 0.0;
+            }
             Event::ApprovalExpired(id) => {
                 if self.approval().is_some_and(|approval| approval.id == id) {
                     self.error = Some(t!("agent-approval-expired").into());
                 }
                 self.approvals.retain(|approval| approval.id != id);
+                self.approval_scroll = 0.0;
             }
             Event::SessionTitle(id, title) => self.title_received(&id, title),
             Event::Steered(id, session) => self.acknowledge_submission(&session, id, true),

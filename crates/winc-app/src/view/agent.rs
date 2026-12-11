@@ -17,7 +17,7 @@ pub(in crate::view) use icon::draw_agent_mark;
 
 use composer::draw_composer;
 use header::{draw_caption, draw_session_header};
-use interactions::{draw_approval, draw_elicitation};
+use interactions::{APPROVAL_PAD_Y, approval_height, draw_approval, draw_elicitation};
 use overlays::{
     draw_backends, draw_models, draw_permissions, draw_workspace_prompt, draw_worktrees,
 };
@@ -366,6 +366,8 @@ fn draw_panel(
     panel.table_hits.clear();
     panel.viewport = Rect::default();
     panel.queue_viewport = Rect::default();
+    panel.approval_viewport = Rect::default();
+    panel.approval_max_scroll = 0.0;
     if area.w <= 0.0 || area.h <= 0.0 {
         return;
     }
@@ -420,35 +422,36 @@ fn draw_panel(
     let focused = layout.focused;
     let worktree_button = layout.worktree_button;
 
+    // 审批卡片贴在输入框上方，聊天记录保持可见；卡片高度按内容计算，最多占聊天区一半。
+    let mut chat_area = area;
+    let mut approval = None;
+    if panel.tab == Tab::Chat && panel.approval().is_some() {
+        let height = approval_height(app, frame, panel, area).min(area.h);
+        if height > 0.0 {
+            approval = Some(Rect::new(area.x, area.bottom() - height, area.w, height));
+            chat_area.h = (area.h - height - SIDEBAR_LIST_GAP).max(0.0);
+        }
+    }
+
     if area.h > 0.0 {
         match panel.tab {
-            Tab::Chat if panel.approval().is_some() => draw_approval(app, frame, panel, area),
+            Tab::Chat if approval.is_some() => draw_chat_area(app, frame, panel, chat_area),
             Tab::Chat if panel.elicitation().is_some() => draw_elicitation(app, frame, panel, area),
-            Tab::Chat => {
-                let mut chat = area;
-                let thinking = panel.thinking();
-                if thinking {
-                    let height = ROW.min(area.h);
-                    chat.h -= height;
-                    let row = Rect::new(area.x, chat.bottom(), area.w, height);
-                    draw_thinking(app, frame, row);
-                }
-                if panel
-                    .transcript()
-                    .is_none_or(|transcript| transcript.cards.is_empty())
-                {
-                    panel.viewport = chat;
-                    if !thinking {
-                        draw_empty_chat(app, frame, chat, panel.backend);
-                    }
-                } else {
-                    draw_chat(app, frame, panel, chat);
-                }
-            }
+            Tab::Chat => draw_chat_area(app, frame, panel, area),
             Tab::Changes => p0::draw_changes_tab(app, frame, panel, area),
             Tab::History => p0::draw_history_tab(app, frame, panel, area),
             Tab::Models => draw_catalog(app, frame, panel, area),
         }
+    }
+    if let Some(band) = approval {
+        surface(frame, band, p.editor_bg, p.border, RADIUS_ROW + 3.0, area);
+        let inner = Rect::new(
+            band.x,
+            band.y + APPROVAL_PAD_Y,
+            band.w,
+            (band.h - 2.0 * APPROVAL_PAD_Y).max(0.0),
+        );
+        draw_approval(app, frame, panel, inner);
     }
     if whole.is_some() {
         if app.agent_pet_enabled() {
@@ -566,6 +569,29 @@ fn button_width(app: &App, frame: &mut Frame<'_>, label: &str) -> f32 {
 fn surface(frame: &mut Frame<'_>, rect: Rect, fill: Color, edge: Color, radius: f32, clip: Rect) {
     frame.rect_clipped_compat(rect, edge, radius, clip);
     frame.rect_clipped_compat(rect.inset(1.0, 1.0), fill, radius - 1.0, clip);
+}
+
+/// 绘制聊天记录区；审批卡片显示时只占上方剩余的空间。
+fn draw_chat_area(app: &mut App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect) {
+    let mut chat = area;
+    let thinking = panel.thinking();
+    if thinking {
+        let height = ROW.min(area.h);
+        chat.h -= height;
+        let row = Rect::new(area.x, chat.bottom(), area.w, height);
+        draw_thinking(app, frame, row);
+    }
+    if panel
+        .transcript()
+        .is_none_or(|transcript| transcript.cards.is_empty())
+    {
+        panel.viewport = chat;
+        if !thinking {
+            draw_empty_chat(app, frame, chat, panel.backend);
+        }
+    } else {
+        draw_chat(app, frame, panel, chat);
+    }
 }
 
 fn draw_thinking(app: &App, frame: &mut Frame<'_>, row: Rect) {

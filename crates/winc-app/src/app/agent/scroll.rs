@@ -21,6 +21,12 @@ impl App {
                 panel.queue_scroll = (panel.queue_scroll + pixels).max(0.0);
             } else if panel.field.view.area.contains(x, y) {
                 panel.field.wheel_scroll(pixels);
+            } else if panel.approval_viewport.contains(x, y) {
+                panel.approval_scroll =
+                    (panel.approval_scroll + pixels).clamp(0.0, panel.approval_max_scroll);
+                if pixels != 0.0 {
+                    panel.reveal_scrollbar(Instant::now(), animations_on);
+                }
             } else if panel.viewport.contains(x, y) {
                 if dx.abs() > pixels.abs()
                     && let Some((_, target)) = panel

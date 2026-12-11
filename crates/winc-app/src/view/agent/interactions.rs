@@ -4,6 +4,31 @@ use super::*;
 
 /// 审批、提问这类交互不占满聊天区：限制最大宽度并在聊天区里居中。
 const INTERACTION_MAX_WIDTH: f32 = 560.0;
+/// 交互左右留白（逻辑像素）。
+const INTERACTION_INSET: f32 = 12.0;
+/// 审批卡片内上下留白（逻辑像素）。
+pub(super) const APPROVAL_PAD_Y: f32 = 8.0;
+/// 详情卡片内的留白（逻辑像素）。
+const DETAIL_PAD_X: f32 = 10.0;
+const DETAIL_PAD_Y: f32 = 8.0;
+/// 详情文字与右侧滚动条之间留出的宽度（逻辑像素）。
+const DETAIL_SCROLL_GAP: f32 = 8.0;
+
+/// 返回审批卡片在聊天区底部占用的总高度（含上下留白），最多占聊天区的一半。
+pub(super) fn approval_height(app: &App, frame: &mut Frame<'_>, panel: &Panel, area: Rect) -> f32 {
+    let Some(approval) = panel.approval() else {
+        return 0.0;
+    };
+    let width = ((area.w - 2.0 * INTERACTION_INSET).min(INTERACTION_MAX_WIDTH)).max(4.0);
+    let text_w = (width - 2.0 * DETAIL_PAD_X - DETAIL_SCROLL_GAP).max(4.0);
+    let lines = wrap_lines(frame, app, &approval.details, text_w, AgentFont::Ui);
+    let details_h = lines.len() as f32 * ROW + 2.0 * DETAIL_PAD_Y;
+    let content =
+        TAB_HEIGHT + SIDEBAR_LIST_GAP + details_h + 2.0 * SIDEBAR_LIST_GAP + 1.0 + BUTTON_SMALL;
+    let min =
+        (2.0 * APPROVAL_PAD_Y + TAB_HEIGHT + BUTTON_SMALL + 3.0 * SIDEBAR_LIST_GAP).min(area.h);
+    (content + 2.0 * APPROVAL_PAD_Y).min(area.h * 0.5).max(min)
+}
 
 pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect) {
     let Some(approval) = panel.approval() else {
@@ -17,8 +42,7 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
     let decisions = approval.decisions.clone();
     let p = &*app.palette;
     // 与提问一致：限制宽度并居中；详情、分隔线和决定按钮按阅读顺序排在可滚动的内容里。
-    let inset = 12.0;
-    let width = ((area.w - 2.0 * inset).min(INTERACTION_MAX_WIDTH)).max(4.0);
+    let width = ((area.w - 2.0 * INTERACTION_INSET).min(INTERACTION_MAX_WIDTH)).max(4.0);
     let x = area.x + (area.w - width) * 0.5;
     let head = Rect::new(x, area.y, width, TAB_HEIGHT);
     let copy_label = if copied {
@@ -35,13 +59,8 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
     );
     let top = head.bottom() + SIDEBAR_LIST_GAP;
     let viewport = Rect::new(x, top, width, (area.bottom() - top).max(0.0));
-    let lines = wrap_lines(
-        frame,
-        app,
-        &approval.details,
-        (viewport.w - 12.0).max(4.0),
-        AgentFont::Ui,
-    );
+    let text_w = (viewport.w - 2.0 * DETAIL_PAD_X - DETAIL_SCROLL_GAP).max(4.0);
+    let lines = wrap_lines(frame, app, &approval.details, text_w, AgentFont::Ui);
     let title = match kind {
         ApprovalKind::Command => t!("agent-approve-command"),
         ApprovalKind::Files => t!("agent-approve-files"),
@@ -57,14 +76,20 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
         p.warning,
         title_area,
     );
-    // 内容、分隔线、操作行一起滚动；内容短时按钮紧接着内容，不会隔着一大段空白。
-    let details_h = lines.len() as f32 * ROW;
-    let separator_y = viewport.y - panel.scroll + details_h + SIDEBAR_LIST_GAP;
+    // 详情放在圆角卡片里：第一行（工具/命令）用正文色，其余说明用次要文字色。
+    let details_h = lines.len() as f32 * ROW + 2.0 * DETAIL_PAD_Y;
+    let details_card = Rect::new(
+        viewport.x,
+        viewport.y - panel.approval_scroll,
+        viewport.w,
+        details_h,
+    );
+    let separator_y = details_card.bottom() + SIDEBAR_LIST_GAP;
     let action_y = separator_y + 1.0 + SIDEBAR_LIST_GAP;
     let content_h = details_h + 2.0 * SIDEBAR_LIST_GAP + 1.0 + BUTTON_SMALL;
-    panel.viewport = viewport;
-    panel.max_scroll = (content_h - viewport.h).max(0.0);
-    panel.scroll = panel.scroll.min(panel.max_scroll);
+    panel.approval_viewport = viewport;
+    panel.approval_max_scroll = (content_h - viewport.h).max(0.0);
+    panel.approval_scroll = panel.approval_scroll.min(panel.approval_max_scroll);
     let separator_visible = separator_y >= viewport.y && separator_y < viewport.bottom();
     let action_visible = action_y >= viewport.y && action_y + BUTTON_SMALL <= viewport.bottom();
     {
@@ -74,7 +99,7 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
             hits: &mut panel.hits,
         };
         // 「复制」与滚动提示在标题行右侧。
-        if panel.max_scroll > 0.0 {
+        if panel.approval_max_scroll > 0.0 {
             let max_w = (copy.x - 8.0 - head.x).max(0.0);
             if max_w > 0.0 {
                 let hint = t!("agent-approval-details");
@@ -131,22 +156,35 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
         let separator = Rect::new(x, separator_y, width, 1.0);
         frame.rect_clipped(separator, 0.0, p.border.alpha(0.5), viewport);
     }
-    paint_lines(
+    surface(
         frame,
-        app,
-        &lines,
-        viewport.x + 3.0,
-        viewport.y - panel.scroll,
+        details_card,
+        p.group_bg,
+        p.border,
+        RADIUS_ROW + 2.0,
         viewport,
     );
-    if panel.max_scroll > 0.0 {
+    for (index, line) in lines.iter().enumerate() {
+        let y = details_card.y + DETAIL_PAD_Y + index as f32 * ROW;
+        let row = Rect::new(details_card.x + DETAIL_PAD_X, y, text_w, ROW);
+        if row.bottom() <= viewport.y || row.y >= viewport.bottom() {
+            continue;
+        }
+        let clip = row.intersect(viewport);
+        if index == 0 {
+            ui_text(frame, app, row.x, row, &line.text, p.text, clip);
+        } else {
+            ui_text_small(frame, app, row.x, row, &line.text, p.text_muted, clip);
+        }
+    }
+    if panel.approval_max_scroll > 0.0 {
         let opacity = panel.scrollbar_opacity(app.animations_on());
         if opacity > 0.005 {
             let thumb = (viewport.h * viewport.h / content_h)
                 .max(18.0)
                 .min(viewport.h);
-            let fraction = if panel.max_scroll > 0.0 {
-                (panel.scroll / panel.max_scroll).clamp(0.0, 1.0)
+            let fraction = if panel.approval_max_scroll > 0.0 {
+                (panel.approval_scroll / panel.approval_max_scroll).clamp(0.0, 1.0)
             } else {
                 0.0
             };
@@ -174,8 +212,7 @@ pub(super) fn draw_elicitation(
     };
     let p = app.palette.clone();
     // 提问不占满聊天区：限制最大宽度并居中，左右留出空白。
-    let inset = 12.0;
-    let width = ((area.w - 2.0 * inset).min(INTERACTION_MAX_WIDTH)).max(4.0);
+    let width = ((area.w - 2.0 * INTERACTION_INSET).min(INTERACTION_MAX_WIDTH)).max(4.0);
     let x = area.x + (area.w - width) * 0.5;
     let head = Rect::new(x, area.y, width, TAB_HEIGHT);
     let top = head.bottom() + SIDEBAR_LIST_GAP;

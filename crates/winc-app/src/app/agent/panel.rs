@@ -522,6 +522,10 @@ pub(crate) struct Panel {
     pub(crate) viewport: Rect,
     pub(crate) queue_viewport: Rect,
     pub(crate) queue_scroll: f32,
+    /// 审批卡片和聊天同时显示，滚动状态分开：审批在输入框上方，聊天在上面。
+    pub(crate) approval_viewport: Rect,
+    pub(crate) approval_scroll: f32,
+    pub(crate) approval_max_scroll: f32,
     /// 用户拖动的输入框高度（逻辑像素）；`None` 时按内容在 2–3 行之间自动调整。
     pub(crate) composer_input_height: Option<f32>,
     /// 上一帧输入框的实际高度，拖动时作为起点。
@@ -614,6 +618,9 @@ impl Panel {
             viewport: Rect::default(),
             queue_viewport: Rect::default(),
             queue_scroll: 0.0,
+            approval_viewport: Rect::default(),
+            approval_scroll: 0.0,
+            approval_max_scroll: 0.0,
             composer_input_height: None,
             composer_input_drawn: 0.0,
             composer_resize: None,

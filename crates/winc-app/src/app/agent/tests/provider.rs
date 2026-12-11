@@ -1169,6 +1169,38 @@ fn double_clicking_a_composer_image_opens_a_preview() {
 }
 
 #[test]
+fn approval_card_sits_above_the_composer_and_keeps_the_chat_visible() {
+    let (mut app, turn) = test_panel(1);
+    let (provider, _, _) = RecordingProvider::new();
+    {
+        let panel = app.agent.as_mut().unwrap();
+        panel.provider = Some(Box::new(provider));
+        panel.event(Event::Approval(Approval {
+            id: 77,
+            turn: turn.clone(),
+            item: "command".into(),
+            kind: winc_agent::ApprovalKind::Command,
+            details: "echo hello".into(),
+            reviewable: true,
+            decisions: vec![ApprovalDecision::Accept, ApprovalDecision::Decline],
+        }));
+    }
+    paint(&mut app);
+    let panel = app.agent.as_ref().unwrap();
+    let approval = panel.approval_viewport;
+    assert!(approval.h > 0.0, "approval card should have a viewport");
+    // 聊天记录仍显示在审批卡片上方，输入框在卡片下方。
+    assert!(panel.viewport.bottom() <= approval.y);
+    assert!(panel.field.view.area.y >= approval.bottom());
+    let decide = panel
+        .hits
+        .iter()
+        .find_map(|(rect, hit)| matches!(hit, Hit::Decide(77, _)).then_some(*rect))
+        .expect("approval buttons");
+    assert!(decide.bottom() <= approval.bottom());
+}
+
+#[test]
 fn renders_streamed_code_and_exposes_approval_actions() {
     let mut app = blank_app(false);
     app.toggle_agent();
