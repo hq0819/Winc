@@ -102,6 +102,8 @@ impl App {
     pub(super) fn toggle_agent_split(&mut self) {
         self.agent_split.open = !self.agent_split.open;
         if self.agent_split.open {
+            // 打开分屏时执行面板应放在 `App.agent`（左侧）。
+            self.focus_primary_agent();
             self.ensure_agent_peer();
         } else {
             self.focus_primary_agent();

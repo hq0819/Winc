@@ -433,10 +433,18 @@ fn closing_the_project_hides_and_disconnects_the_agent_panels() {
             .insert("s".into(), Conversation::new(session));
     }
 
+    // 模拟用户点击右侧规划面板，使 `App.agent` 指向规划面板。
+    app.swap_agent_panes();
+    assert!(app.agent_split.focus_right);
+    assert!(app.agent.as_ref().unwrap().plan_only);
+
     app.close_folder_now();
 
     assert!(app.editor.workspace.is_none());
     assert!(!app.agent_split.open);
+    assert!(!app.agent_split.focus_right);
+    // 关闭后 `App.agent` 仍是执行面板，重开时不会把规划面板当成主面板。
+    assert!(!app.agent.as_ref().unwrap().plan_only);
     for panel in [
         app.agent.as_deref().unwrap(),
         app.agent_split.peer.as_deref().unwrap(),
@@ -448,6 +456,12 @@ fn closing_the_project_hides_and_disconnects_the_agent_panels() {
         assert!(panel.conversations.is_empty());
         assert!(matches!(panel.connection, Connection::Unavailable));
     }
+
+    // 重新打开并开分屏：左仍是执行面板，右仍是规划面板。
+    app.toggle_agent();
+    app.toggle_agent_split();
+    assert!(!app.agent.as_ref().unwrap().plan_only);
+    assert!(app.agent_split.peer.as_ref().unwrap().plan_only);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -489,13 +503,23 @@ fn switching_projects_also_reconnects_the_split_agent_pane() {
         peer.selected = Some("a-peer".into());
     }
 
+    // 模拟用户点击右侧规划面板：焦点在右，`App.agent` 是规划面板。
+    app.swap_agent_panes();
+    assert!(app.agent_split.focus_right);
+    assert!(app.agent.as_ref().unwrap().plan_only);
+
     app.open_folder_now(&dir_b);
 
     let root = app.editor.root().map(Path::to_path_buf);
     let panel = app.agent.as_ref().unwrap();
+    assert!(!app.agent_split.focus_right);
+    // 主面板仍是执行面板，并打开新项目最近的会话；规划面板保持空白。
+    assert!(!panel.plan_only);
+    assert!(panel.auto_open_latest);
     assert_eq!(panel.workspace_root, root);
     assert!(panel.conversations.is_empty());
     let peer = app.agent_split.peer.as_ref().unwrap();
+    assert!(peer.plan_only);
     assert_eq!(peer.workspace_root, root);
     assert!(peer.conversations.is_empty());
     // 副屏是独立的规划面板：重连后是空白的新对话，不与主面板打开同一条会话。

@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// 审批、提问这类交互不占满聊天区：限制最大宽度并在聊天区里居中。
+const INTERACTION_MAX_WIDTH: f32 = 560.0;
+
 pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel, area: Rect) {
     let Some(approval) = panel.approval() else {
         return;
@@ -11,22 +14,39 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
     let copied = panel
         .copied_target(std::time::Instant::now())
         .is_some_and(|target| matches!(target, CopiedTarget::Approval));
-    let head = Rect::new(area.x, area.y, area.w, TAB_HEIGHT);
     let decisions = approval.decisions.clone();
-    let decision_row = Rect::new(area.x, head.bottom(), area.w, BUTTON_SMALL);
+    let p = &*app.palette;
+    // 与提问一致：限制宽度并居中；决定按钮固定在内容下方，详情在中间滚动。
+    let inset = 12.0;
+    let width = ((area.w - 2.0 * inset).min(INTERACTION_MAX_WIDTH)).max(4.0);
+    let x = area.x + (area.w - width) * 0.5;
+    let head = Rect::new(x, area.y, width, TAB_HEIGHT);
+    let copy_label = if copied {
+        format!("✓  {}", t!("agent-copied"))
+    } else {
+        t!("agent-copy").to_owned()
+    };
+    let copy_w = if copied { 78.0 } else { 65.0 };
     let copy = Rect::new(
-        area.x,
-        decision_row.bottom() + BUTTON_GAP,
-        if copied { 78.0 } else { 65.0 },
+        head.right() - copy_w,
+        head.y + (head.h - BUTTON_SMALL) / 2.0,
+        copy_w,
         BUTTON_SMALL,
     );
-    let top = copy.bottom() + SIDEBAR_LIST_GAP;
-    let viewport = Rect::new(area.x, top, area.w, (area.bottom() - top).max(0.0));
+    let action_row = Rect::new(x, area.bottom() - BUTTON_SMALL, width, BUTTON_SMALL);
+    let separator = Rect::new(x, action_row.y - SIDEBAR_LIST_GAP - 1.0, width, 1.0);
+    let top = head.bottom() + SIDEBAR_LIST_GAP;
+    let viewport = Rect::new(
+        x,
+        top,
+        width,
+        (separator.y - SIDEBAR_LIST_GAP - top).max(0.0),
+    );
     let lines = wrap_lines(
         frame,
         app,
         &approval.details,
-        viewport.w - 12.0,
+        (viewport.w - 12.0).max(4.0),
         AgentFont::Ui,
     );
     let title = match kind {
@@ -34,62 +54,77 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
         ApprovalKind::Files => t!("agent-approve-files"),
         ApprovalKind::Permissions => t!("agent-approve-permissions"),
     };
+    let title_area = Rect::new(head.x, head.y, (copy.x - 8.0 - head.x).max(0.0), head.h);
+    ui_text(
+        frame,
+        app,
+        title_area.x,
+        title_area,
+        title,
+        p.warning,
+        title_area,
+    );
+    panel.viewport = viewport;
+    panel.max_scroll = (lines.len() as f32 * ROW - viewport.h).max(0.0);
     {
         let mut actions = Actions {
             app,
             frame,
             hits: &mut panel.hits,
         };
-        let width =
-            ((decision_row.w + BUTTON_GAP) / decisions.len().max(1) as f32 - BUTTON_GAP).min(122.0);
-        for (index, decision) in decisions.into_iter().enumerate() {
-            let (label, grant) = match decision {
-                ApprovalDecision::Accept => (t!("agent-approve"), true),
-                ApprovalDecision::AcceptForSession => (t!("agent-approve-session"), true),
-                ApprovalDecision::Decline => (t!("agent-deny"), false),
-                ApprovalDecision::Cancel => (t!("agent-cancel-turn"), false),
-            };
-            let button = Rect::new(
-                decision_row.x + index as f32 * (width + BUTTON_GAP),
-                decision_row.y,
-                width,
-                decision_row.h,
-            );
-            actions.button(
-                button,
-                label,
-                Hit::Decide(id, decision),
-                decision == ApprovalDecision::Accept,
-                !grant || reviewable,
-            );
+        // 「复制」与滚动提示在标题行右侧。
+        if panel.max_scroll > 0.0 {
+            let max_w = (copy.x - 8.0 - head.x).max(0.0);
+            if max_w > 0.0 {
+                let hint = t!("agent-approval-details");
+                let text = ellipsize(actions.frame, &hint, app.fonts.ui_small, max_w);
+                let w = actions
+                    .frame
+                    .measure_compat(AgentFont::Ui, app.fonts.ui_small, &text);
+                let row = Rect::new(copy.x - 8.0 - w, copy.y, w, copy.h);
+                ui_text_small(
+                    actions.frame,
+                    app,
+                    row.x,
+                    row,
+                    &text,
+                    app.palette.text_muted,
+                    row,
+                );
+            }
         }
-        let label = if copied {
-            format!("✓  {}", t!("agent-copied"))
-        } else {
-            t!("agent-copy").to_owned()
-        };
-        actions.button(copy, &label, Hit::CopyApproval, copied, true);
+        actions.button(copy, &copy_label, Hit::CopyApproval, copied, true);
+
+        // 决定按钮与提问一样排在内容下方、右对齐。
+        let entries: Vec<(String, Hit, bool, bool)> = (decisions.iter())
+            .map(|&decision| {
+                let (label, grant) = match decision {
+                    ApprovalDecision::Accept => (t!("agent-approve"), true),
+                    ApprovalDecision::AcceptForSession => (t!("agent-approve-session"), true),
+                    ApprovalDecision::Decline => (t!("agent-deny"), false),
+                    ApprovalDecision::Cancel => (t!("agent-cancel-turn"), false),
+                };
+                (
+                    label.to_owned(),
+                    Hit::Decide(id, decision),
+                    decision == ApprovalDecision::Accept,
+                    !grant || reviewable,
+                )
+            })
+            .collect();
+        let widths: Vec<f32> = (entries.iter())
+            .map(|(label, ..)| button_width(app, actions.frame, label).clamp(64.0, 110.0))
+            .collect();
+        let total =
+            widths.iter().sum::<f32>() + BUTTON_GAP * entries.len().saturating_sub(1) as f32;
+        let mut button_x = (action_row.right() - total).max(action_row.x);
+        for ((label, hit, emphasized, enabled), button_w) in entries.into_iter().zip(widths) {
+            let button = Rect::new(button_x, action_row.y, button_w, action_row.h);
+            actions.button(button, &label, hit, emphasized, enabled);
+            button_x += button_w + BUTTON_GAP;
+        }
     }
-    ui_text(frame, app, head.x, head, title, app.palette.warning, head);
-    panel.viewport = viewport;
-    panel.max_scroll = (lines.len() as f32 * ROW - viewport.h).max(0.0);
-    if panel.max_scroll > 0.0 {
-        let hint = Rect::new(
-            copy.right() + 6.0,
-            copy.y,
-            (area.right() - copy.right() - 6.0).max(0.0),
-            copy.h,
-        );
-        ui_text(
-            frame,
-            app,
-            hint.x,
-            hint,
-            t!("agent-approval-details"),
-            app.palette.text_muted,
-            hint,
-        );
-    }
+    frame.rect_clipped(separator, 0.0, p.border.alpha(0.5), area);
     panel.scroll = panel.scroll.min(panel.max_scroll);
     paint_lines(
         frame,
@@ -99,6 +134,28 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
         viewport.y - panel.scroll,
         viewport,
     );
+    if panel.max_scroll > 0.0 {
+        let opacity = panel.scrollbar_opacity(app.animations_on());
+        if opacity > 0.005 {
+            let thumb = (viewport.h * viewport.h / (lines.len() as f32 * ROW))
+                .max(18.0)
+                .min(viewport.h);
+            let fraction = if panel.max_scroll > 0.0 {
+                (panel.scroll / panel.max_scroll).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let thumb_y = viewport.y + (viewport.h - thumb) * fraction;
+            frame.rect_clipped_compat(
+                Rect::new(viewport.right() - 4.0, thumb_y, 3.0, thumb),
+                p.border.alpha(p.border.a * opacity),
+                2.0,
+                viewport,
+            );
+        }
+    } else {
+        panel.hide_scrollbar();
+    }
 }
 
 pub(super) fn draw_elicitation(
@@ -112,9 +169,8 @@ pub(super) fn draw_elicitation(
     };
     let p = app.palette.clone();
     // 提问不占满聊天区：限制最大宽度并居中，左右留出空白。
-    const QUESTION_MAX_WIDTH: f32 = 560.0;
     let inset = 12.0;
-    let width = ((area.w - 2.0 * inset).min(QUESTION_MAX_WIDTH)).max(4.0);
+    let width = ((area.w - 2.0 * inset).min(INTERACTION_MAX_WIDTH)).max(4.0);
     let x = area.x + (area.w - width) * 0.5;
     let head = Rect::new(x, area.y, width, TAB_HEIGHT);
     let top = head.bottom() + SIDEBAR_LIST_GAP;

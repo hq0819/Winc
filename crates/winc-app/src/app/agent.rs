@@ -547,6 +547,8 @@ impl App {
         if !self.agent.as_ref().is_some_and(|panel| panel.shown) {
             self.toggle_agent();
         }
+        // 面板可能已经开着且聚焦在右侧规划面板：回到执行面板再打开最近会话。
+        self.focus_primary_agent();
         if let Some(panel) = &mut self.agent {
             panel.auto_open_latest = true;
             panel.show_tab(Tab::Chat);
@@ -630,6 +632,9 @@ impl App {
     /// 的情况。旧项目还有回合在跑时先不打断，保留面板上的「切换项目」按钮。分屏的副屏也要
     /// 一起跟随，否则副屏会一直提示「连接属于另一个项目」。
     pub(in crate::app) fn reconnect_agent_project(&mut self) {
+        // `App.agent` 是聚焦的那块面板；重连属于结构性操作，先换回左侧的执行面板，
+        // 否则聚焦在右侧规划面板时会把「打开最近会话」打到副屏上。
+        self.focus_primary_agent();
         self.reconnect_active_agent_project(true);
         if self.agent_split.open && self.agent_split.peer.is_some() {
             let _ = self.with_agent_peer(|app| app.reconnect_active_agent_project(false));
@@ -639,6 +644,9 @@ impl App {
     /// 关闭项目时收起 Agent 面板并断开与项目目录的连接：面板不再提示「属于另一个项目」，
     /// 下次打开 Agent 时是一个单独的对话。
     pub(in crate::app) fn close_agent_panels(&mut self) {
+        // 关闭项目同样是结构性操作：先确保 `App.agent` 是执行面板，重开 Agent 时不会
+        // 把规划面板当成主面板（否则新副屏也会是规划面板）。
+        self.focus_primary_agent();
         if let Some(panel) = &mut self.agent {
             close_agent_panel(panel);
         }
