@@ -97,10 +97,11 @@ const FOOTER_GAP: f32 = 6.0;
 ///
 /// 按钮 24 高，比对话框里 28 高的按钮（文字两侧留 14）小一号，留白随之取 10。
 const BUTTON_PAD: f32 = 10.0;
-/// 提交信息框最少显示的行数（行）。
+/// 提交信息框默认占侧栏高度的比例。
 ///
-/// 取 2：只有一行时底行的按钮比信息本身还高，看起来像一个按钮而不是写信息的地方。
-const MESSAGE_MIN_LINES: usize = 2;
+/// 参考 IDEA 的提交页：信息编辑区默认就占下半部分，空白也能直接点进去写；改动列表在上方。
+/// 取 0.36：在 IDEA 式下半区的基础上再收一点，给上方的改动列表多留些高度。
+const MESSAGE_DEFAULT_SHARE: f32 = 0.36;
 /// 说明条的高度（逻辑像素）；说明条在合并、变基暂停时显示于提交信息上方。
 const BANNER_H: f32 = 28.0;
 /// 视图底部「上一次提交」那一栏的高度（逻辑像素），上沿是一条分隔线。
@@ -131,10 +132,6 @@ pub(crate) const MESSAGE_LINE: f32 = 20.0;
 /// 取 2：单行时框高 24，与搜索框同高。左右留白另加行高中字形上下的空白，使文字
 /// 与边框的可见间距四边相等。
 pub(crate) const MESSAGE_PAD: f32 = 2.0;
-/// 提交信息框最多显示的行数（行），再多就在框内滚动。
-///
-/// 取 8：不再挤占下面列表的高度。
-const MESSAGE_MAX_LINES: usize = 8;
 /// 窗口很矮时，列表至少留下的高度（逻辑像素）。
 ///
 /// 72 为三行列表（每行 24）的高度，仍能看出列表里有几项。
@@ -781,16 +778,13 @@ impl Slide {
 pub(crate) struct CommitState {
     /// 提交信息，可以多行。
     pub message: TextField,
-    /// 提交信息折行以后有几行（绘制前按框的宽度量出来），框的高度跟着它长。
-    pub message_lines: usize,
-    /// 用户拖动提交信息框上沿后固定下来的高度（逻辑像素）；`None` 时按行数自动调整。
+    /// 用户拖动提交信息框上沿后固定下来的高度（逻辑像素）；`None` 时占侧栏高度的
+    /// [`MESSAGE_DEFAULT_SHARE`]。
     pub message_height: Option<f32>,
     /// 上一帧提交信息框的实际高度，拖动时作为起点。
     pub message_drawn: f32,
     /// 提交信息框上沿的拖动热区。
     pub message_resize: Option<Rect>,
-    /// 行数变化后框高过渡的起始高度（逻辑像素）与时钟；不在过渡中时为 `None`。
-    pub message_motion: Option<(f32, crate::app::animation::Clock)>,
     /// 提交按钮宽度变化（文字变了，例如按住 ⌥ 换成「提交并推送」）时过渡的起始宽度（逻辑像素，
     /// 连同下拉箭头）与时钟；不在过渡中时为 `None`。
     pub button_motion: Option<(f32, crate::app::animation::Clock)>,
@@ -1017,11 +1011,9 @@ impl Default for CommitState {
     fn default() -> Self {
         CommitState {
             message: TextField::multiline(),
-            message_lines: 1,
             message_height: None,
             message_drawn: 0.0,
             message_resize: None,
-            message_motion: None,
             button_motion: None,
             card: Slide::default(),
             undo: Slide::default(),
@@ -1316,15 +1308,15 @@ impl App {
         }
     }
 
-    /// 返回提交信息框应有的高度（逻辑像素）：用户拖动过时用拖动后的高度，否则按行数自动调整
-    /// （[`MESSAGE_MIN_LINES`] 行起，最多 [`MESSAGE_MAX_LINES`] 行）；窗口较矮时缩小，为列表
-    /// 留出 [`LIST_MIN`]，但不少于一行。
+    /// 返回提交信息框应有的高度（逻辑像素）：用户拖动过时用拖动后的高度，否则占侧栏的
+    /// [`MESSAGE_DEFAULT_SHARE`]；窗口较矮时缩小，为列表留出 [`LIST_MIN`]，但不少于一行。
     fn commit_message_target(&self, panel_h: f32) -> f32 {
         let (min, max) = self.commit_message_limits(panel_h);
-        let want = self.git.commit.message_height.unwrap_or_else(|| {
-            let lines = (self.git.commit.message_lines).clamp(MESSAGE_MIN_LINES, MESSAGE_MAX_LINES);
-            lines as f32 * MESSAGE_LINE + 2.0 * MESSAGE_PAD
-        });
+        let want = self
+            .git
+            .commit
+            .message_height
+            .unwrap_or(panel_h * MESSAGE_DEFAULT_SHARE);
         want.clamp(min, max)
     }
 
@@ -1349,21 +1341,9 @@ impl App {
         let height = (start_h + start_y - y).clamp(min, max).round();
         if self.git.commit.message_height != Some(height) {
             self.git.commit.message_height = Some(height);
-            self.git.commit.message_motion = None;
             self.relayout();
             self.request_redraw();
         }
-    }
-
-    /// 记下提交信息折行后的行数 `lines`；行数变化时框高从当前高度过渡到新高度。
-    pub(crate) fn set_commit_message_lines(&mut self, lines: usize) {
-        if lines == self.git.commit.message_lines {
-            return;
-        }
-        let from = self.commit_parts().message.h;
-        self.git.commit.message_lines = lines;
-        let clock = self.clock(crate::app::animation::TREE_ANIMATION);
-        self.git.commit.message_motion = clock.map(|c| (from, c));
     }
 
     /// 记下绘制时量好的文字宽度（见 [`CommitLabels`]）。提交按钮因此变宽、变窄时宽度随之过渡。

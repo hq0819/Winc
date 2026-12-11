@@ -109,6 +109,13 @@ impl Conversation {
         if let Some(pending) = self.auto_compaction.take() {
             if let Some(index) = pending.queue_index {
                 self.restore_queued_submission(index, pending.submission);
+            } else {
+                // 输入框在暂存时已清空：压缩失败后把消息放回队列，内容不会丢。
+                self.queue.push_front(QueuedMessage {
+                    text: pending.submission.text,
+                    attachments: pending.submission.attachments,
+                    images: pending.submission.images,
+                });
             }
             self.status = Some(TurnStatus::Failed);
         }
@@ -1120,6 +1127,15 @@ impl Panel {
     }
 
     pub(crate) fn can_send(&self) -> bool {
+        self.can_submit(false)
+    }
+
+    /// 正在压缩上下文时也能把草稿放进队列：压缩结束后按队列顺序发送。
+    pub(crate) fn can_queue_while_compacting(&self) -> bool {
+        self.compacting() && self.can_submit(true)
+    }
+
+    fn can_submit(&self, while_compacting: bool) -> bool {
         (!self.plan_only || self.plan_mode())
             && self.connection == Connection::Ready
             && self.catalog_ready()
@@ -1129,7 +1145,7 @@ impl Panel {
             && self.current().is_none_or(|session| {
                 session.send_request.is_none()
                     && session.stop_request.is_none()
-                    && session.compact_request.is_none()
+                    && (while_compacting || session.compact_request.is_none())
                     && !session.pending_restore.send_after_restore
             })
             && self.current().is_none_or(|session| session.loaded)
@@ -1302,7 +1318,7 @@ impl Panel {
     }
 
     pub(crate) fn enqueue(&mut self) {
-        if !self.can_send() {
+        if !self.can_send() && !self.can_queue_while_compacting() {
             return;
         }
         let mut draft = self.draft_message();
@@ -1420,6 +1436,11 @@ impl Panel {
                     queue_index,
                 });
                 if queue_index.is_none() {
+                    // 消息连同图片已交给压缩流程暂存，输入框立即清空；否则压缩期间输入的下一条
+                    // 消息会把残留的图片一起带上。压缩失败时暂存的内容回到队列。
+                    self.field.set_text("");
+                    self.attachments.clear();
+                    self.images.clear();
                     self.show_tab(Tab::Chat);
                 }
             } else {

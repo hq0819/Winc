@@ -71,10 +71,10 @@ const AMEND_END: f32 = 6.0;
 
 /// 绘制提交视图，返回提交信息里光标的矩形（窗口坐标，逻辑像素），供输入法定位候选框。
 pub(in crate::view) fn draw_commit(app: &mut App, frame: &mut Frame<'_>) -> Option<Rect> {
-    // 上一次画的拖动热区只在提交视图显示时有效。
+    // 上次画的拖动热区只在提交视图显示时有效。
     app.git.commit.message_resize = None;
-    // 提交信息框随内容长高：先按框的宽度折好行（框的宽度和高度无关，卡片和分支行同宽，卡片
-    // 收起时也仍然折），框的高度按行数定，绘制时继续使用折好的行。
+    // 提交信息框的宽度与卡片一致；先按这个宽度折好行，框的高度由布局给出（默认占侧栏下半部分，
+    // 可以拖动上沿调整），绘制时继续使用折好的行。
     app.track_history();
     app.track_stash_height();
     app.track_worktree_height();
@@ -85,7 +85,6 @@ pub(in crate::view) fn draw_commit(app: &mut App, frame: &mut Frame<'_>) -> Opti
     let mut field = std::mem::take(&mut app.git.commit.message);
     let wrap = wrap_area_field(app, frame, width, &mut field, focused);
     app.git.commit.message = field;
-    app.set_commit_message_lines(wrap.lines());
     // 底行的勾选框、按钮和「撤销」按文字宽度排：先量好，排版时就用上了。
     let size = app.fonts.ui_small;
     let text = commit_button_text(app);

@@ -392,7 +392,6 @@ impl App {
         self.git.log.branch_names.settle();
         self.git.log.pills.settle();
         settle(&mut self.git.commit.fold_motion, |m| m.clock);
-        settle(&mut self.git.commit.message_motion, |m| m.1);
         settle(&mut self.git.commit.button_motion, |m| m.1);
         settle(&mut self.git.commit.stashes.motion, |m| m.1);
         settle(&mut self.git.commit.worktrees.motion, |m| m.1);
@@ -527,7 +526,6 @@ impl App {
             || self.git.log.branch_names.moving()
             || self.git.log.pills.moving()
             || self.git.commit.fold_motion.is_some()
-            || self.git.commit.message_motion.is_some()
             || self.git.commit.button_motion.is_some()
             || self.git.context_row.motion.is_some()
             || self.git.commit.stashes.motion.is_some()

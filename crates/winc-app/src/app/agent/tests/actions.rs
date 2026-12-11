@@ -456,7 +456,8 @@ fn automatic_compaction_waits_for_codex_turn_then_sends_the_draft_once() {
     assert!(
         matches!(&commands.borrow()[..], [(_, Command::Compact(session))] if session == "sample")
     );
-    assert_eq!(panel.field.text(), "next task");
+    // 消息交给压缩流程暂存，输入框立即清空；压缩结束后再发送暂存的消息。
+    assert!(panel.field.text().is_empty());
     panel.event(Event::Acknowledged(compact_id));
     assert!(panel.compacting());
     assert_eq!(commands.borrow().len(), 1);
@@ -473,6 +474,99 @@ fn automatic_compaction_waits_for_codex_turn_then_sends_the_draft_once() {
     assert!(
         matches!(&commands.borrow()[..], [_, (_, Command::Send { text, .. })] if text == "next task")
     );
+}
+
+#[test]
+fn messages_typed_while_compacting_wait_in_the_queue() {
+    let (mut app, previous) = test_panel(0);
+    let (provider, commands, events) = RecordingProvider::new();
+    let panel = app.agent.as_mut().unwrap();
+    panel.provider = Some(Box::new(provider));
+    panel.capabilities.compact = true;
+    panel.workspace_prompt_required = false;
+    panel.event(Event::Tokens(
+        previous.clone(),
+        600_000,
+        90_001,
+        Some(100_000),
+    ));
+    panel.field.set_text("next task");
+    panel.send();
+    assert!(panel.compacting());
+    assert!(
+        matches!(&commands.borrow()[..], [(_, Command::Compact(session))] if session == "sample")
+    );
+
+    // 压缩进行中输入的草稿进入队列，而不是留在输入框里发不出去。
+    panel.field.set_text("typed while compacting");
+    app.agent_send();
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(
+        panel.queued().next().unwrap().text,
+        "typed while compacting"
+    );
+    assert!(panel.field.text().is_empty());
+
+    // 压缩结束后先发送原先等着的消息，队列里的消息在那一轮结束后接着发送。
+    let compact = TurnKey {
+        session: previous.session.clone(),
+        turn: "compact".into(),
+    };
+    events.borrow_mut().extend([
+        Event::TurnStarted(None, compact.clone()),
+        Event::TurnEnded(compact, TurnStatus::Completed),
+    ]);
+    app.poll_agent();
+    let held = commands
+        .borrow()
+        .iter()
+        .find_map(|(id, command)| {
+            matches!(command, Command::Send { text, .. } if text == "next task").then_some(*id)
+        })
+        .expect("deferred message is sent after compaction");
+    assert_eq!(
+        app.agent.as_ref().unwrap().queued().next().unwrap().text,
+        "typed while compacting"
+    );
+
+    let turn = TurnKey {
+        session: previous.session,
+        turn: "held".into(),
+    };
+    events.borrow_mut().extend([
+        Event::TurnStarted(Some(held), turn.clone()),
+        Event::TurnEnded(turn, TurnStatus::Completed),
+    ]);
+    app.poll_agent();
+    assert!(
+        matches!(&commands.borrow()[..], [_, _, (_, Command::Send { text, .. })] if text == "typed while compacting")
+    );
+    assert!(app.agent.as_ref().unwrap().queued().next().is_none());
+}
+
+#[test]
+fn automatic_compaction_clears_the_composer_before_the_next_message_queues() {
+    let (mut app, previous) = test_panel(0);
+    let (provider, _, _) = RecordingProvider::new();
+    let panel = app.agent.as_mut().unwrap();
+    panel.provider = Some(Box::new(provider));
+    panel.capabilities.compact = true;
+    panel.workspace_prompt_required = false;
+    panel.accepts_images = true;
+    let png = winc_editor::paste::encode_png(1, 1, &[255, 0, 0, 255]).unwrap();
+    assert!(panel.push_image_bytes(png));
+    panel.event(Event::Tokens(previous, 600_000, 90_001, Some(100_000)));
+    panel.field.set_text("message with image");
+    panel.send();
+    // 消息被压缩暂存后，输入框和图片一起清空；压缩期间的新消息不应带上它的图片。
+    assert!(panel.compacting());
+    assert!(panel.field.text().is_empty());
+    assert!(panel.images.is_empty());
+    panel.field.set_text("queued message");
+    panel.enqueue();
+    let queued = panel.queued().next().unwrap();
+    assert_eq!(queued.text, "queued message");
+    assert!(queued.images.is_empty());
 }
 
 #[test]

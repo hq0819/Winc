@@ -1147,7 +1147,7 @@ impl App {
         }
         let prompt_opened;
         if let Some(panel) = &mut self.agent {
-            if panel.can_stop() || panel.editing_queue() {
+            if panel.can_stop() || panel.editing_queue() || panel.compacting() {
                 panel.enqueue();
             } else {
                 panel.send();

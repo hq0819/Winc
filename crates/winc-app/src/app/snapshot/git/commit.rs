@@ -455,16 +455,18 @@ fn the_commit_more_menu_greys_out_what_does_not_apply() {
 }
 
 #[test]
-fn the_commit_message_grows_with_its_text_and_the_list_follows() {
+fn the_commit_message_takes_the_lower_part_and_does_not_grow_with_text() {
     let Some((mut app, root)) = git_app("git-message-grow", false) else {
         return;
     };
     app.run_action(Action::ShowCommit);
     paint(&mut app);
-    // 自上而下依次是改动列表、提交卡片和「上一次提交」一栏；空信息时提交信息高两行。
+    // 自上而下依次是改动列表、提交卡片和「上一次提交」一栏；信息框默认占侧栏下半部分。
+    let panel_h = (app.layout.sidebar.bottom() - TOP_BAR_END).max(0.0);
+    let (min, max) = app.commit_message_limits(panel_h);
     let one = app.commit_parts();
     let card = one.card.unwrap();
-    assert_eq!(one.message.h, 2.0 * 20.0 + 4.0);
+    assert_eq!(one.message.h, (panel_h * 0.36).clamp(min, max));
     // 卡片离视图底部 16；下面有「上一次提交」一栏时在栏的上沿再让出 8。
     let floor = app.layout.sidebar.bottom() - 16.0;
     let floor = one.undo.map_or(floor, |(bar, ..)| bar.y - 8.0);
@@ -479,29 +481,13 @@ fn the_commit_message_grows_with_its_text_and_the_list_follows() {
     // 「修改上次提交」整段左移 1，里面勾选框（离左边 1）的左边与按钮的左边对齐。
     assert_eq!(one.commit.x, amend.x + 1.0);
 
-    // 写入三行时框高增加一行，卡片往上长，列表随之变短。
+    // 写多少行都不改变框高，超出部分在框内滚动。
     app.edit_field(|f| f.insert("修复配置读取\n\n启动时不再报错"));
     paint(&mut app);
-    let three = app.commit_parts();
-    assert_eq!(three.message.h, 3.0 * 20.0 + 4.0);
-    assert_eq!(three.card.unwrap().bottom(), card.bottom());
-    assert_eq!(one.list.bottom() - three.list.bottom(), 20.0);
-
-    // 行数超过八行后不再长高，改为在框内滚动。
-    app.edit_field(|f| f.insert(&"\n一行".repeat(20)));
+    assert_eq!(app.commit_parts().message.h, one.message.h);
+    app.edit_field(|f| f.insert(&"\n一行".repeat(40)));
     paint(&mut app);
-    assert_eq!(app.commit_parts().message.h, 8.0 * 20.0 + 4.0);
-
-    // 清空后框高从八行过渡回两行：途中介于两者之间，文字仍按两行的高度排版。
-    use crate::app::animation::{Clock, TREE_ANIMATION};
-    app.git.commit.message.set_text("");
-    paint(&mut app);
-    let half = Clock::frozen(TREE_ANIMATION / 2, TREE_ANIMATION);
-    app.git.commit.message_motion = Some((8.0 * 20.0 + 4.0, half));
-    let parts = app.commit_parts();
-    assert!(parts.message.h > 44.0 && parts.message.h < 8.0 * 20.0 + 4.0);
-    assert_eq!(parts.message_settled.h, 44.0);
-    assert!(app.animating());
+    assert_eq!(app.commit_parts().message.h, one.message.h);
     let _ = std::fs::remove_dir_all(&root);
 }
 

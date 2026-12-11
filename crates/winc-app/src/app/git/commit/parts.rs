@@ -124,11 +124,7 @@ impl App {
         share: f32,
     ) -> (Option<Rect>, Rect, Rect, Option<Rect>, CardButtons) {
         let settled_h = self.commit_message_target(panel.h);
-        let message_h = self
-            .git
-            .commit
-            .message_motion
-            .map_or(settled_h, |(from, clock)| clock.between(from, settled_h));
+        let message_h = settled_h;
         // 「修改上次提交」（修正、压缩到历史提交时是那一项）单独占提交信息上方的一行，始终可见。
         let amendable = self.commit_amendable() || self.git.commit.into.is_some();
         let top_row = if amendable { AMEND_TOP + AMEND_H } else { 0.0 };
