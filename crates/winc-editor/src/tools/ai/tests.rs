@@ -236,6 +236,41 @@ fn an_error_reply_gives_the_status_and_message() {
     server.join().unwrap();
 }
 
+/// 接口地址指向网页时服务器以 200 返回 HTML：报告为「不是模型响应」，而不是空回答。
+#[test]
+fn a_non_json_reply_is_reported_as_not_a_model_response() {
+    use std::io::{BufRead, BufReader, Write};
+
+    if Command::new("curl").arg("--version").output().is_err() {
+        return;
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut line = String::new();
+        while reader.read_line(&mut line).unwrap() > 2 {
+            line.clear();
+        }
+        let html = "<!doctype html><html><body>New API</body></html>";
+        let reply = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
+            html.len()
+        );
+        (&stream).write_all(reply.as_bytes()).unwrap();
+    });
+    let endpoint = Endpoint {
+        base_url: format!("http://127.0.0.1:{port}"),
+        ..endpoint(AiProtocol::Messages)
+    };
+    let mut curl = Command::new("curl");
+    curl.args(["--noproxy", "*"]);
+    let error = complete(&endpoint, "S", "U", curl, &Cancel::default()).unwrap_err();
+    assert!(matches!(error, AiError::NotJson), "{error:?}");
+    server.join().unwrap();
+}
+
 /// 发送前已取消时不发送请求，结果为已取消。没有 `curl` 时跳过。
 #[test]
 fn a_cancelled_request_is_not_sent() {

@@ -306,6 +306,7 @@ git-generate-unset = 请先在设置的「AI」页填写调用模型
 git-generate-nothing = 请先选择要提交的更改
 git-generate-failed = 无法生成提交信息：{ $error }
 git-generate-empty = 模型未返回提交信息
+git-generate-not-json = 服务器返回的不是模型响应，请检查接口地址（例如是否需要包含 /v1）
 git-commit-todo-confirm = 新增的内容里有 { $count } 处 TODO 或 FIXME
 git-commit-todo-confirm-detail = 仍要提交吗？
 git-commit-todo-confirm-button = 仍然提交

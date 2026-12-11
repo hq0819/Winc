@@ -317,6 +317,7 @@ fn describe(error: AiError) -> String {
         AiError::Send(e) => crate::app::editor::http::send_error(&e),
         AiError::Status(status, Some(message)) => format!("HTTP {status}: {message}"),
         AiError::Status(status, None) => format!("HTTP {status}"),
+        AiError::NotJson => t!("git-generate-not-json").to_owned(),
         AiError::Empty => t!("git-generate-empty").to_owned(),
     }
 }

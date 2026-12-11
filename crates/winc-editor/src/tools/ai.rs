@@ -66,6 +66,8 @@ pub enum AiError {
     Send(SendError),
     /// 服务器返回错误：状态码，以及响应中的说明（响应中有说明时）。
     Status(u16, Option<String>),
+    /// 响应不是 JSON：接口地址可能指向了网页，而不是模型接口。
+    NotJson,
     /// 响应中没有生成的文本。
     Empty,
 }
@@ -121,9 +123,10 @@ pub fn complete(
         let message = reply.as_ref().and_then(error_message);
         return Err(AiError::Status(response.status, message));
     }
-    let text = reply
-        .as_ref()
-        .and_then(|r| reply_text(endpoint.protocol, r));
+    let Some(reply) = reply else {
+        return Err(AiError::NotJson);
+    };
+    let text = reply_text(endpoint.protocol, &reply);
     let text = without_thinking(&text.unwrap_or_default())
         .trim()
         .to_owned();

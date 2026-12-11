@@ -368,6 +368,7 @@ git-generate-unset = Enter a model on the AI page of Settings first
 git-generate-nothing = Select the changes to commit first
 git-generate-failed = Couldn’t generate the commit message: { $error }
 git-generate-empty = The model returned no commit message
+git-generate-not-json = The server did not return a model response; check the API address (for example, whether it should include /v1)
 git-commit-todo-confirm = { $count ->
     [one] The new content has 1 TODO or FIXME
    *[other] The new content has { $count } TODOs or FIXMEs
