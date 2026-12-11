@@ -397,6 +397,116 @@ fn split_maximizes_agent_and_restores_the_previous_layout() {
 }
 
 #[test]
+fn closing_the_project_hides_and_disconnects_the_agent_panels() {
+    let dir = test_temp_dir("agent-close-project");
+    let mut app = app_in_dir(&dir);
+    app.toggle_agent();
+    app.agent_split.open = true;
+    app.ensure_agent_peer();
+    let session = Session {
+        id: "s".into(),
+        cwd: dir.clone(),
+        title: "S".into(),
+        model: None,
+        effort: None,
+    };
+    {
+        let (provider, _, _) = RecordingProvider::new();
+        let panel = app.agent.as_mut().unwrap();
+        panel.provider = Some(Box::new(provider));
+        panel.connection = Connection::Ready;
+        panel.root = Some(dir.clone());
+        panel.workspace_root = Some(dir.clone());
+        panel
+            .conversations
+            .insert("s".into(), Conversation::new(session.clone()));
+        panel.selected = Some("s".into());
+    }
+    {
+        let (provider, _, _) = RecordingProvider::new();
+        let peer = app.agent_split.peer.as_mut().unwrap();
+        peer.provider = Some(Box::new(provider));
+        peer.connection = Connection::Ready;
+        peer.root = Some(dir.clone());
+        peer.workspace_root = Some(dir.clone());
+        peer.conversations
+            .insert("s".into(), Conversation::new(session));
+    }
+
+    app.close_folder_now();
+
+    assert!(app.editor.workspace.is_none());
+    assert!(!app.agent_split.open);
+    for panel in [
+        app.agent.as_deref().unwrap(),
+        app.agent_split.peer.as_deref().unwrap(),
+    ] {
+        assert!(!panel.shown);
+        assert!(panel.provider.is_none());
+        assert!(panel.root.is_none());
+        assert!(panel.workspace_root.is_none());
+        assert!(panel.conversations.is_empty());
+        assert!(matches!(panel.connection, Connection::Unavailable));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn switching_projects_also_reconnects_the_split_agent_pane() {
+    let dir_a = test_temp_dir("agent-split-project-a");
+    let dir_b = test_temp_dir("agent-split-project-b");
+    let mut app = app_in_dir(&dir_a);
+    app.toggle_agent();
+    app.agent_split.open = true;
+    app.ensure_agent_peer();
+    let session = |id: &str, cwd: &Path, title: &str| Session {
+        id: id.into(),
+        cwd: cwd.to_path_buf(),
+        title: title.into(),
+        model: None,
+        effort: None,
+    };
+    {
+        let (provider, _, _) = RecordingProvider::new();
+        let panel = app.agent.as_mut().unwrap();
+        panel.provider = Some(Box::new(provider));
+        panel.connection = Connection::Ready;
+        panel.conversations.insert(
+            "a-session".into(),
+            Conversation::new(session("a-session", &dir_a, "A")),
+        );
+        panel.selected = Some("a-session".into());
+    }
+    {
+        let (provider, _, _) = RecordingProvider::new();
+        let peer = app.agent_split.peer.as_mut().unwrap();
+        peer.provider = Some(Box::new(provider));
+        peer.connection = Connection::Ready;
+        peer.conversations.insert(
+            "a-peer".into(),
+            Conversation::new(session("a-peer", &dir_a, "A peer")),
+        );
+        peer.selected = Some("a-peer".into());
+    }
+
+    app.open_folder_now(&dir_b);
+
+    let root = app.editor.root().map(Path::to_path_buf);
+    let panel = app.agent.as_ref().unwrap();
+    assert_eq!(panel.workspace_root, root);
+    assert!(panel.conversations.is_empty());
+    let peer = app.agent_split.peer.as_ref().unwrap();
+    assert_eq!(peer.workspace_root, root);
+    assert!(peer.conversations.is_empty());
+    assert!(peer.auto_open_latest);
+    assert!(peer.tab == Tab::Chat);
+    // 副屏也属于新项目，不再显示「连接属于另一个项目」。
+    assert!(app.agent_matches_workspace(peer));
+    let _ = std::fs::remove_dir_all(dir_a);
+    let _ = std::fs::remove_dir_all(dir_b);
+}
+
+#[test]
 fn startup_opens_the_agent_panel_and_the_latest_conversation() {
     let dir = test_temp_dir("startup-agent-history");
     let mut app = app_in_dir(&dir);

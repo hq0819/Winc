@@ -626,8 +626,33 @@ impl App {
     /// 工作区切换到别的目录后，让 Agent 面板跟随新项目重新连接，并打开该项目最近的会话。
     ///
     /// 同一项目的工作树切换由 [`Self::restore_agent_context`] 处理；这里只处理面板仍指向旧目录
-    /// 的情况。旧项目还有回合在跑时先不打断，保留面板上的「切换项目」按钮。
+    /// 的情况。旧项目还有回合在跑时先不打断，保留面板上的「切换项目」按钮。分屏的副屏也要
+    /// 一起跟随，否则副屏会一直提示「连接属于另一个项目」。
     pub(in crate::app) fn reconnect_agent_project(&mut self) {
+        self.reconnect_active_agent_project();
+        if self.agent_split.open && self.agent_split.peer.is_some() {
+            let _ = self.with_agent_peer(Self::reconnect_active_agent_project);
+        }
+    }
+
+    /// 关闭项目时收起 Agent 面板并断开与项目目录的连接：面板不再提示「属于另一个项目」，
+    /// 下次打开 Agent 时是一个单独的对话。
+    pub(in crate::app) fn close_agent_panels(&mut self) {
+        if let Some(panel) = &mut self.agent {
+            close_agent_panel(panel);
+        }
+        if let Some(peer) = &mut self.agent_split.peer {
+            close_agent_panel(peer);
+        }
+        self.agent_split.open = false;
+        self.agent_split.focus_right = false;
+        self.agent_pet.hide();
+        self.ime.field_preedit.clear();
+    }
+
+    /// 让当前活动面板（[`Self::agent`]）跟随工作区重新连接，逻辑见
+    /// [`Self::reconnect_agent_project`]。
+    fn reconnect_active_agent_project(&mut self) {
         let Some(panel) = &self.agent else { return };
         if panel.any_active() {
             return;
@@ -2341,6 +2366,40 @@ impl App {
         }
         self.request_redraw();
     }
+}
+
+/// 收起一个 Agent 面板并断开它和项目目录的连接：关闭项目时两个分屏都走这里。
+fn close_agent_panel(panel: &mut Panel) {
+    panel.shown = false;
+    panel.flush_all_streams();
+    panel.clear_render_caches();
+    panel.provider = None;
+    panel.connection = Connection::Unavailable;
+    panel.root = None;
+    panel.workspace_root = None;
+    panel.git_repo = None;
+    panel.selected_worktree = None;
+    panel.worktrees.clear();
+    panel.worktree_creating = false;
+    panel.conversations.clear();
+    panel.catalog = Catalog::default();
+    panel.selected = None;
+    panel.opening = None;
+    panel.auto_open_latest = false;
+    panel.auto_resume_request = None;
+    panel.approvals.clear();
+    panel.elicitations.clear();
+    panel.follow_up = None;
+    panel.follow_up_opening = None;
+    panel.follow_up_failed = false;
+    panel.follow_up_pending.clear();
+    panel.permissions_open = false;
+    panel.worktree_open = false;
+    panel.backends_open = false;
+    panel.models_open = false;
+    panel.cancel_workspace_prompt();
+    panel.hide_scrollbar();
+    panel.error = None;
 }
 
 /// `state.json` 里一个 Agent 会话的键：Agent 标识加会话 ID，避免不同后端撞号。
