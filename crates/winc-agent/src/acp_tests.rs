@@ -1212,3 +1212,30 @@ fn session_load_window_omits_older_turns_and_emits_history_trimmed() {
         } if session == "s-long"
     )));
 }
+
+#[test]
+fn approval_details_keep_readable_fields_and_drop_duplicate_blocks() {
+    let tool = json!({
+        "title": "rg -n foo src",
+        "rawInput": {"command": "rg -n foo src", "description": "Search foo"},
+        "content": [{"type": "content", "content": {"type": "text", "text": "Search foo"}}],
+        "locations": [{"path": "src/main.rs", "line": 12}]
+    });
+    assert_eq!(
+        approval_details("rg -n foo src", &tool),
+        "rg -n foo src\nSearch foo\nsrc/main.rs:12"
+    );
+}
+
+#[test]
+fn approval_details_unwrap_plan_text() {
+    let tool = json!({
+        "title": "Approve Plan",
+        "rawInput": {"plan": "## Plan\nDo the thing."},
+        "content": []
+    });
+    assert_eq!(
+        approval_details("Approve Plan", &tool),
+        "Approve Plan\n## Plan\nDo the thing."
+    );
+}

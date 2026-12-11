@@ -254,6 +254,72 @@ pub(super) fn content_text(content: &Value) -> Option<&str> {
         .filter(|text| !text.is_empty())
 }
 
+/// 审批详情：工具标题、原始输入里可读的字段、内容块文字和位置，按阅读顺序拼成几行；
+/// 重复的文字只保留一次，其余未知字段仍以 JSON 形式保留，避免遗漏需要审阅的内容。
+pub(super) fn approval_details(name: &str, tool: &Value) -> String {
+    const PLAIN_KEYS: &[&str] = &[
+        "description",
+        "command",
+        "cwd",
+        "path",
+        "file_path",
+        "plan",
+        "content",
+        "text",
+        "prompt",
+        "message",
+    ];
+    let mut parts: Vec<String> = Vec::new();
+    let mut push = |text: &str| {
+        let text = text.trim();
+        if text.is_empty() || parts.iter().any(|part| part == text) {
+            return;
+        }
+        parts.push(text.to_owned());
+    };
+    push(name);
+    if let Some(input) = tool["rawInput"].as_object() {
+        let mut used: Vec<&str> = Vec::new();
+        for key in PLAIN_KEYS {
+            if let Some(value) = input.get(*key).and_then(Value::as_str) {
+                if !value.trim().is_empty() {
+                    used.push(*key);
+                }
+                push(value);
+            }
+        }
+        let rest: serde_json::Map<String, Value> = (input.iter())
+            .filter(|(key, _)| !used.contains(&key.as_str()))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        if !rest.is_empty() {
+            push(&serde_json::to_string_pretty(&Value::Object(rest)).unwrap_or_default());
+        }
+    } else if !tool["rawInput"].is_null() {
+        push(&serde_json::to_string_pretty(&tool["rawInput"]).unwrap_or_default());
+    }
+    if let Some(items) = tool["content"].as_array() {
+        for item in items {
+            match content_text(&item["content"]).or_else(|| content_text(item)) {
+                Some(text) => push(text),
+                None => push(&serde_json::to_string_pretty(item).unwrap_or_default()),
+            }
+        }
+    }
+    if let Some(locations) = tool["locations"].as_array() {
+        for location in locations {
+            let Some(path) = location["path"].as_str() else {
+                continue;
+            };
+            let text = location["line"]
+                .as_u64()
+                .map_or_else(|| path.to_owned(), |line| format!("{path}:{line}"));
+            push(&text);
+        }
+    }
+    parts.join("\n")
+}
+
 pub(super) fn apply_tool_update(item: &mut Item, update: &Value) {
     if let Some(title) = update["title"]
         .as_str()

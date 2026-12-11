@@ -449,13 +449,7 @@ impl<'a> AcpClient<'a> {
             .as_str()
             .or_else(|| turn.tools.get(tool_id).map(|item| item.text.as_str()))
             .unwrap_or_default();
-        let detail = ["rawInput", "content", "locations"]
-            .into_iter()
-            .filter(|field| !tool[field].is_null())
-            .map(|field| serde_json::to_string_pretty(&tool[field]).unwrap_or_default())
-            .collect::<Vec<_>>()
-            .join("\n");
-        let details = format!("{name}\n{detail}");
+        let details = approval_details(name, tool);
         let reviewable = !name.trim().is_empty() && details.len() <= MAX_TEXT;
         let id = self.next_approval;
         self.next_approval += 1;
