@@ -16,7 +16,7 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
         .is_some_and(|target| matches!(target, CopiedTarget::Approval));
     let decisions = approval.decisions.clone();
     let p = &*app.palette;
-    // 与提问一致：限制宽度并居中；决定按钮固定在内容下方，详情在中间滚动。
+    // 与提问一致：限制宽度并居中；详情、分隔线和决定按钮按阅读顺序排在可滚动的内容里。
     let inset = 12.0;
     let width = ((area.w - 2.0 * inset).min(INTERACTION_MAX_WIDTH)).max(4.0);
     let x = area.x + (area.w - width) * 0.5;
@@ -33,15 +33,8 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
         copy_w,
         BUTTON_SMALL,
     );
-    let action_row = Rect::new(x, area.bottom() - BUTTON_SMALL, width, BUTTON_SMALL);
-    let separator = Rect::new(x, action_row.y - SIDEBAR_LIST_GAP - 1.0, width, 1.0);
     let top = head.bottom() + SIDEBAR_LIST_GAP;
-    let viewport = Rect::new(
-        x,
-        top,
-        width,
-        (separator.y - SIDEBAR_LIST_GAP - top).max(0.0),
-    );
+    let viewport = Rect::new(x, top, width, (area.bottom() - top).max(0.0));
     let lines = wrap_lines(
         frame,
         app,
@@ -64,8 +57,16 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
         p.warning,
         title_area,
     );
+    // 内容、分隔线、操作行一起滚动；内容短时按钮紧接着内容，不会隔着一大段空白。
+    let details_h = lines.len() as f32 * ROW;
+    let separator_y = viewport.y - panel.scroll + details_h + SIDEBAR_LIST_GAP;
+    let action_y = separator_y + 1.0 + SIDEBAR_LIST_GAP;
+    let content_h = details_h + 2.0 * SIDEBAR_LIST_GAP + 1.0 + BUTTON_SMALL;
     panel.viewport = viewport;
-    panel.max_scroll = (lines.len() as f32 * ROW - viewport.h).max(0.0);
+    panel.max_scroll = (content_h - viewport.h).max(0.0);
+    panel.scroll = panel.scroll.min(panel.max_scroll);
+    let separator_visible = separator_y >= viewport.y && separator_y < viewport.bottom();
+    let action_visible = action_y >= viewport.y && action_y + BUTTON_SMALL <= viewport.bottom();
     {
         let mut actions = Actions {
             app,
@@ -96,36 +97,40 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
         actions.button(copy, &copy_label, Hit::CopyApproval, copied, true);
 
         // 决定按钮与提问一样排在内容下方、右对齐。
-        let entries: Vec<(String, Hit, bool, bool)> = (decisions.iter())
-            .map(|&decision| {
-                let (label, grant) = match decision {
-                    ApprovalDecision::Accept => (t!("agent-approve"), true),
-                    ApprovalDecision::AcceptForSession => (t!("agent-approve-session"), true),
-                    ApprovalDecision::Decline => (t!("agent-deny"), false),
-                    ApprovalDecision::Cancel => (t!("agent-cancel-turn"), false),
-                };
-                (
-                    label.to_owned(),
-                    Hit::Decide(id, decision),
-                    decision == ApprovalDecision::Accept,
-                    !grant || reviewable,
-                )
-            })
-            .collect();
-        let widths: Vec<f32> = (entries.iter())
-            .map(|(label, ..)| button_width(app, actions.frame, label).clamp(64.0, 110.0))
-            .collect();
-        let total =
-            widths.iter().sum::<f32>() + BUTTON_GAP * entries.len().saturating_sub(1) as f32;
-        let mut button_x = (action_row.right() - total).max(action_row.x);
-        for ((label, hit, emphasized, enabled), button_w) in entries.into_iter().zip(widths) {
-            let button = Rect::new(button_x, action_row.y, button_w, action_row.h);
-            actions.button(button, &label, hit, emphasized, enabled);
-            button_x += button_w + BUTTON_GAP;
+        if action_visible {
+            let entries: Vec<(String, Hit, bool, bool)> = (decisions.iter())
+                .map(|&decision| {
+                    let (label, grant) = match decision {
+                        ApprovalDecision::Accept => (t!("agent-approve"), true),
+                        ApprovalDecision::AcceptForSession => (t!("agent-approve-session"), true),
+                        ApprovalDecision::Decline => (t!("agent-deny"), false),
+                        ApprovalDecision::Cancel => (t!("agent-cancel-turn"), false),
+                    };
+                    (
+                        label.to_owned(),
+                        Hit::Decide(id, decision),
+                        decision == ApprovalDecision::Accept,
+                        !grant || reviewable,
+                    )
+                })
+                .collect();
+            let widths: Vec<f32> = (entries.iter())
+                .map(|(label, ..)| button_width(app, actions.frame, label).clamp(64.0, 110.0))
+                .collect();
+            let total =
+                widths.iter().sum::<f32>() + BUTTON_GAP * entries.len().saturating_sub(1) as f32;
+            let mut button_x = (x + width - total).max(x);
+            for ((label, hit, emphasized, enabled), button_w) in entries.into_iter().zip(widths) {
+                let button = Rect::new(button_x, action_y, button_w, BUTTON_SMALL);
+                actions.button(button, &label, hit, emphasized, enabled);
+                button_x += button_w + BUTTON_GAP;
+            }
         }
     }
-    frame.rect_clipped(separator, 0.0, p.border.alpha(0.5), area);
-    panel.scroll = panel.scroll.min(panel.max_scroll);
+    if separator_visible {
+        let separator = Rect::new(x, separator_y, width, 1.0);
+        frame.rect_clipped(separator, 0.0, p.border.alpha(0.5), viewport);
+    }
     paint_lines(
         frame,
         app,
@@ -137,7 +142,7 @@ pub(super) fn draw_approval(app: &App, frame: &mut Frame<'_>, panel: &mut Panel,
     if panel.max_scroll > 0.0 {
         let opacity = panel.scrollbar_opacity(app.animations_on());
         if opacity > 0.005 {
-            let thumb = (viewport.h * viewport.h / (lines.len() as f32 * ROW))
+            let thumb = (viewport.h * viewport.h / content_h)
                 .max(18.0)
                 .min(viewport.h);
             let fraction = if panel.max_scroll > 0.0 {
