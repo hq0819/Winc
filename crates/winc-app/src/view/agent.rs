@@ -146,17 +146,6 @@ trait AgentFrameCompat {
     fn metrics_compat(&self, kind: AgentFont, size: f32) -> cpui_render::Metrics;
     fn advances_faux(&mut self, kind: AgentFont, faux: Faux, size: f32, chars: &[char])
     -> Vec<f32>;
-    #[allow(clippy::too_many_arguments)]
-    fn text_compat(
-        &mut self,
-        kind: AgentFont,
-        size: f32,
-        x: f32,
-        baseline: f32,
-        text: &str,
-        color: Color,
-        clip: Rect,
-    ) -> f32;
     fn rect_clipped_compat(&mut self, rect: Rect, color: Color, radius: f32, clip: Rect);
     fn rect_corners_compat(&mut self, rect: Rect, color: Color, radii: [f32; 4], clip: Rect);
 }
@@ -178,25 +167,6 @@ impl AgentFrameCompat for Frame<'_> {
         chars: &[char],
     ) -> Vec<f32> {
         self.advances(font(kind, size, faux), chars)
-    }
-
-    fn text_compat(
-        &mut self,
-        kind: AgentFont,
-        size: f32,
-        x: f32,
-        baseline: f32,
-        text: &str,
-        color: Color,
-        clip: Rect,
-    ) -> f32 {
-        self.text(
-            font(kind, size, Faux::default()),
-            (x, baseline),
-            text,
-            color,
-            clip,
-        )
     }
 
     fn rect_clipped_compat(&mut self, rect: Rect, color: Color, radius: f32, clip: Rect) {
@@ -1218,30 +1188,6 @@ fn paragraph_ranges(text: &str) -> Vec<(usize, usize)> {
         ranges.push((start, end));
     }
     ranges
-}
-
-fn paint_lines(frame: &mut Frame<'_>, app: &App, lines: &[Line], x: f32, top: f32, clip: Rect) {
-    let first = ((clip.y - top) / ROW).floor().max(0.0) as usize;
-    for (i, line) in lines.iter().enumerate().skip(first) {
-        let y = top + i as f32 * ROW;
-        if y >= clip.bottom() {
-            break;
-        }
-        let rect = Rect::new(x, y, (clip.right() - x - 5.0).max(0.0), ROW);
-        let color = app.palette.text;
-        if matches!(line.font, AgentFont::Mono) {
-            frame.rect_clipped_compat(rect, app.palette.editor_bg, 0.0, clip);
-        }
-        frame.text_compat(
-            line.font,
-            app.fonts.ui,
-            x,
-            ui_baseline(app, rect, app.fonts.ui),
-            &line.text,
-            color,
-            clip,
-        );
-    }
 }
 
 struct Actions<'app, 'frame, 'target> {
