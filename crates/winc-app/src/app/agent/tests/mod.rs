@@ -498,7 +498,9 @@ fn switching_projects_also_reconnects_the_split_agent_pane() {
     let peer = app.agent_split.peer.as_ref().unwrap();
     assert_eq!(peer.workspace_root, root);
     assert!(peer.conversations.is_empty());
-    assert!(peer.auto_open_latest);
+    // 副屏是独立的规划面板：重连后是空白的新对话，不与主面板打开同一条会话。
+    assert!(peer.selected.is_none());
+    assert!(!peer.auto_open_latest);
     assert!(peer.tab == Tab::Chat);
     // 副屏也属于新项目，不再显示「连接属于另一个项目」。
     assert!(app.agent_matches_workspace(peer));

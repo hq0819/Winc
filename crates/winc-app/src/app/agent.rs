@@ -623,15 +623,16 @@ impl App {
         self.request_redraw();
     }
 
-    /// 工作区切换到别的目录后，让 Agent 面板跟随新项目重新连接，并打开该项目最近的会话。
+    /// 工作区切换到别的目录后，让 Agent 面板跟随新项目重新连接。主面板打开该项目最近的会话；
+    /// 分屏的副屏是独立的规划面板，重连后保持一个空白的新对话，不和主面板打开同一条。
     ///
     /// 同一项目的工作树切换由 [`Self::restore_agent_context`] 处理；这里只处理面板仍指向旧目录
     /// 的情况。旧项目还有回合在跑时先不打断，保留面板上的「切换项目」按钮。分屏的副屏也要
     /// 一起跟随，否则副屏会一直提示「连接属于另一个项目」。
     pub(in crate::app) fn reconnect_agent_project(&mut self) {
-        self.reconnect_active_agent_project();
+        self.reconnect_active_agent_project(true);
         if self.agent_split.open && self.agent_split.peer.is_some() {
-            let _ = self.with_agent_peer(Self::reconnect_active_agent_project);
+            let _ = self.with_agent_peer(|app| app.reconnect_active_agent_project(false));
         }
     }
 
@@ -651,8 +652,8 @@ impl App {
     }
 
     /// 让当前活动面板（[`Self::agent`]）跟随工作区重新连接，逻辑见
-    /// [`Self::reconnect_agent_project`]。
-    fn reconnect_active_agent_project(&mut self) {
+    /// [`Self::reconnect_agent_project`]；`open_latest` 为真时打开最近的会话。
+    fn reconnect_active_agent_project(&mut self, open_latest: bool) {
         let Some(panel) = &self.agent else { return };
         if panel.any_active() {
             return;
@@ -665,7 +666,7 @@ impl App {
         }
         self.connect_agent();
         if let Some(panel) = &mut self.agent {
-            panel.auto_open_latest = true;
+            panel.auto_open_latest = open_latest;
             panel.show_tab(Tab::Chat);
         }
     }
