@@ -192,7 +192,7 @@ pub(super) fn draw_session_header(
         body.w,
         BUTTON_SMALL,
     );
-    let action_button_width = BUTTON.min(((action_row.w - 40.0 - 3.0 * gap) / 2.0).max(18.0));
+    let action_button_width = BUTTON.min(((action_row.w - 40.0 - 5.0 * gap) / 4.0).max(18.0));
     let history = Rect::new(
         action_row.right() - action_button_width,
         action_row.y,
@@ -211,28 +211,35 @@ pub(super) fn draw_session_header(
         separator_width,
         BUTTON_SMALL - 12.0,
     );
-    // 压缩按钮放在标题栏右侧、新建/历史图标左边，只在用量较高或正在压缩时出现。
+    // 压缩按钮放在标题栏右侧、新建/历史图标左边，只在用量较高或正在压缩时出现；
+    // 「改动/对话」切换图标在压缩按钮左边。
     let compacting = panel.compacting();
     let fraction = panel.token_summary().and_then(|(_, fraction)| fraction);
     let show_compact =
         compacting || (panel.supports_compact() && fraction.is_some_and(|used| used > 0.30));
-    let compact_label = if compacting {
-        t!("agent-compacting")
-    } else {
-        t!("agent-compact")
-    };
-    let compact_w = if show_compact {
-        button_width(app, frame, compact_label).min((separator.x - action_row.x).max(0.0) * 0.6)
-    } else {
-        0.0
-    };
     let compact = Rect::new(
-        separator.x - gap - compact_w,
+        separator.x - gap - action_button_width,
         action_row.y,
-        compact_w,
+        action_button_width,
         action_row.h,
     );
-    let title_right = if compact_w > 0.0 {
+    let project_matches = app.agent_matches_workspace(panel);
+    let follow_up = panel.in_follow_up();
+    let show_changes = !follow_up
+        && (!panel.standalone || panel.changes().is_some_and(|changes| !changes.is_empty()));
+    let changes = Rect::new(
+        if show_compact {
+            compact.x - gap - action_button_width
+        } else {
+            separator.x - gap - action_button_width
+        },
+        action_row.y,
+        action_button_width,
+        action_row.h,
+    );
+    let title_right = if show_changes {
+        changes.x - gap
+    } else if show_compact {
         compact.x - gap
     } else {
         separator.x
@@ -243,7 +250,6 @@ pub(super) fn draw_session_header(
         (title_right - action_row.x).max(0.0),
         action_row.h,
     );
-    let project_matches = app.agent_matches_workspace(panel);
     let mut backend_button = Rect::default();
     if title.w > 0.0 {
         let backend = panel.backend.name();
@@ -289,14 +295,63 @@ pub(super) fn draw_session_header(
             );
         }
     }
-    if compact_w > 0.0 {
-        let can_compact = panel.can_compact();
-        let mut actions = Actions {
-            app,
+    if show_changes {
+        let on = panel.tab == Tab::Changes;
+        draw_button_rounded(
             frame,
-            hits: &mut panel.hits,
+            p,
+            changes,
+            changes,
+            project_matches && changes.contains(x, y),
+            on,
+            RADIUS_BAR,
+        );
+        let color = if !project_matches {
+            p.text_dim
+        } else if on {
+            p.accent
+        } else {
+            p.text_muted
         };
-        actions.button(compact, compact_label, Hit::Compact, false, can_compact);
+        icons::compare(frame, center(changes), color, changes);
+        if project_matches {
+            panel.hits.push((changes, Hit::Show(Tab::Changes)));
+        }
+    }
+    if show_compact {
+        let can_compact = panel.can_compact();
+        draw_button_rounded(
+            frame,
+            p,
+            compact,
+            compact,
+            can_compact && compact.contains(x, y),
+            false,
+            RADIUS_BAR,
+        );
+        let color = if compacting {
+            p.accent
+        } else if can_compact {
+            p.text_muted
+        } else {
+            p.text_dim
+        };
+        if compacting {
+            icons::spinner(
+                frame,
+                center(compact),
+                5.0,
+                icons::spin_turn(),
+                color,
+                compact,
+            );
+        } else {
+            icons::collapse(frame, center(compact), icons::Direction::Up, color, compact);
+        }
+        // 压缩中也保留热区，悬停可看到「正在压缩上下文…」；点击由 `compact_session` 判断。
+        if can_compact || compacting {
+            panel.hits.push((compact, Hit::Compact));
+        }
     }
     draw_session_actions(
         app,

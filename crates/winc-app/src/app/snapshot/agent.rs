@@ -446,7 +446,7 @@ fn agent_header_puts_workspaces_above_session_actions() {
 
 #[test]
 fn agent_header_panel_controls_show_state_aware_tooltips() {
-    use crate::app::agent::Hit;
+    use crate::app::agent::{Hit, Tab};
 
     let mut app = blank_app(false);
     app.window.controls = true;
@@ -488,6 +488,26 @@ fn agent_header_panel_controls_show_state_aware_tooltips() {
         hover(&mut app, close),
         (close, winc_i18n::t!("agent-close-sidebar").to_owned())
     );
+
+    // 「改动/对话」切换图标在压缩按钮左边，提示随当前标签变化。
+    let dir = sample_folder("agent-header-tooltip");
+    let mut app = app_with(&dir.join("short.rs"), false);
+    app.toggle_agent();
+    app.pointer.cursor_inside = true;
+    paint(&mut app);
+    let changes = control(&app, &|hit| matches!(hit, Hit::Show(Tab::Changes)));
+    assert_eq!(
+        hover(&mut app, changes),
+        (changes, winc_i18n::t!("agent-changes").to_owned())
+    );
+    app.agent.as_mut().unwrap().tab = Tab::Changes;
+    paint(&mut app);
+    let changes = control(&app, &|hit| matches!(hit, Hit::Show(Tab::Changes)));
+    assert_eq!(
+        hover(&mut app, changes),
+        (changes, winc_i18n::t!("agent-chat").to_owned())
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

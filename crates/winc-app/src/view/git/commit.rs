@@ -916,7 +916,13 @@ fn draw_card(
     let p = &*app.palette;
     let panel = app.layout.sidebar;
     let focused = app.focus == Focus::CommitMessage;
-    field_box(app, frame, card, p.sidebar_bg, focused, false);
+    // 未聚焦时也是卡片底色，不再铺一层灰：只留一圈细边把信息区和上方列表分开。
+    if focused {
+        field_box(app, frame, card, p.editor_bg, true, false);
+    } else {
+        frame.rounded(card.inset(-1.0, -1.0), RADIUS_ROW + 1.0, p.border);
+        frame.rounded(card, RADIUS_ROW, p.editor_bg);
+    }
     // 框高过渡途中文字按过渡结束后的高度排版，只绘制在当前的框内，行的位置和滚动量不随框高变化。
     let rect = parts.message;
     app.git.commit.message_drawn = rect.h;

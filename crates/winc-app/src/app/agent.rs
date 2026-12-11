@@ -1668,9 +1668,7 @@ impl App {
                     }
                 }
                 Hit::QueueSend(index) => {
-                    if let Some(id) = panel.selected.clone() {
-                        panel.send_queued(&id, index, true);
-                    }
+                    panel.send_queued_now(index);
                 }
                 Hit::QueueEdit(index) => {
                     if !panel.editing_queue() {

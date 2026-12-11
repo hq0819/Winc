@@ -570,6 +570,44 @@ fn automatic_compaction_clears_the_composer_before_the_next_message_queues() {
 }
 
 #[test]
+fn send_now_on_a_non_steer_backend_interrupts_and_sends_the_clicked_message() {
+    let (mut app, turn) = test_panel(0);
+    let (provider, commands, events) = RecordingProvider::new();
+    {
+        let panel = app.agent.as_mut().unwrap();
+        panel.backend = Backend::OpenCode;
+        panel.provider = Some(Box::new(provider));
+        panel.event(Event::TurnStarted(None, turn.clone()));
+        panel.field.set_text("first");
+        panel.enqueue();
+        panel.field.set_text("second");
+        panel.enqueue();
+        assert_eq!(panel.current().unwrap().queue.len(), 2);
+
+        // 点击第二条的「立即发送」：先打断当前回合，把它移到队首。
+        panel.send_queued_now(1);
+        assert!(matches!(&commands.borrow()[..], [(_, Command::Stop(key))] if key == &turn));
+        let session = panel.current().unwrap();
+        assert!(session.stop_request.is_some());
+        assert!(session.send_after_stop);
+        assert_eq!(session.queue.front().unwrap().text, "second");
+        assert_eq!(session.queue.get(1).unwrap().text, "first");
+    }
+
+    // 回合被打断后，队首的「第二条」先发送。
+    events
+        .borrow_mut()
+        .push(Event::TurnEnded(turn, TurnStatus::Interrupted));
+    app.poll_agent();
+    assert!(
+        commands.borrow().iter().any(|(_, command)| {
+            matches!(command, Command::Send { text, .. } if text == "second")
+        }),
+        "the clicked message should be sent after the interruption"
+    );
+}
+
+#[test]
 fn automatic_compaction_retries_an_acp_queue_item_only_on_explicit_send() {
     let (mut app, previous) = test_panel(0);
     let (provider, commands, events) = RecordingProvider::new();

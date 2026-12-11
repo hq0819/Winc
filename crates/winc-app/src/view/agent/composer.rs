@@ -157,16 +157,6 @@ pub(super) fn draw_composer(
         .min(footer.w);
     let send = Rect::new(footer.right() - send_w, footer.y, send_w, footer.h);
     let follow_up = panel.in_follow_up();
-    let can_review = !follow_up
-        && (!panel.standalone || panel.changes().is_some_and(|changes| !changes.is_empty()));
-    let change_label = if panel.tab == Tab::Changes {
-        t!("agent-chat")
-    } else {
-        t!("agent-changes")
-    };
-    let change_w =
-        button_width(app, frame, change_label).min((send.x - footer.x - BUTTON_GAP).max(0.0));
-    let changes = Rect::new(send.x - BUTTON_GAP - change_w, footer.y, change_w, footer.h);
     let permission_label: std::borrow::Cow<'static, str> = if follow_up {
         t!("agent-follow-up-read-only").into()
     } else if panel.plan_only {
@@ -195,7 +185,7 @@ pub(super) fn draw_composer(
     } else {
         t!("agent-follow-up")
     };
-    let follow_up_end = if can_review { changes.x } else { send.x };
+    let follow_up_end = send.x;
     let bubble_gutter = 18.0;
     let follow_up_w = if panel.has_follow_up() {
         (button_width(app, frame, follow_up_label) + bubble_gutter)
@@ -335,7 +325,7 @@ pub(super) fn draw_composer(
     surface(
         frame,
         composer,
-        p.group_bg,
+        p.editor_bg,
         if focused {
             p.accent.alpha(0.5)
         } else {
@@ -392,7 +382,8 @@ pub(super) fn draw_composer(
         frame.rect_clipped_compat(bottom, p.group_bg, 0.0, body);
         let entries: Vec<_> = panel.queued().map(|entry| entry.text.clone()).collect();
         let queue_enabled = !panel.editing_queue();
-        let queue_send = queue_enabled && (!panel.busy() || panel.supports_steer());
+        let queue_send =
+            queue_enabled && panel.connection == Connection::Ready && !panel.compacting();
         let rows_clip = queue;
         let mut actions = Actions {
             app,
@@ -532,15 +523,6 @@ pub(super) fn draw_composer(
         }
         if let Some(rect) = return_button {
             actions.button(rect, return_label, Hit::ReturnToFollowUpDiff, false, true);
-        }
-        if can_review {
-            actions.button(
-                changes,
-                change_label,
-                Hit::Show(Tab::Changes),
-                panel.tab == Tab::Changes,
-                project_matches,
-            );
         }
         if full_access {
             let (x, y) = app.mouse();

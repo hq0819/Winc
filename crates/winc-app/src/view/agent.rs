@@ -1304,10 +1304,23 @@ pub(super) fn tooltip(app: &App) -> Option<(Rect, String)> {
                 Hit::Close => t!("agent-close-sidebar"),
                 Hit::New => t!("agent-new"),
                 Hit::Show(Tab::History) => t!("agent-history"),
+                Hit::Show(Tab::Changes) => {
+                    if panel.tab == Tab::Changes {
+                        t!("agent-chat")
+                    } else {
+                        t!("agent-changes")
+                    }
+                }
                 Hit::Retry => t!("agent-reconnect"),
                 Hit::SwitchProject => t!("agent-switch-project"),
                 Hit::ToggleWorktrees => t!("agent-worktree-tooltip"),
-                Hit::Compact => t!("agent-compact-tooltip"),
+                Hit::Compact => {
+                    if panel.compacting() {
+                        t!("agent-compacting")
+                    } else {
+                        t!("agent-compact-tooltip")
+                    }
+                }
                 Hit::RevertAll | Hit::RevertFile(_) => t!("agent-revert-tooltip"),
                 Hit::ForkSession(_) => t!("agent-fork-tooltip"),
                 Hit::StartRenameSession(_) => t!("agent-rename-tooltip"),

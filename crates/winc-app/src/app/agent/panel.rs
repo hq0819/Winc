@@ -1361,6 +1361,39 @@ impl Panel {
         }
     }
 
+    /// 立即发送队列中的第 `index` 条：空闲时直接发送；正在运行且支持 steer 时插入当前回合；
+    /// 否则打断当前回合，结束后先发送这一条。
+    pub(crate) fn send_queued_now(&mut self, index: usize) {
+        let Some(session_id) = self.selected.clone() else {
+            return;
+        };
+        // 把这一条移到队首：打断当前回合后按队首发送，其它消息仍排在它后面。
+        if let Some(session) = self.current_mut()
+            && index < session.queue.len()
+        {
+            let draft = session.queue.remove(index).expect("queued item");
+            session.queue.push_front(draft);
+        }
+        if self.supports_steer() {
+            self.send_queued(&session_id, 0, true);
+            return;
+        }
+        let running = self
+            .conversations
+            .get(&session_id)
+            .is_some_and(|session| session.running.is_some());
+        if running {
+            self.stop();
+            if let Some(session) = self.conversations.get_mut(&session_id)
+                && session.stop_request.is_some()
+            {
+                session.send_after_stop = true;
+            }
+        } else {
+            self.send_queued(&session_id, 0, false);
+        }
+    }
+
     pub(crate) fn send(&mut self) {
         if !self.can_send() || self.workspace_prompt.is_some() {
             return;
