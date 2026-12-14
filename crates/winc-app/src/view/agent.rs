@@ -1294,6 +1294,7 @@ pub(super) fn tooltip(app: &App) -> Option<(Rect, String)> {
                     }
                 }
                 Hit::RevertAll | Hit::RevertFile(_) => t!("agent-revert-tooltip"),
+                Hit::CopyApproval => t!("agent-copy"),
                 Hit::ForkSession(_) => t!("agent-fork-tooltip"),
                 Hit::StartRenameSession(_) => t!("agent-rename-tooltip"),
                 Hit::ArchiveSession(_) => t!("agent-archive-tooltip"),

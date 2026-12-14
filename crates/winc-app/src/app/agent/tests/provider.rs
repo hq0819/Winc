@@ -1197,7 +1197,9 @@ fn approval_card_sits_above_the_composer_and_keeps_the_chat_visible() {
         .iter()
         .find_map(|(rect, hit)| matches!(hit, Hit::Decide(77, _)).then_some(*rect))
         .expect("approval buttons");
-    assert!(decide.bottom() <= approval.bottom());
+    // 决定按钮固定在详情视口下方、输入框上方。
+    assert!(decide.y >= approval.bottom());
+    assert!(decide.bottom() <= panel.field.view.area.y);
 }
 
 #[test]
